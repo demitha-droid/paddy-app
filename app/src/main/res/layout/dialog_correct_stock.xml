@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <TextView
+        android:id="@+id/correct_current_label"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="@color/text_secondary"
+        android:textSize="14sp"
+        android:textStyle="bold" />
+
+    <TextView
+        style="@style/FieldLabel"
+        android:text="@string/label_date" />
+
+    <EditText
+        android:id="@+id/correct_date"
+        style="@style/InputBox"
+        android:hint="@string/hint_date"
+        android:inputType="date" />
+
+    <LinearLayout
+        android:id="@+id/correct_kg_group"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/correct_kg_label"
+            style="@style/FieldLabel"
+            android:text="@string/label_counted_kg" />
+
+        <EditText
+            android:id="@+id/correct_kg"
+            style="@style/InputBox"
+            android:hint="@string/hint_zero"
+            android:inputType="numberDecimal" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/correct_bags_group"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <TextView
+            style="@style/FieldLabel"
+            android:text="@string/label_counted_bags" />
+
+        <EditText
+            android:id="@+id/correct_bags"
+            style="@style/InputBox"
+            android:hint="@string/hint_zero"
+            android:inputType="number" />
+    </LinearLayout>
+
+    <TextView
+        style="@style/FieldLabel"
+        android:text="@string/label_correct_note" />
+
+    <EditText
+        android:id="@+id/correct_note"
+        style="@style/InputBox"
+        android:hint="@string/hint_physical_count"
+        android:inputType="textCapSentences" />
+</LinearLayout>

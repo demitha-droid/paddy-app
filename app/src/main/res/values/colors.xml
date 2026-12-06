@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shadvarna Ceremonial Surfaces -->
+    <color name="bg_page">#F8F6F1</color>
+    <color name="bg_card">#FFFFFF</color>
+    <color name="bg_header">#2C2623</color>
+    <color name="bg_tab_bar">#EDE8DF</color>
+    <color name="bg_tab_active">#2C4C9B</color>
+    <color name="bg_soft_green">#F0F5FC</color>
+    <color name="bg_soft_amber">#FFF5D6</color>
+    <color name="border_subtle">#DDD4C7</color>
+
+    <!-- Text Hierarchy -->
+    <color name="text_primary">#231F1D</color>
+    <color name="text_secondary">#655D57</color>
+    <color name="text_on_primary">#FFFFFF</color>
+
+    <!-- Shadvarna Flag Band Colors -->
+    <color name="shad_blue">#2C4C9B</color>
+    <color name="shad_blue_soft">#F0F5FC</color>
+    <color name="shad_gold">#E2B024</color>
+    <color name="shad_gold_dark">#8F6804</color>
+    <color name="shad_gold_soft">#FFFBF0</color>
+    <color name="shad_crimson">#B83B2B</color>
+    <color name="shad_crimson_soft">#FDF3F1</color>
+    <color name="shad_white">#FFFFFF</color>
+    <color name="shad_orange">#E07628</color>
+    <color name="shad_orange_dark">#9E4710</color>
+    <color name="shad_orange_soft">#FFF6EE</color>
+    <color name="shad_timber">#7C4D3A</color>
+    <color name="shad_timber_soft">#F5EFE8</color>
+    <color name="shad_scrim">#881A1614</color>
+
+    <!-- Compatibility / Semantic Tokens -->
+    <color name="accent_green">#B83B2B</color>
+    <color name="accent_green_dark">#2C4C9B</color>
+    <color name="accent_amber">#8F6804</color>
+    <color name="error_red">#B83B2B</color>
+    <color name="bg_error_soft">#FDF1EF</color>
+    <color name="delta_positive">#1E6B38</color>
+    <color name="delta_negative">#B83B2B</color>
+</resources>

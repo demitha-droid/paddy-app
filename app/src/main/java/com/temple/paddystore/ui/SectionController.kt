@@ -1,0 +1,27 @@
+package com.temple.paddystore.ui
+
+import android.view.View
+
+/**
+ * Navigation tabs for the 9 app sections. App always opens on PADDY.
+ */
+enum class Section {
+    PADDY,
+    RICE,
+    BROKEN,
+    HUSK,
+    MILLING,
+    SUMMARY,
+    HISTORY,
+    REPORT,
+    BACKUP,
+    SETTINGS
+}
+
+/**
+ * Lightweight controller for each section view hosted in MainActivity.
+ */
+interface SectionController {
+    val rootView: View
+    fun refresh()
+}

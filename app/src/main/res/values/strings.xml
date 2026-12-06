@@ -1,0 +1,326 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Paddy Store</string>
+    <string name="switch_lang_button">සිංහල</string>
+    <string name="switch_lang_desc">Switch language</string>
+
+    <!-- Navigation Tabs -->
+    <string name="tab_paddy">Paddy</string>
+    <string name="tab_rice">Rice</string>
+    <string name="tab_broken">Rice Dust</string>
+    <string name="tab_husk">Husk</string>
+    <string name="tab_milling">Milling</string>
+    <string name="tab_summary">Summary</string>
+    <string name="tab_history">History</string>
+    <string name="tab_report">Report</string>
+    <string name="tab_backup">Backup</string>
+    <string name="tab_settings">Settings</string>
+    <string name="tab_more">More</string>
+    <string name="more_menu_title">All Sections</string>
+    <string name="more_menu_close">Close</string>
+
+    <!-- Common -->
+    <string name="btn_correct_stock">Correct Stock</string>
+    <string name="btn_pick">Pick</string>
+    <string name="btn_back">← Back</string>
+    <string name="btn_ok">OK</string>
+    <string name="btn_cancel">Cancel</string>
+    <string name="btn_apply">Apply</string>
+    <string name="btn_delete">Delete</string>
+    <string name="label_recent_entries">Recent Entries</string>
+    <string name="label_date">Date (yyyy-MM-dd)</string>
+    <string name="label_weight_kg">Weight (kg)</string>
+    <string name="label_weight_unit_fmt">Weight (%1$s)</string>
+    <string name="label_destination_required">Destination (required)</string>
+    <string name="hint_date">yyyy-MM-dd</string>
+    <string name="hint_zero">0</string>
+    <string name="unit_kg">kg</string>
+    <string name="unit_tons">tons</string>
+    <string name="unit_bags">bags</string>
+    <string name="unit_bags_short">b</string>
+    <string name="stock_kg_bags_fmt">%1$s · %2$s bags</string>
+    <string name="stock_kg_fmt">%1$s</string>
+    <string name="stock_bags_fmt">%1$s bags</string>
+
+    <!-- Commodity & Ledger Kind Display Names -->
+    <string name="commodity_paddy">Paddy</string>
+    <string name="commodity_rice">Rice</string>
+    <string name="commodity_broken">Rice Dust</string>
+    <string name="commodity_husk">Husk</string>
+
+    <string name="kind_paddy_in">Paddy In</string>
+    <string name="kind_rice_in">Rice In (Offering)</string>
+    <string name="kind_rice_out">Rice Out</string>
+    <string name="kind_broken_out">Rice Dust Out</string>
+    <string name="kind_husk_out">Husk Out</string>
+    <string name="kind_milling_paddy_out">Milling (Paddy Out)</string>
+    <string name="kind_milling_rice_in">Milling (Rice In)</string>
+    <string name="kind_milling_broken_in">Milling (Rice Dust In)</string>
+    <string name="kind_milling_husk_in">Milling (Husk In)</string>
+    <string name="kind_correction">Stock Correction</string>
+
+    <!-- Paddy Section -->
+    <string name="title_paddy_stock">Paddy Stock</string>
+    <string name="title_paddy_in">Paddy In</string>
+    <string name="label_date_brought_in">Date Brought In (yyyy-MM-dd)</string>
+    <string name="label_harvest_date">Harvest Date (yyyy-MM-dd)</string>
+    <string name="label_paddy_variety">Paddy Variety</string>
+    <string name="hint_paddy_variety">e.g. Nadu, Samba, Keeri Samba</string>
+    <string name="label_num_bags">Number of Bags</string>
+    <string name="btn_save_paddy_in">Save Paddy In</string>
+    <string name="empty_paddy">No paddy entries yet.</string>
+    <string name="toast_paddy_in_saved">Paddy In saved.</string>
+    <string name="field_date_brought_in">Date brought in</string>
+    <string name="field_harvest_date">Harvest date</string>
+    <string name="field_paddy_variety">Paddy variety</string>
+    <string name="field_weight_unit_fmt">Weight (%1$s)</string>
+    <string name="field_num_bags">Number of bags</string>
+
+    <!-- Rice Section -->
+    <string name="title_rice_stock">Rice Stock</string>
+    <string name="title_rice_in">Rice In (Offering)</string>
+    <string name="label_bags_optional">Bags (optional)</string>
+    <string name="hint_optional">Optional</string>
+    <string name="label_note_optional">Note (optional)</string>
+    <string name="hint_rice_note">Donor or occasion</string>
+    <string name="btn_save_rice_in">Save Rice In</string>
+    <string name="title_rice_out">Rice Out</string>
+    <string name="hint_rice_dest">e.g. Temple Kitchen, Almsgiving</string>
+    <string name="btn_save_rice_out">Save Rice Out</string>
+    <string name="empty_rice">No rice entries yet.</string>
+    <string name="toast_rice_in_saved">Rice In saved.</string>
+    <string name="toast_rice_out_saved">Rice Out saved.</string>
+    <string name="rice_left_after">Rice left after this: %1$s</string>
+    <string name="rice_left_insufficient">Rice left after this: Insufficient (%1$s available)</string>
+    <string name="field_date">Date</string>
+    <string name="field_bags">Bags</string>
+    <string name="field_destination">Destination</string>
+
+    <!-- Rice Dust Section -->
+    <string name="title_broken_stock">Rice Dust Stock</string>
+    <string name="title_broken_out">Rice Dust Out</string>
+    <string name="hint_broken_dest">e.g. Porridge, Buyer, Cattle Feed</string>
+    <string name="btn_save_broken_out">Save Rice Dust Out</string>
+    <string name="empty_broken">No rice dust entries yet.</string>
+    <string name="toast_broken_out_saved">Rice Dust Out saved.</string>
+
+    <!-- Husk Section -->
+    <string name="title_husk_stock">Husk Stock</string>
+    <string name="title_husk_out">Husk Out</string>
+    <string name="hint_husk_dest">e.g. Brick Kiln, Garden, Sale</string>
+    <string name="label_bags">Bags</string>
+    <string name="btn_save_husk_out">Save Husk Out</string>
+    <string name="empty_husk">No husk entries yet.</string>
+    <string name="toast_husk_out_saved">Husk Out saved.</string>
+
+    <!-- Milling Section & Detail -->
+    <string name="milled_since_service">Milled since last machine service: %1$s kg (%2$s tons)</string>
+    <string name="milled_since_service_tons_only">Milled since last machine service: %1$s tons</string>
+    <string name="available_paddy">Available Paddy: %1$s · %2$s bags</string>
+    <string name="title_new_milling">New Milling</string>
+    <string name="label_paddy_out_kg">Paddy Out (kg)</string>
+    <string name="label_paddy_out_unit_fmt">Paddy Out (%1$s)</string>
+    <string name="label_paddy_out_bags">Paddy Out (bags)</string>
+    <string name="label_rice_produced_kg">Rice Produced (kg)</string>
+    <string name="label_rice_produced_unit_fmt">Rice Produced (%1$s)</string>
+    <string name="label_broken_kg">Rice Dust (kg)</string>
+    <string name="label_broken_unit_fmt">Rice Dust (%1$s)</string>
+    <string name="label_husk_bags">Husk (bags)</string>
+    <string name="check_service_done">Machine serviced at this milling</string>
+    <string name="btn_save_milling">Save Milling</string>
+    <string name="label_past_millings">Past Millings (tap for details)</string>
+    <string name="empty_milling">No millings recorded yet.</string>
+    <string name="toast_milling_saved">Milling saved.</string>
+    <string name="field_paddy_out_unit_fmt">Paddy taken out (%1$s)</string>
+    <string name="field_paddy_out_bags">Paddy taken out (bags)</string>
+    <string name="field_rice_produced_unit_fmt">Rice produced (%1$s)</string>
+    <string name="field_broken_unit_fmt">Rice dust (%1$s)</string>
+    <string name="field_husk_bags">Husk (bags)</string>
+    <string name="badge_serviced">Serviced</string>
+    <string name="milling_row_input">Paddy out: %1$s (%2$s bags)</string>
+    <string name="milling_row_output">Rice %1$s · Rice Dust %2$s · Husk %3$s bags</string>
+
+    <string name="title_milling_details">Milling Details</string>
+    <string name="detail_section_input">Input</string>
+    <string name="detail_section_outputs">Outputs</string>
+    <string name="detail_section_service">Machine Service Counter</string>
+    <string name="btn_delete_milling">Delete This Milling</string>
+    <string name="detail_milling_date">Milling Date: %1$s</string>
+    <string name="detail_service_yes">Machine serviced at this milling</string>
+    <string name="detail_service_no">Standard milling (no machine service)</string>
+    <string name="detail_paddy_taken">Paddy taken out: %1$s (%2$s bags)</string>
+    <string name="detail_rice_produced">Rice produced: %1$s</string>
+    <string name="detail_broken_produced">Rice dust: %1$s</string>
+    <string name="detail_husk_produced">Husk: %1$s bags</string>
+    <string name="detail_yield">Head rice recovery: %1$s%%</string>
+    <string name="detail_milled_cycle_reset">Milled since last service (at this milling): %1$s kg (%2$s tons) · Counter reset here</string>
+    <string name="detail_milled_cycle_reset_tons">Milled since last service (at this milling): %1$s tons · Counter reset here</string>
+    <string name="detail_milled_cycle">Milled since last service (at this milling): %1$s kg (%2$s tons)</string>
+    <string name="detail_milled_cycle_tons">Milled since last service (at this milling): %1$s tons</string>
+    <string name="detail_current_service_now">Current total milled since last service: %1$s kg (%2$s tons)</string>
+    <string name="detail_current_service_now_tons">Current total milled since last service: %1$s tons</string>
+
+    <!-- Summary Section -->
+    <string name="summary_monthly">Monthly</string>
+    <string name="summary_yearly">Yearly</string>
+    <string name="summary_period_totals">Period Totals</string>
+    <string name="summary_milling_totals">Milling Totals</string>
+    <string name="summary_current_stock">Current Store Stock</string>
+    <string name="summary_paddy_in">Paddy In: %1$s (%2$s bags)</string>
+    <string name="summary_rice_in">Rice In (Offering): %1$s%2$s</string>
+    <string name="summary_rice_out">Rice Out: %1$s</string>
+    <string name="summary_broken_totals">Rice Dust: Produced %1$s · Out %2$s</string>
+    <string name="summary_husk_out">Husk Out: %1$s bags</string>
+    <string name="summary_millings_count">Millings: %1$s%2$s</string>
+    <string name="summary_services_suffix"> · Services done: %1$s</string>
+    <string name="summary_paddy_milled">Paddy Milled: %1$s (%2$s bags)</string>
+    <string name="summary_milling_produced">Produced: Rice %1$s · Rice Dust %2$s · Husk %3$s bags</string>
+    <string name="summary_bal_paddy">Paddy: %1$s · %2$s bags</string>
+    <string name="summary_bal_rice">Rice: %1$s</string>
+    <string name="summary_bal_broken">Rice Dust: %1$s</string>
+    <string name="summary_bal_husk">Husk: %1$s bags</string>
+
+    <!-- History Section -->
+    <string name="history_hint">All entries (newest first) · Tap milling for details · Hold to delete</string>
+    <string name="history_empty">No entries recorded yet.</string>
+    <string name="history_milling_line">%1$s · Milling: %2$s (%3$sb) -> %4$s rice, %5$s rice dust, %6$sb husk%7$s</string>
+    <string name="history_serviced_tag"> [Serviced]</string>
+    <string name="history_correction_label">Correction</string>
+    <string name="history_entry_details_title">Entry Details</string>
+    <string name="detail_row_date">Date: %1$s</string>
+    <string name="detail_row_type">Type: %1$s</string>
+    <string name="detail_row_commodity">Commodity: %1$s</string>
+    <string name="detail_row_change">Change: %1$s</string>
+    <string name="detail_row_variety">Variety: %1$s</string>
+    <string name="detail_row_harvest">Harvest Date: %1$s</string>
+    <string name="detail_row_dest">Destination: %1$s</string>
+    <string name="detail_row_note">Note: %1$s</string>
+    <string name="subtitle_variety">Variety: %1$s</string>
+    <string name="subtitle_harvest">Harvest: %1$s</string>
+    <string name="subtitle_to">To: %1$s</string>
+    <string name="subtitle_tap_milling">Tap to view milling</string>
+
+    <!-- Report Section -->
+    <string name="btn_download_report">Download Report</string>
+    <string name="btn_send_whatsapp">Send on WhatsApp</string>
+    <string name="chooser_send_report">Send Report</string>
+    <string name="report_header_title">PADDY STORE - STOCK REPORT</string>
+    <string name="report_generated">Generated: %1$s</string>
+    <string name="report_current_month">CURRENT MONTH (%1$s)</string>
+    <string name="report_current_year">CURRENT YEAR (%1$s)</string>
+    <string name="report_current_stock">CURRENT STORE STOCK</string>
+    <string name="report_paddy_in">Paddy In: %1$s (%2$s bags)</string>
+    <string name="report_rice_in">Rice In (Offering): %1$s%2$s</string>
+    <string name="report_rice_out">Rice Out: %1$s</string>
+    <string name="report_broken_totals">Rice Dust Totals: Produced %1$s | Out %2$s</string>
+    <string name="report_husk_out">Husk Out: %1$s bags</string>
+    <string name="report_milling_totals">Milling Totals (%1$s runs): Paddy %2$s (%3$s bags) -> Rice %4$s, Rice Dust %5$s, Husk %6$s bags</string>
+    <string name="report_services_done">Machine Services Performed: %1$s</string>
+    <string name="report_bal_paddy">Paddy: %1$s (%2$s bags)</string>
+    <string name="report_bal_rice">Rice: %1$s</string>
+    <string name="report_bal_broken">Rice Dust: %1$s</string>
+    <string name="report_bal_husk">Husk: %1$s bags</string>
+    <string name="report_saved_title">Report Saved</string>
+    <string name="report_saved_path">Saved report to:\n%1$s</string>
+    <string name="toast_report_saved">Report saved.</string>
+
+    <!-- Backup Section -->
+    <string name="backup_auto_title">Automatic Local Backup</string>
+    <string name="backup_last_auto_never">Last auto backup: Never</string>
+    <string name="backup_last_auto_time">Last auto backup: %1$s</string>
+    <string name="backup_location">Location: %1$s</string>
+    <string name="backup_export_title">Export Backup</string>
+    <string name="backup_export_desc">Exports all ledger entries and milling records into one verified JSON file.</string>
+    <string name="btn_save_backup">Save Backup</string>
+    <string name="btn_share_backup">Share Backup</string>
+    <string name="backup_restore_title">Restore Backup</string>
+    <string name="backup_restore_desc">Pick a Paddy Store JSON backup file. The entire file is verified before any existing data is changed.</string>
+    <string name="btn_restore_backup">Restore Backup (Pick JSON)</string>
+    <string name="backup_cloud_note">To keep a cloud copy, export the backup file and save it to Google Drive; restore from that file on a new phone.</string>
+    <string name="toast_backup_saved">Backup file saved.</string>
+    <string name="toast_backup_restored">Backup restored.</string>
+    <string name="chooser_share_backup">Share Backup File</string>
+    <string name="subject_backup">Paddy Store Backup (%1$s)</string>
+    <string name="dialog_save_unavailable_title">Save Unavailable</string>
+    <string name="dialog_save_unavailable_msg">No file manager was found to pick a save location. Use Share Backup instead.</string>
+    <string name="dialog_share_failed_title">Share Failed</string>
+    <string name="dialog_share_failed_msg">Unable to prepare backup file for sharing.</string>
+    <string name="dialog_picker_unavailable_title">Picker Unavailable</string>
+    <string name="dialog_picker_unavailable_msg">No file picker found on this device.</string>
+    <string name="dialog_save_failed_title">Save Failed</string>
+    <string name="dialog_save_failed_msg">Could not write to the selected file.</string>
+    <string name="dialog_restore_refused_title">Restore Refused</string>
+    <string name="dialog_restore_refused_msg">Could not read the selected file or file exceeds maximum allowed size. Existing data is untouched.</string>
+    <string name="dialog_invalid_backup_title">Invalid Backup File</string>
+    <string name="dialog_confirm_restore_title">Confirm Restore</string>
+    <string name="dialog_confirm_restore_msg">Backup verified successfully (%1$s ledger entries, %2$s millings).\n\nRestoring will replace all current records on this phone. Continue?</string>
+    <string name="btn_restore">Restore</string>
+    <string name="dialog_restore_failed_title">Restore Failed</string>
+
+    <!-- Settings Section -->
+    <string name="settings_language_title">Language</string>
+    <string name="settings_language_desc">Switch between English and Sinhala (සිංහල) across all screens and reports.</string>
+    <string name="settings_lang_en">English</string>
+    <string name="settings_lang_si">සිංහල</string>
+    <string name="settings_unit_title">Weight Unit</string>
+    <string name="settings_unit_desc">Choose whether weights are entered and displayed in Kilograms (kg) or Metric Tons (1 ton = 1,000 kg). Existing records convert automatically.</string>
+    <string name="settings_unit_kg">Kilograms (kg)</string>
+    <string name="settings_unit_tons">Metric Tons (tons)</string>
+
+    <!-- Stock Correction & Delete Dialogs -->
+    <string name="label_counted_kg">Counted Weight (kg)</string>
+    <string name="label_counted_unit_fmt">Counted Weight (%1$s)</string>
+    <string name="label_counted_bags">Counted Bags</string>
+    <string name="label_correct_note">Reason / Note (optional)</string>
+    <string name="hint_physical_count">Physical stock count</string>
+    <string name="dialog_correct_title">Correct %1$s Stock</string>
+    <string name="current_paddy_fmt">Current: %1$s · %2$s bags</string>
+    <string name="current_kg_fmt">Current: %1$s</string>
+    <string name="current_bags_fmt">Current: %1$s bags</string>
+    <string name="dialog_invalid_input_title">Invalid Input</string>
+    <string name="dialog_correct_title_plain">Stock Correction</string>
+    <string name="toast_stock_adjusted">%1$s stock adjusted.</string>
+    <string name="dialog_delete_entry_title">Delete Entry</string>
+    <string name="dialog_delete_entry_milling">This entry belongs to a milling on %1$s. Deleting it will remove the entire milling and its 4 stock entries. Continue?</string>
+    <string name="dialog_delete_entry_single">Delete this %1$s entry from %2$s? Stock will adjust automatically.</string>
+    <string name="toast_entry_deleted">Entry deleted.</string>
+    <string name="dialog_cannot_delete_title">Cannot Delete</string>
+    <string name="dialog_delete_milling_title">Delete Milling</string>
+    <string name="dialog_delete_milling_msg">Delete milling from %1$s (%2$s paddy -> %3$s rice)? This removes all 4 linked stock entries and updates stock.</string>
+    <string name="toast_milling_deleted">Milling deleted.</string>
+    <string name="field_counted_unit_fmt">Counted weight (%1$s)</string>
+    <string name="field_counted_bags">Counted bags</string>
+
+    <!-- Validation & Repository Errors -->
+    <string name="err_required">%1$s is required.</string>
+    <string name="err_date_format">%1$s must be a valid date in yyyy-MM-dd format.</string>
+    <string name="err_valid_number">%1$s must be a valid number.</string>
+    <string name="err_negative">%1$s cannot be negative.</string>
+    <string name="err_gt_zero">%1$s must be greater than 0.</string>
+    <string name="err_max_kg">%1$s cannot exceed %2$s kg.</string>
+    <string name="err_max_tons">%1$s cannot exceed %2$s tons.</string>
+    <string name="err_decimal_places">%1$s can have at most 3 decimal places.</string>
+    <string name="err_decimal_places_tons">%1$s can have at most 6 decimal places.</string>
+    <string name="err_whole_number">%1$s must be a whole number.</string>
+    <string name="err_max_bags">%1$s cannot exceed %2$s bags.</string>
+    <string name="err_max_len">%1$s cannot exceed %2$s characters.</string>
+
+    <string name="err_insufficient_rice">Insufficient Rice stock. Available: %1$s, requested: %2$s.</string>
+    <string name="err_insufficient_broken">Insufficient Rice Dust stock. Available: %1$s, requested: %2$s.</string>
+    <string name="err_insufficient_husk">Insufficient Husk stock. Available: %1$s bags, requested: %2$s bags.</string>
+    <string name="err_correction_matches">Counted stock already matches current stock.</string>
+    <string name="err_milling_kg_exceeds">paddy weight exceeds stock (%1$s available)</string>
+    <string name="err_milling_bags_exceeds">paddy bags exceed stock (%1$s bags available)</string>
+    <string name="err_cannot_mill">Cannot mill: %1$s.</string>
+    <string name="err_entry_missing">Entry no longer exists.</string>
+    <string name="err_milling_missing">Milling record no longer exists.</string>
+    <string name="err_delete_milling_negative">Cannot delete this milling because %1$s stock would become negative. Delete newer out entries first.</string>
+    <string name="err_delete_paddy_negative">Cannot delete entry: Paddy stock would become negative (%1$s, %2$s bags). Delete newer out/milling entries first.</string>
+    <string name="err_delete_rice_negative">Cannot delete entry: Rice stock would become negative (%1$s). Delete newer Rice Out entries first.</string>
+    <string name="err_delete_broken_negative">Cannot delete entry: Rice Dust stock would become negative (%1$s). Delete newer out entries first.</string>
+    <string name="err_delete_husk_negative">Cannot delete entry: Husk stock would become negative (%1$s bags). Delete newer out entries first.</string>
+    <string name="err_restore_db">Restore failed: database write error.</string>
+    <string name="note_stock_count_paddy">Stock count: %1$s, %2$s bags</string>
+    <string name="note_stock_count_kg">Stock count: %1$s</string>
+    <string name="note_stock_count_bags">Stock count: %1$s bags</string>
+</resources>

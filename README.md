@@ -1,2 +1,125 @@
-# paddy-app
-Offline Android temple paddy and rice store ledger app (Kotlin, SQLite, English/Sinhala, kg/tons, Shadvarna Ceremonial UI)
+# Paddy Store
+
+A lean, fully offline Android stock-keeping application in Kotlin for managing a temple's paddy and rice store. Built with native Android views (`Activity`, `RecyclerView`, `SQLiteOpenHelper`) with zero heavy UI frameworks and zero network permissions.
+
+- **Min SDK**: 26 (Android 8.0)
+- **Target SDK**: 34 (Android 14)
+- **APK Size**: ~610 KB (624,806 bytes; minified & resource-shrunk release build)
+- **Offline & Private**: Zero permissions requested, no `INTERNET` permission, `android:allowBackup="false"`, only the launcher activity exported.
+
+---
+
+## Screens & Navigation
+
+The app opens directly on the **Paddy** section under a **Shadvarna Ceremonial** theme (warm temple sandstone, a 6-band Buddhist Flag ribbon, gold-bordered **Paddy Stock** and royal-blue **Rice Stock** cards, and oversized big-thumb controls). The top header bar displays the **Dharma Wheel & Golden Lotus** emblem alongside an instant **English / සිංහල** pill switcher, and a 4-slot bottom navigation bar (**Paddy**, **Rice**, **Milling**, **More**) opens all 10 sections cleanly:
+
+1. **Paddy**
+   - Displays current **Paddy Stock** in the chosen unit (`kg` or `tons`) and `bags` with a **Correct Stock** control, and a separate **Rice Stock** box directly below it with its own **Correct Stock** control.
+   - **Paddy In** form: date brought in (default today, editable), harvest date (default today, editable), paddy variety (autocomplete from previously used varieties), weight (`kg` or `tons`), and number of bags.
+   - **Correct Stock** control: enter physically counted weight (`kg` or `tons`) and `bags` to record a `CORRECTION` adjustment by the difference.
+   - Recent Paddy entries list below (tap a milling entry to view milling details; long-press an entry to delete).
+
+2. **Rice**
+   - Displays current **Rice Stock** (`kg` or `tons`).
+   - **Rice In (Offering)** form: date, weight (`kg` or `tons`), optional bags, and optional note.
+   - **Rice Out** form: date, required destination (with autocomplete), and weight (`kg` or `tons`), with a live indicator showing `Rice left after this: X kg` / `X tons` (or insufficient stock warning).
+   - **Correct Stock** control and recent Rice entries list.
+
+3. **Rice Dust**
+   - Displays current **Rice Dust Stock** (`kg` or `tons`).
+   - **Rice Dust Out** form (date, required destination, weight), **Correct Stock**, and recent entries list.
+
+4. **Husk**
+   - Displays current **Husk Stock** in `bags`.
+   - **Husk Out** form (date, required destination, bags), **Correct Stock**, and recent entries list.
+
+5. **Milling**
+   - Displays `"Milled since last machine service"` (`kg` + `tons`, or `tons` when in tons mode) and current available Paddy stock.
+   - **New Milling** form: date, paddy taken out (weight and `bags`), rice produced, rice dust, husk (`bags`), and **"Machine serviced at this milling"** checkbox (resets the service counter after saving).
+   - List of past millings below; tapping any milling opens **Milling Details** (`MillingDetailActivity`, non-exported) showing inputs, outputs, head rice recovery %, and total milled since the last service.
+
+6. **Summary**
+   - **Monthly / Yearly** toggle with previous/next (`◀` / `▶`) period navigation.
+   - Shows totals for Paddy In, Rice In (Offering), Rice Out, Rice Dust (produced & out), Husk Out, Milling totals, plus all current store stock and the machine service counter.
+
+7. **History**
+   - Unified chronological feed across all sections (newest first, paginated), rendered as one readable line per entry (each milling is combined into a single entry).
+   - Tap a milling to open **Milling Details**; tap a regular entry to inspect full fields; long-press any entry to delete it (with confirmation and negative-stock protection).
+
+8. **Report**
+   - Generates a plain-text report for the current month and current year plus current store stock in the selected language and weight unit.
+   - **Download Report**: saves a `.txt` file using Android's system file picker (no storage permissions required).
+   - **Send on WhatsApp**: opens WhatsApp / WhatsApp Business directly if installed, falling back to the generic Android share chooser.
+
+9. **Backup**
+   - Displays `"Last auto backup: <time>"` and the private local auto-backup location.
+   - **Save Backup** & **Share Backup**: exports the complete database as a verified `.json` file.
+   - **Restore Backup**: lets you pick a `.json` backup file and validates the entire file before replacing data in a single transaction.
+
+10. **Settings**
+    - **Language**: switch instantaneously between **English** and **සිංහල** (Sinhala).
+    - **Weight Unit**: switch between **Kilograms (kg)** and **Metric Tons (tons)** (`1 ton = 1,000 kg`); SQLite always stores underlying weights in `kg`, so switching units converts all existing entries, stock cards, forms, summaries, and reports retroactively.
+
+---
+
+## Data Model
+
+All stock state is stored in SQLite (`paddy_store.db`, version 1) using two tables and bound-parameter queries:
+
+### `ledger` table (single source of truth)
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `INTEGER PRIMARY KEY AUTOINCREMENT` | Row ID |
+| `date` | `TEXT NOT NULL` | `yyyy-MM-dd` |
+| `commodity` | `TEXT NOT NULL` | `PADDY`, `RICE`, `BROKEN` (Rice Dust), or `HUSK` |
+| `delta_kg` | `REAL NOT NULL DEFAULT 0` | Positive for additions, negative for deductions |
+| `delta_bags` | `INTEGER NOT NULL DEFAULT 0` | Bag delta |
+| `kind` | `TEXT NOT NULL` | `PADDY_IN`, `RICE_IN`, `RICE_OUT`, `BROKEN_OUT`, `HUSK_OUT`, `MILLING_PADDY_OUT`, `MILLING_RICE_IN`, `MILLING_BROKEN_IN`, `MILLING_HUSK_IN`, `CORRECTION` |
+| `variety` | `TEXT` | Paddy variety (`PADDY_IN`) |
+| `harvest_date` | `TEXT` | Harvest date (`PADDY_IN`) |
+| `destination` | `TEXT` | Issue destination (`*_OUT`) |
+| `note` | `TEXT` | Optional offering/correction note |
+| `milling_id` | `INTEGER REFERENCES milling(id)` | Links the 4 rows of a milling |
+
+Indexes are created on `ledger(date)`, `ledger(commodity)`, `ledger(milling_id)`, and `milling(date)`.
+
+### `milling` table
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `INTEGER PRIMARY KEY AUTOINCREMENT` | Milling ID |
+| `date` | `TEXT NOT NULL` | `yyyy-MM-dd` |
+| `paddy_kg` | `REAL NOT NULL` | Paddy taken out (kg) |
+| `paddy_bags` | `INTEGER NOT NULL` | Paddy taken out (bags) |
+| `rice_kg` | `REAL NOT NULL` | Head rice produced (kg) |
+| `broken_kg` | `REAL NOT NULL` | Rice dust produced (kg) |
+| `husk_bags` | `INTEGER NOT NULL` | Husk produced (bags) |
+| `service_done` | `INTEGER NOT NULL DEFAULT 0` | `1` if machine serviced at this milling |
+
+- **Stock totals** are never stored as mutable counters; they are always computed in a single aggregate SQL query (`SUM(delta_kg)` and `SUM(delta_bags)` grouped by `commodity`).
+- **Milling saves** execute in one database transaction: inserting 1 `milling` row and its 4 `ledger` rows (`MILLING_PADDY_OUT`, `MILLING_RICE_IN`, `MILLING_BROKEN_IN`, `MILLING_HUSK_IN`) sharing `milling_id`.
+- **Negative-stock protection**: out entries, millings, and deletions that would reduce any commodity stock below zero are refused before committing.
+
+---
+
+## Backup & Restore
+
+- **JSON Format & Tamper Detection**: Every backup JSON includes `app` (`"PaddyStore"`), `version` (`1`), `exported_at`, a deterministic `checksum_sha256` computed over all `milling` and `ledger` rows, and the full `milling` and `ledger` arrays.
+- **Automatic Local Backup**: After every data change (add, milling, correction, delete, or restore), the app silently writes an atomic backup (`write .tmp -> rename`) to its private external files folder (`<app-external-files>/auto-backup/paddy-store-auto-backup.json`) without requesting any storage permissions, and displays `Last auto backup: <time>` on the Backup screen.
+- **Validation Before Restore**: Before opening a write transaction, restore verifies JSON structure, app identifier, format version, SHA-256 checksum, strict `yyyy-MM-dd` dates, numeric bounds (`0..1,000,000 kg`, `0..100,000 bags`), valid commodity/kind pairing, 1-to-4 milling-to-ledger consistency, and non-negative final stock totals. Invalid or tampered files are refused with existing data untouched.
+- **Atomic Application**: Validated backups replace existing rows inside a single SQLite transaction.
+
+---
+
+## Building & Signing
+
+- **Debug APK & Unit Tests**:
+  ```powershell
+  .\gradlew.bat testDebugUnitTest assembleDebug
+  ```
+- **Signed Release APK**:
+  Configure signing via `keystore.properties` (excluded from Git) or environment variables `PADDY_STORE_FILE`, `PADDY_STORE_PASSWORD`, `PADDY_KEY_ALIAS`, and `PADDY_KEY_PASSWORD`, then run:
+  ```powershell
+  .\gradlew.bat assembleRelease
+  ```
+  Pre-built signed release APK: `release/PaddyStore-signed.apk` (also `app/build/outputs/apk/release/app-release.apk`).
+  Always reuse the same keystore and increment `versionCode` in `app/build.gradle.kts` so future APK updates install over the existing app without uninstalling.

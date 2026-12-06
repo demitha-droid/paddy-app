@@ -1,0 +1,255 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="12dp">
+
+    <!-- Rice Stock Card (Shadvarna Royal Blue) -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_card_rice"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="16dp">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/title_rice_stock"
+                android:textColor="@color/shad_blue"
+                android:textSize="13.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/rice_balance_text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="0 kg"
+                android:textColor="@color/text_primary"
+                android:textSize="23sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/btn_rice_correct"
+            style="@style/SecondaryButton"
+            android:text="@string/btn_correct_stock" />
+    </LinearLayout>
+
+    <!-- Rice In (Offering) Form -->
+    <LinearLayout
+        style="@style/CardContainer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/title_rice_in"
+            android:textColor="@color/text_primary"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+
+        <TextView
+            style="@style/FieldLabel"
+            android:text="@string/label_date" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <EditText
+                android:id="@+id/rice_in_date"
+                style="@style/InputBox"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:hint="@string/hint_date"
+                android:inputType="date" />
+
+            <Button
+                android:id="@+id/btn_rice_in_date_pick"
+                style="@style/SecondaryButton"
+                android:layout_marginStart="8dp"
+                android:text="@string/btn_pick" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:baselineAligned="false"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/rice_in_kg_label"
+                    style="@style/FieldLabel"
+                    android:text="@string/label_weight_kg" />
+
+                <EditText
+                    android:id="@+id/rice_in_kg"
+                    style="@style/InputBox"
+                    android:hint="@string/hint_zero"
+                    android:inputType="numberDecimal" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/FieldLabel"
+                    android:text="@string/label_bags_optional" />
+
+                <EditText
+                    android:id="@+id/rice_in_bags"
+                    style="@style/InputBox"
+                    android:hint="@string/hint_optional"
+                    android:inputType="number" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <TextView
+            style="@style/FieldLabel"
+            android:text="@string/label_note_optional" />
+
+        <EditText
+            android:id="@+id/rice_in_note"
+            style="@style/InputBox"
+            android:hint="@string/hint_rice_note"
+            android:inputType="textCapSentences" />
+
+        <TextView
+            android:id="@+id/rice_in_error"
+            style="@style/ErrorText" />
+
+        <Button
+            android:id="@+id/btn_save_rice_in"
+            style="@style/PrimaryButton"
+            android:background="@drawable/bg_btn_blue"
+            android:text="@string/btn_save_rice_in" />
+    </LinearLayout>
+
+    <!-- Rice Out Form -->
+    <LinearLayout
+        style="@style/CardContainer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/title_rice_out"
+            android:textColor="@color/text_primary"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+
+        <TextView
+            style="@style/FieldLabel"
+            android:text="@string/label_date" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <EditText
+                android:id="@+id/rice_out_date"
+                style="@style/InputBox"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:hint="@string/hint_date"
+                android:inputType="date" />
+
+            <Button
+                android:id="@+id/btn_rice_out_date_pick"
+                style="@style/SecondaryButton"
+                android:layout_marginStart="8dp"
+                android:text="@string/btn_pick" />
+        </LinearLayout>
+
+        <TextView
+            style="@style/FieldLabel"
+            android:text="@string/label_destination_required" />
+
+        <AutoCompleteTextView
+            android:id="@+id/rice_out_dest"
+            style="@style/InputBox"
+            android:completionThreshold="1"
+            android:hint="@string/hint_rice_dest"
+            android:inputType="textCapWords" />
+
+        <TextView
+            android:id="@+id/rice_out_kg_label"
+            style="@style/FieldLabel"
+            android:text="@string/label_weight_kg" />
+
+        <EditText
+            android:id="@+id/rice_out_kg"
+            style="@style/InputBox"
+            android:hint="@string/hint_zero"
+            android:inputType="numberDecimal" />
+
+        <TextView
+            android:id="@+id/rice_left_live"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Rice left after this: 0 kg"
+            android:textColor="@color/accent_green_dark"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/rice_out_error"
+            style="@style/ErrorText" />
+
+        <Button
+            android:id="@+id/btn_save_rice_out"
+            style="@style/PrimaryButton"
+            android:text="@string/btn_save_rice_out" />
+    </LinearLayout>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:text="@string/label_recent_entries"
+        android:textColor="@color/text_primary"
+        android:textSize="16sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/rice_empty_hint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:text="@string/empty_rice"
+        android:textColor="@color/text_secondary"
+        android:textSize="14sp"
+        android:visibility="gone" />
+</LinearLayout>

@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="12dp">
+
+    <!-- Husk Card (Shadvarna Timber) -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_card_husk"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="16dp">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/title_husk_stock"
+                android:textColor="@color/shad_timber"
+                android:textSize="13.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/husk_balance_text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="0 bags"
+                android:textColor="@color/text_primary"
+                android:textSize="23sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/btn_husk_correct"
+            style="@style/SecondaryButton"
+            android:text="@string/btn_correct_stock" />
+    </LinearLayout>
+
+    <!-- Husk Out Form -->
+    <LinearLayout
+        style="@style/CardContainer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/title_husk_out"
+            android:textColor="@color/text_primary"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+
+        <TextView
+            style="@style/FieldLabel"
+            android:text="@string/label_date" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <EditText
+                android:id="@+id/husk_out_date"
+                style="@style/InputBox"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:hint="@string/hint_date"
+                android:inputType="date" />
+
+            <Button
+                android:id="@+id/btn_husk_date_pick"
+                style="@style/SecondaryButton"
+                android:layout_marginStart="8dp"
+                android:text="@string/btn_pick" />
+        </LinearLayout>
+
+        <TextView
+            style="@style/FieldLabel"
+            android:text="@string/label_destination_required" />
+
+        <AutoCompleteTextView
+            android:id="@+id/husk_out_dest"
+            style="@style/InputBox"
+            android:completionThreshold="1"
+            android:hint="@string/hint_husk_dest"
+            android:inputType="textCapWords" />
+
+        <TextView
+            style="@style/FieldLabel"
+            android:text="@string/label_bags" />
+
+        <EditText
+            android:id="@+id/husk_out_bags"
+            style="@style/InputBox"
+            android:hint="@string/hint_zero"
+            android:inputType="number" />
+
+        <TextView
+            android:id="@+id/husk_out_error"
+            style="@style/ErrorText" />
+
+        <Button
+            android:id="@+id/btn_save_husk_out"
+            style="@style/PrimaryButton"
+            android:text="@string/btn_save_husk_out" />
+    </LinearLayout>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:text="@string/label_recent_entries"
+        android:textColor="@color/text_primary"
+        android:textSize="16sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/husk_empty_hint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:text="@string/empty_husk"
+        android:textColor="@color/text_secondary"
+        android:textSize="14sp"
+        android:visibility="gone" />
+</LinearLayout>

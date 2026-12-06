@@ -1,0 +1,326 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">වී ගබඩාව</string>
+    <string name="switch_lang_button">English</string>
+    <string name="switch_lang_desc">භාෂාව මාරු කරන්න</string>
+
+    <!-- Navigation Tabs -->
+    <string name="tab_paddy">වී</string>
+    <string name="tab_rice">සහල්</string>
+    <string name="tab_broken">සහල් කුඩු</string>
+    <string name="tab_husk">දහයියා</string>
+    <string name="tab_milling">කෙටීම</string>
+    <string name="tab_summary">සාරාංශය</string>
+    <string name="tab_history">ඉතිහාසය</string>
+    <string name="tab_report">වාර්තාව</string>
+    <string name="tab_backup">බැකප්</string>
+    <string name="tab_settings">සැකසුම්</string>
+    <string name="tab_more">තවත්</string>
+    <string name="more_menu_title">සියලුම අංශ</string>
+    <string name="more_menu_close">වසන්න</string>
+
+    <!-- Common -->
+    <string name="btn_correct_stock">නිවැරදි කරන්න</string>
+    <string name="btn_pick">තෝරන්න</string>
+    <string name="btn_back">← ආපසු</string>
+    <string name="btn_ok">හරි</string>
+    <string name="btn_cancel">අවලංගු</string>
+    <string name="btn_apply">යොදන්න</string>
+    <string name="btn_delete">මකන්න</string>
+    <string name="label_recent_entries">මෑත සටහන්</string>
+    <string name="label_date">දිනය (yyyy-MM-dd)</string>
+    <string name="label_weight_kg">බර (kg)</string>
+    <string name="label_weight_unit_fmt">බර (%1$s)</string>
+    <string name="label_destination_required">ලබා දුන් ස්ථානය (අත්‍යවශ්‍යයි)</string>
+    <string name="hint_date">yyyy-MM-dd</string>
+    <string name="hint_zero">0</string>
+    <string name="unit_kg">kg</string>
+    <string name="unit_tons">ටොන්</string>
+    <string name="unit_bags">මලු</string>
+    <string name="unit_bags_short">මලු</string>
+    <string name="stock_kg_bags_fmt">%1$s · මලු %2$s</string>
+    <string name="stock_kg_fmt">%1$s</string>
+    <string name="stock_bags_fmt">මලු %1$s</string>
+
+    <!-- Commodity & Ledger Kind Display Names -->
+    <string name="commodity_paddy">වී</string>
+    <string name="commodity_rice">සහල්</string>
+    <string name="commodity_broken">සහල් කුඩු</string>
+    <string name="commodity_husk">දහයියා</string>
+
+    <string name="kind_paddy_in">වී ලැබීම්</string>
+    <string name="kind_rice_in">සහල් ලැබීම් (දාන/පූජා)</string>
+    <string name="kind_rice_out">සහල් නිකුත්</string>
+    <string name="kind_broken_out">සහල් කුඩු නිකුත්</string>
+    <string name="kind_husk_out">දහයියා නිකුත්</string>
+    <string name="kind_milling_paddy_out">කෙටීම (වී ගැනීම)</string>
+    <string name="kind_milling_rice_in">කෙටීම (සහල් ලැබීම)</string>
+    <string name="kind_milling_broken_in">කෙටීම (සහල් කුඩු)</string>
+    <string name="kind_milling_husk_in">කෙටීම (දහයියා)</string>
+    <string name="kind_correction">තොග නිවැරදි කිරීම</string>
+
+    <!-- Paddy Section -->
+    <string name="title_paddy_stock">වී තොගය</string>
+    <string name="title_paddy_in">වී ලැබීම්</string>
+    <string name="label_date_brought_in">ගෙන ආ දිනය (yyyy-MM-dd)</string>
+    <string name="label_harvest_date">අස්වනු දිනය (yyyy-MM-dd)</string>
+    <string name="label_paddy_variety">වී වර්ගය</string>
+    <string name="hint_paddy_variety">උදා: නාඩු, සම්බා, කීරි සම්බා</string>
+    <string name="label_num_bags">මලු ගණන</string>
+    <string name="btn_save_paddy_in">වී ලැබීම සුරකින්න</string>
+    <string name="empty_paddy">තවම වී සටහන් නැත.</string>
+    <string name="toast_paddy_in_saved">වී ලැබීම සුරකින ලදී.</string>
+    <string name="field_date_brought_in">ගෙන ආ දිනය</string>
+    <string name="field_harvest_date">අස්වනු දිනය</string>
+    <string name="field_paddy_variety">වී වර්ගය</string>
+    <string name="field_weight_unit_fmt">බර (%1$s)</string>
+    <string name="field_num_bags">මලු ගණන</string>
+
+    <!-- Rice Section -->
+    <string name="title_rice_stock">සහල් තොගය</string>
+    <string name="title_rice_in">සහල් ලැබීම් (දාන/පූජා)</string>
+    <string name="label_bags_optional">මලු ගණන (විකල්ප)</string>
+    <string name="hint_optional">අත්‍යවශ්‍ය නොවේ</string>
+    <string name="label_note_optional">සටහන (විකල්ප)</string>
+    <string name="hint_rice_note">දායකයා හෝ අවස්ථාව</string>
+    <string name="btn_save_rice_in">සහල් ලැබීම සුරකින්න</string>
+    <string name="title_rice_out">සහල් නිකුත් කිරීම්</string>
+    <string name="hint_rice_dest">උදා: දාන ශාලාව, මුළුතැන්ගෙය</string>
+    <string name="btn_save_rice_out">සහල් නිකුත් කිරීම සුරකින්න</string>
+    <string name="empty_rice">තවම සහල් සටහන් නැත.</string>
+    <string name="toast_rice_in_saved">සහල් ලැබීම සුරකින ලදී.</string>
+    <string name="toast_rice_out_saved">සහල් නිකුත් කිරීම සුරකින ලදී.</string>
+    <string name="rice_left_after">මෙයින් පසු ඉතිරි සහල්: %1$s</string>
+    <string name="rice_left_insufficient">මෙයින් පසු ඉතිරි සහල්: ප්‍රමාණවත් නැත (%1$s ඇත)</string>
+    <string name="field_date">දිනය</string>
+    <string name="field_bags">මලු ගණන</string>
+    <string name="field_destination">ලබා දුන් ස්ථානය</string>
+
+    <!-- Rice Dust Section -->
+    <string name="title_broken_stock">සහල් කුඩු තොගය</string>
+    <string name="title_broken_out">සහල් කුඩු නිකුත් කිරීම්</string>
+    <string name="hint_broken_dest">උදා: කැඳ, ගව ආහාර, විකිණීම</string>
+    <string name="btn_save_broken_out">සහල් කුඩු නිකුත් කිරීම සුරකින්න</string>
+    <string name="empty_broken">තවම සහල් කුඩු සටහන් නැත.</string>
+    <string name="toast_broken_out_saved">සහල් කුඩු නිකුත් කිරීම සුරකින ලදී.</string>
+
+    <!-- Husk Section -->
+    <string name="title_husk_stock">දහයියා තොගය</string>
+    <string name="title_husk_out">දහයියා නිකුත් කිරීම්</string>
+    <string name="hint_husk_dest">උදා: ගඩොල් පෝරණුව, ගෙවත්ත, විකිණීම</string>
+    <string name="label_bags">මලු ගණන</string>
+    <string name="btn_save_husk_out">දහයියා නිකුත් කිරීම සුරකින්න</string>
+    <string name="empty_husk">තවම දහයියා සටහන් නැත.</string>
+    <string name="toast_husk_out_saved">දහයියා නිකුත් කිරීම සුරකින ලදී.</string>
+
+    <!-- Milling Section & Detail -->
+    <string name="milled_since_service">අවසන් යන්ත්‍ර සේවාවෙන් පසු කෙටූ වී: %1$s kg (ටොන් %2$s)</string>
+    <string name="milled_since_service_tons_only">අවසන් යන්ත්‍ර සේවාවෙන් පසු කෙටූ වී: %1$s ටොන්</string>
+    <string name="available_paddy">දැනට ඇති වී: %1$s · මලු %2$s</string>
+    <string name="title_new_milling">නව වී කෙටීමක්</string>
+    <string name="label_paddy_out_kg">ගත් වී (kg)</string>
+    <string name="label_paddy_out_unit_fmt">ගත් වී (%1$s)</string>
+    <string name="label_paddy_out_bags">ගත් වී (මලු)</string>
+    <string name="label_rice_produced_kg">ලැබුණු සහල් (kg)</string>
+    <string name="label_rice_produced_unit_fmt">ලැබුණු සහල් (%1$s)</string>
+    <string name="label_broken_kg">සහල් කුඩු (kg)</string>
+    <string name="label_broken_unit_fmt">සහල් කුඩු (%1$s)</string>
+    <string name="label_husk_bags">දහයියා (මලු)</string>
+    <string name="check_service_done">මෙම කෙටීමේදී යන්ත්‍රය සේවා කරන ලදී</string>
+    <string name="btn_save_milling">කෙටීම සුරකින්න</string>
+    <string name="label_past_millings">පෙර වී කෙටීම් (විස්තර සඳහා ඔබන්න)</string>
+    <string name="empty_milling">තවම කෙටීම් සටහන් නැත.</string>
+    <string name="toast_milling_saved">කෙටීම සුරකින ලදී.</string>
+    <string name="field_paddy_out_unit_fmt">ගත් වී බර (%1$s)</string>
+    <string name="field_paddy_out_bags">ගත් වී මලු ගණන</string>
+    <string name="field_rice_produced_unit_fmt">ලැබුණු සහල් (%1$s)</string>
+    <string name="field_broken_unit_fmt">සහල් කුඩු (%1$s)</string>
+    <string name="field_husk_bags">දහයියා (මලු)</string>
+    <string name="badge_serviced">සේවා කළා</string>
+    <string name="milling_row_input">ගත් වී: %1$s (මලු %2$s)</string>
+    <string name="milling_row_output">සහල් %1$s · සහල් කුඩු %2$s · දහයියා මලු %3$s</string>
+
+    <string name="title_milling_details">වී කෙටීමේ විස්තර</string>
+    <string name="detail_section_input">යෙදවුම</string>
+    <string name="detail_section_outputs">නිමැවුම්</string>
+    <string name="detail_section_service">යන්ත්‍ර සේවා ගණකය</string>
+    <string name="btn_delete_milling">මෙම කෙටීම මකන්න</string>
+    <string name="detail_milling_date">කෙටූ දිනය: %1$s</string>
+    <string name="detail_service_yes">මෙම කෙටීමේදී යන්ත්‍රය සේවා කරන ලදී</string>
+    <string name="detail_service_no">සාමාන්‍ය කෙටීම (යන්ත්‍ර සේවා නොකළ)</string>
+    <string name="detail_paddy_taken">ගත් වී: %1$s (මලු %2$s)</string>
+    <string name="detail_rice_produced">ලැබුණු සහල්: %1$s</string>
+    <string name="detail_broken_produced">සහල් කුඩු: %1$s</string>
+    <string name="detail_husk_produced">දහයියා: මලු %1$s</string>
+    <string name="detail_yield">සහල් අස්වැන්න: %1$s%%</string>
+    <string name="detail_milled_cycle_reset">අවසන් සේවාවෙන් පසු කෙටූ ප්‍රමාණය (මෙම කෙටීම දක්වා): %1$s kg (ටොන් %2$s) · මෙහිදී ගණකය නැවත සැකසුණි</string>
+    <string name="detail_milled_cycle_reset_tons">අවසන් සේවාවෙන් පසු කෙටූ ප්‍රමාණය (මෙම කෙටීම දක්වා): %1$s ටොන් · මෙහිදී ගණකය නැවත සැකසුණි</string>
+    <string name="detail_milled_cycle">අවසන් සේවාවෙන් පසු කෙටූ ප්‍රමාණය (මෙම කෙටීම දක්වා): %1$s kg (ටොන් %2$s)</string>
+    <string name="detail_milled_cycle_tons">අවසන් සේවාවෙන් පසු කෙටූ ප්‍රමාණය (මෙම කෙටීම දක්වා): %1$s ටොන්</string>
+    <string name="detail_current_service_now">අවසන් සේවාවෙන් පසු දැනට මුළු කෙටීම: %1$s kg (ටොන් %2$s)</string>
+    <string name="detail_current_service_now_tons">අවසන් සේවාවෙන් පසු දැනට මුළු කෙටීම: %1$s ටොන්</string>
+
+    <!-- Summary Section -->
+    <string name="summary_monthly">මාසික</string>
+    <string name="summary_yearly">වාර්ෂික</string>
+    <string name="summary_period_totals">කාල සීමාවේ එකතුව</string>
+    <string name="summary_milling_totals">වී කෙටීම් එකතුව</string>
+    <string name="summary_current_stock">දැනට ගබඩා තොගය</string>
+    <string name="summary_paddy_in">වී ලැබීම්: %1$s (මලු %2$s)</string>
+    <string name="summary_rice_in">සහල් ලැබීම් (දාන): %1$s%2$s</string>
+    <string name="summary_rice_out">සහල් නිකුත්: %1$s</string>
+    <string name="summary_broken_totals">සහල් කුඩු: නිපදවූ %1$s · නිකුත් %2$s</string>
+    <string name="summary_husk_out">දහයියා නිකුත්: මලු %1$s</string>
+    <string name="summary_millings_count">කෙටීම් ගණන: %1$s%2$s</string>
+    <string name="summary_services_suffix"> · යන්ත්‍ර සේවා: %1$s</string>
+    <string name="summary_paddy_milled">කෙටූ වී: %1$s (මලු %2$s)</string>
+    <string name="summary_milling_produced">ලැබුණු: සහල් %1$s · සහල් කුඩු %2$s · දහයියා මලු %3$s</string>
+    <string name="summary_bal_paddy">වී: %1$s · මලු %2$s</string>
+    <string name="summary_bal_rice">සහල්: %1$s</string>
+    <string name="summary_bal_broken">සහල් කුඩු: %1$s</string>
+    <string name="summary_bal_husk">දහයියා: මලු %1$s</string>
+
+    <!-- History Section -->
+    <string name="history_hint">සියලු සටහන් (අලුත්ම පෙරට) · කෙටීම් විස්තර සඳහා ඔබන්න · මැකීමට ඔබාගෙන සිටින්න</string>
+    <string name="history_empty">තවම සටහන් කිසිවක් නැත.</string>
+    <string name="history_milling_line">%1$s · කෙටීම: %2$s (මලු %3$s) -> සහල් %4$s, සහල් කුඩු %5$s, දහයියා මලු %6$s%7$s</string>
+    <string name="history_serviced_tag"> [සේවා කළා]</string>
+    <string name="history_correction_label">නිවැරදි කිරීම</string>
+    <string name="history_entry_details_title">සටහන් විස්තර</string>
+    <string name="detail_row_date">දිනය: %1$s</string>
+    <string name="detail_row_type">වර්ගය: %1$s</string>
+    <string name="detail_row_commodity">ද්‍රව්‍යය: %1$s</string>
+    <string name="detail_row_change">වෙනස: %1$s</string>
+    <string name="detail_row_variety">වී වර්ගය: %1$s</string>
+    <string name="detail_row_harvest">අස්වනු දිනය: %1$s</string>
+    <string name="detail_row_dest">ස්ථානය: %1$s</string>
+    <string name="detail_row_note">සටහන: %1$s</string>
+    <string name="subtitle_variety">වර්ගය: %1$s</string>
+    <string name="subtitle_harvest">අස්වැන්න: %1$s</string>
+    <string name="subtitle_to">වෙත: %1$s</string>
+    <string name="subtitle_tap_milling">විස්තර බැලීමට ඔබන්න</string>
+
+    <!-- Report Section -->
+    <string name="btn_download_report">වාර්තාව බාගන්න</string>
+    <string name="btn_send_whatsapp">WhatsApp මගින් යවන්න</string>
+    <string name="chooser_send_report">වාර්තාව යවන්න</string>
+    <string name="report_header_title">වී ගබඩාව - තොග වාර්තාව</string>
+    <string name="report_generated">සකස් කළ දිනය: %1$s</string>
+    <string name="report_current_month">මෙම මාසය (%1$s)</string>
+    <string name="report_current_year">මෙම වසර (%1$s)</string>
+    <string name="report_current_stock">දැනට ගබඩා තොගය</string>
+    <string name="report_paddy_in">වී ලැබීම්: %1$s (මලු %2$s)</string>
+    <string name="report_rice_in">සහල් ලැබීම් (දාන): %1$s%2$s</string>
+    <string name="report_rice_out">සහල් නිකුත්: %1$s</string>
+    <string name="report_broken_totals">සහල් කුඩු එකතුව: නිපදවූ %1$s | නිකුත් %2$s</string>
+    <string name="report_husk_out">දහයියා නිකුත්: මලු %1$s</string>
+    <string name="report_milling_totals">වී කෙටීම් (%1$s වාර): වී %2$s (මලු %3$s) -> සහල් %4$s, සහල් කුඩු %5$s, දහයියා මලු %6$s</string>
+    <string name="report_services_done">සිදු කළ යන්ත්‍ර සේවා: %1$s</string>
+    <string name="report_bal_paddy">වී: %1$s (මලු %2$s)</string>
+    <string name="report_bal_rice">සහල්: %1$s</string>
+    <string name="report_bal_broken">සහල් කුඩු: %1$s</string>
+    <string name="report_bal_husk">දහයියා: මලු %1$s</string>
+    <string name="report_saved_title">වාර්තාව සුරැකුණි</string>
+    <string name="report_saved_path">වාර්තාව සුරකින ලද ස්ථානය:\n%1$s</string>
+    <string name="toast_report_saved">වාර්තාව සුරකින ලදී.</string>
+
+    <!-- Backup Section -->
+    <string name="backup_auto_title">ස්වයංක්‍රීය දේශීය බැකප්</string>
+    <string name="backup_last_auto_never">අවසන් ස්වයංක්‍රීය බැකප්: කිසිදා නැත</string>
+    <string name="backup_last_auto_time">අවසන් ස්වයංක්‍රීය බැකප්: %1$s</string>
+    <string name="backup_location">ස්ථානය: %1$s</string>
+    <string name="backup_export_title">බැකප් පිටපත් කරන්න</string>
+    <string name="backup_export_desc">සියලුම ලෙජර් සටහන් සහ කෙටීම් දත්ත එක් සත්‍යාපිත JSON ගොනුවකට පිටපත් කරයි.</string>
+    <string name="btn_save_backup">බැකප් සුරකින්න</string>
+    <string name="btn_share_backup">බැකප් බෙදාගන්න</string>
+    <string name="backup_restore_title">බැකප් නැවත පිහිටුවන්න</string>
+    <string name="backup_restore_desc">Paddy Store JSON බැකප් ගොනුවක් තෝරන්න. පවතින දත්ත වෙනස් කිරීමට පෙර සම්පූර්ණ ගොනුවම පරීක්ෂා කෙරේ.</string>
+    <string name="btn_restore_backup">බැකප් ගොනුව තෝරන්න (JSON)</string>
+    <string name="backup_cloud_note">වලාකුළු පිටපතක් තබා ගැනීමට, බැකප් ගොනුව සුරැක Google Drive වෙත යොමු කරන්න; නව දුරකථනයක එම ගොනුවෙන් නැවත පිහිටුවන්න.</string>
+    <string name="toast_backup_saved">බැකප් ගොනුව සුරකින ලදී.</string>
+    <string name="toast_backup_restored">බැකප් දත්ත නැවත පිහිටුවන ලදී.</string>
+    <string name="chooser_share_backup">බැකප් ගොනුව බෙදාගන්න</string>
+    <string name="subject_backup">Paddy Store බැකප් (%1$s)</string>
+    <string name="dialog_save_unavailable_title">සුරැකීම නොහැක</string>
+    <string name="dialog_save_unavailable_msg">සුරැකීමේ ස්ථානයක් තේරීමට ගොනු කළමනාකරුවෙකු හමු නොවීය. බැකප් බෙදාගන්න භාවිතා කරන්න.</string>
+    <string name="dialog_share_failed_title">බෙදාගැනීම අසාර්ථකයි</string>
+    <string name="dialog_share_failed_msg">බෙදාගැනීම සඳහා බැකප් ගොනුව සැකසීමට නොහැකි විය.</string>
+    <string name="dialog_picker_unavailable_title">තේරීම නොහැක</string>
+    <string name="dialog_picker_unavailable_msg">මෙම දුරකථනයේ ගොනු තේරීමේ පහසුකම හමු නොවීය.</string>
+    <string name="dialog_save_failed_title">සුරැකීම අසාර්ථකයි</string>
+    <string name="dialog_save_failed_msg">තෝරාගත් ගොනුවට ලිවීමට නොහැකි විය.</string>
+    <string name="dialog_restore_refused_title">නැවත පිහිටුවීම ප්‍රතික්ෂේප විය</string>
+    <string name="dialog_restore_refused_msg">තෝරාගත් ගොනුව කියවීමට නොහැක හෝ ප්‍රමාණය ඉක්මවා ඇත. පවතින දත්ත වෙනස් නොවීය.</string>
+    <string name="dialog_invalid_backup_title">වලංගු නොවන බැකප් ගොනුවකි</string>
+    <string name="dialog_confirm_restore_title">නැවත පිහිටුවීම තහවුරු කරන්න</string>
+    <string name="dialog_confirm_restore_msg">බැකප් ගොනුව සත්‍යාපනය විය (සටහන් %1$s, කෙටීම් %2$s).\n\nනැවත පිහිටුවීමෙන් දැනට ඇති සියලුම සටහන් ප්‍රතිස්ථාපනය වේ. ඉදිරියට යන්නද?</string>
+    <string name="btn_restore">නැවත පිහිටුවන්න</string>
+    <string name="dialog_restore_failed_title">නැවත පිහිටුවීම අසාර්ථකයි</string>
+
+    <!-- Settings Section -->
+    <string name="settings_language_title">භාෂාව</string>
+    <string name="settings_language_desc">සියලුම තිර සහ වාර්තා සඳහා English හෝ සිංහල භාෂාව තෝරන්න.</string>
+    <string name="settings_lang_en">English</string>
+    <string name="settings_lang_si">සිංහල</string>
+    <string name="settings_unit_title">බර ඒකකය</string>
+    <string name="settings_unit_desc">බර ඇතුළත් කිරීම සහ පෙන්වීම කිලෝග්‍රෑම් (kg) හෝ මෙට්‍රික් ටොන් (ටොන් 1 = 1,000 kg) ලෙස තෝරන්න. පවතින සටහන් ස්වයංක්‍රීයව පරිවර්තනය වේ.</string>
+    <string name="settings_unit_kg">කිලෝග්‍රෑම් (kg)</string>
+    <string name="settings_unit_tons">මෙට්‍රික් ටොන් (ටොන්)</string>
+
+    <!-- Stock Correction & Delete Dialogs -->
+    <string name="label_counted_kg">ගණන් කළ බර (kg)</string>
+    <string name="label_counted_unit_fmt">ගණන් කළ බර (%1$s)</string>
+    <string name="label_counted_bags">ගණන් කළ මලු ගණන</string>
+    <string name="label_correct_note">හේතුව / සටහන (විකල්ප)</string>
+    <string name="hint_physical_count">භෞතික තොග ගණන් කිරීම</string>
+    <string name="dialog_correct_title">%1$s තොගය නිවැරදි කරන්න</string>
+    <string name="current_paddy_fmt">දැනට: %1$s · මලු %2$s</string>
+    <string name="current_kg_fmt">දැනට: %1$s</string>
+    <string name="current_bags_fmt">දැනට: මලු %1$s</string>
+    <string name="dialog_invalid_input_title">වලංගු නොවන ඇතුළත් කිරීමකි</string>
+    <string name="dialog_correct_title_plain">තොග නිවැරදි කිරීම</string>
+    <string name="toast_stock_adjusted">%1$s තොගය නිවැරදි කරන ලදී.</string>
+    <string name="dialog_delete_entry_title">සටහන මකන්න</string>
+    <string name="dialog_delete_entry_milling">මෙම සටහන %1$s දින කෙටීමකට අයත් වේ. එය මැකීමෙන් සම්පූර්ණ කෙටීම සහ එහි තොග සටහන් 4 ම ඉවත් වේ. ඉදිරියට යන්නද?</string>
+    <string name="dialog_delete_entry_single">%2$s දින %1$s සටහන මකන්නද? තොගය ස්වයංක්‍රීයව යාවත්කාලීන වේ.</string>
+    <string name="toast_entry_deleted">සටහන මකා දමන ලදී.</string>
+    <string name="dialog_cannot_delete_title">මැකිය නොහැක</string>
+    <string name="dialog_delete_milling_title">කෙටීම මකන්න</string>
+    <string name="dialog_delete_milling_msg">%1$s දින කෙටීම (%2$s වී -> %3$s සහල්) මකන්නද? මෙමගින් සම්බන්ධිත තොග සටහන් 4 ම ඉවත් වී තොගය යාවත්කාලීන වේ.</string>
+    <string name="toast_milling_deleted">කෙටීම මකා දමන ලදී.</string>
+    <string name="field_counted_unit_fmt">ගණන් කළ බර (%1$s)</string>
+    <string name="field_counted_bags">ගණන් කළ මලු ගණන</string>
+
+    <!-- Validation & Repository Errors -->
+    <string name="err_required">%1$s අත්‍යවශ්‍ය වේ.</string>
+    <string name="err_date_format">%1$s yyyy-MM-dd ආකෘතියෙන් නිවැරදි දිනයක් විය යුතුය.</string>
+    <string name="err_valid_number">%1$s නිවැරදි අංකයක් විය යුතුය.</string>
+    <string name="err_negative">%1$s සෘණ අගයක් විය නොහැක.</string>
+    <string name="err_gt_zero">%1$s 0 ට වඩා වැඩි විය යුතුය.</string>
+    <string name="err_max_kg">%1$s %2$s kg නොඉක්මවිය යුතුය.</string>
+    <string name="err_max_tons">%1$s ටොන් %2$s නොඉක්මවිය යුතුය.</string>
+    <string name="err_decimal_places">%1$s සඳහා දශම ස්ථාන 3 ක් දක්වා පමණක් යෙදිය හැක.</string>
+    <string name="err_decimal_places_tons">%1$s සඳහා දශම ස්ථාන 6 ක් දක්වා පමණක් යෙදිය හැක.</string>
+    <string name="err_whole_number">%1$s පූර්ණ සංඛ්‍යාවක් විය යුතුය.</string>
+    <string name="err_max_bags">%1$s මලු %2$s නොඉක්මවිය යුතුය.</string>
+    <string name="err_max_len">%1$s අක්ෂර %2$s නොඉක්මවිය යුතුය.</string>
+
+    <string name="err_insufficient_rice">සහල් තොගය ප්‍රමාණවත් නැත. ඇති ප්‍රමාණය: %1$s, ඉල්ලූ ප්‍රමාණය: %2$s.</string>
+    <string name="err_insufficient_broken">සහල් කුඩු තොගය ප්‍රමාණවත් නැත. ඇති ප්‍රමාණය: %1$s, ඉල්ලූ ප්‍රමාණය: %2$s.</string>
+    <string name="err_insufficient_husk">දහයියා තොගය ප්‍රමාණවත් නැත. ඇති ප්‍රමාණය: මලු %1$s, ඉල්ලූ ප්‍රමාණය: මලු %2$s.</string>
+    <string name="err_correction_matches">ගණන් කළ ප්‍රමාණය දැනට ඇති තොගයට සමාන වේ.</string>
+    <string name="err_milling_kg_exceeds">ගත් වී බර පවතින තොගය (%1$s) ඉක්මවයි</string>
+    <string name="err_milling_bags_exceeds">ගත් වී මලු ගණන පවතින තොගය (මලු %1$s) ඉක්මවයි</string>
+    <string name="err_cannot_mill">කෙටීම සුරැකිය නොහැක: %1$s.</string>
+    <string name="err_entry_missing">මෙම සටහන තවදුරටත් නොපවතී.</string>
+    <string name="err_milling_missing">මෙම කෙටීම් සටහන තවදුරටත් නොපවතී.</string>
+    <string name="err_delete_milling_negative">%1$s තොගය සෘණ වන බැවින් මෙම කෙටීම මැකිය නොහැක. පළමුව අලුත් නිකුත් කිරීම් මකන්න.</string>
+    <string name="err_delete_paddy_negative">සටහන මැකිය නොහැක: වී තොගය සෘණ වේ (%1$s, මලු %2$s). පළමුව අලුත් කෙටීම්/නිකුත් කිරීම් මකන්න.</string>
+    <string name="err_delete_rice_negative">සටහන මැකිය නොහැක: සහල් තොගය සෘණ වේ (%1$s). පළමුව අලුත් සහල් නිකුත් කිරීම් මකන්න.</string>
+    <string name="err_delete_broken_negative">සටහන මැකිය නොහැක: සහල් කුඩු තොගය සෘණ වේ (%1$s). පළමුව අලුත් නිකුත් කිරීම් මකන්න.</string>
+    <string name="err_delete_husk_negative">සටහන මැකිය නොහැක: දහයියා තොගය සෘණ වේ (මලු %1$s). පළමුව අලුත් නිකුත් කිරීම් මකන්න.</string>
+    <string name="err_restore_db">නැවත පිහිටුවීම අසාර්ථකයි: දත්ත සමුදා දෝෂයකි.</string>
+    <string name="note_stock_count_paddy">තොග ගණන් කිරීම: %1$s, මලු %2$s</string>
+    <string name="note_stock_count_kg">තොග ගණන් කිරීම: %1$s</string>
+    <string name="note_stock_count_bags">තොග ගණන් කිරීම: මලු %1$s</string>
+</resources>

@@ -1,0 +1,762 @@
+package com.temple.paddystore.ui
+
+import android.content.Context
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.AutoCompleteTextView
+import android.widget.Button
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.TextView
+import android.widget.Toast
+import androidx.core.content.ContextCompat
+import androidx.recyclerview.widget.ConcatAdapter
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.temple.paddystore.R
+import com.temple.paddystore.data.StoreRepository
+import com.temple.paddystore.model.Commodity
+import com.temple.paddystore.model.OpResult
+import com.temple.paddystore.model.WeightUnit
+import com.temple.paddystore.util.Formatters
+import com.temple.paddystore.util.LocaleHelper
+import com.temple.paddystore.util.ParseResult
+import com.temple.paddystore.util.Validation
+
+private const val RECENT_LIMIT = 50
+
+private fun setupStockRecycler(
+    context: Context,
+    parent: ViewGroup,
+    headerResId: Int,
+    entriesAdapter: RecyclerView.Adapter<*>
+): Pair<View, View> {
+    val inflater = LayoutInflater.from(context)
+    val recycler = inflater.inflate(R.layout.section_recycler_host, parent, false) as RecyclerView
+    recycler.layoutManager = LinearLayoutManager(context)
+    val header = inflater.inflate(headerResId, recycler, false)
+    recycler.adapter = ConcatAdapter(SingleHeaderAdapter(header), entriesAdapter)
+    return recycler to header
+}
+
+private fun makeLedgerEntriesAdapter(
+    context: Context,
+    repo: StoreRepository,
+    onMutated: () -> Unit
+): LedgerEntryAdapter {
+    return LedgerEntryAdapter(
+        onClick = { entry ->
+            if (entry.millingId != null) {
+                UiHelpers.openMillingDetail(context, entry.millingId)
+            }
+        },
+        onLongClick = { entry ->
+            UiHelpers.confirmDeleteLedgerEntry(context, repo, entry, onMutated)
+        }
+    )
+}
+
+class PaddySection(
+    private val context: Context,
+    parent: ViewGroup,
+    private val repo: StoreRepository
+) : SectionController {
+
+    private val entriesAdapter = makeLedgerEntriesAdapter(context, repo) { refresh() }
+    private val views = setupStockRecycler(context, parent, R.layout.header_paddy, entriesAdapter)
+    override val rootView: View = views.first
+    private val header: View = views.second
+    private var renderedUnit: WeightUnit? = null
+
+    private val balanceText: TextView = header.findViewById(R.id.paddy_balance_text)
+    private val riceStockText: TextView = header.findViewById(R.id.paddy_rice_stock_text)
+    private val correctBtn: Button = header.findViewById(R.id.btn_paddy_correct)
+    private val riceCorrectBtn: Button = header.findViewById(R.id.btn_paddy_rice_correct)
+    private val dateInput: EditText = header.findViewById(R.id.paddy_date)
+    private val datePickBtn: Button = header.findViewById(R.id.btn_paddy_date_pick)
+    private val harvestInput: EditText = header.findViewById(R.id.paddy_harvest_date)
+    private val harvestPickBtn: Button = header.findViewById(R.id.btn_paddy_harvest_pick)
+    private val varietyInput: AutoCompleteTextView = header.findViewById(R.id.paddy_variety)
+    private val kgLabel: TextView = header.findViewById(R.id.paddy_kg_label)
+    private val kgInput: EditText = header.findViewById(R.id.paddy_kg)
+    private val bagsInput: EditText = header.findViewById(R.id.paddy_bags)
+    private val errorText: TextView = header.findViewById(R.id.paddy_error)
+    private val saveBtn: Button = header.findViewById(R.id.btn_save_paddy_in)
+    private val emptyHint: TextView = header.findViewById(R.id.paddy_empty_hint)
+
+    init {
+        UiHelpers.bindDatePicker(context, dateInput, datePickBtn)
+        UiHelpers.bindDatePicker(context, harvestInput, harvestPickBtn)
+
+        correctBtn.setOnClickListener {
+            UiHelpers.showCorrectStockDialog(context, repo, Commodity.PADDY) { refresh() }
+        }
+        riceCorrectBtn.setOnClickListener {
+            UiHelpers.showCorrectStockDialog(context, repo, Commodity.RICE) { refresh() }
+        }
+
+        saveBtn.setOnClickListener { submitPaddyIn() }
+    }
+
+    private fun submitPaddyIn() {
+        UiHelpers.clearError(errorText)
+        val unit = LocaleHelper.getWeightUnit(context)
+        val unitLabel = Formatters.unitLabel(unit, context)
+
+        val dateRes = Validation.parseDate(
+            dateInput.text.toString(),
+            context.getString(R.string.field_date_brought_in),
+            context
+        )
+        if (dateRes is ParseResult.Err) {
+            UiHelpers.showError(errorText, dateRes.message)
+            return
+        }
+        val harvestRes = Validation.parseDate(
+            harvestInput.text.toString(),
+            context.getString(R.string.field_harvest_date),
+            context
+        )
+        if (harvestRes is ParseResult.Err) {
+            UiHelpers.showError(errorText, harvestRes.message)
+            return
+        }
+        val varietyRes = Validation.parseRequiredText(
+            varietyInput.text.toString(),
+            context.getString(R.string.field_paddy_variety),
+            context = context
+        )
+        if (varietyRes is ParseResult.Err) {
+            UiHelpers.showError(errorText, varietyRes.message)
+            return
+        }
+        val kgRes = Validation.parsePositiveWeight(
+            kgInput.text.toString(),
+            context.getString(R.string.field_weight_unit_fmt, unitLabel),
+            unit,
+            context
+        )
+        if (kgRes is ParseResult.Err) {
+            UiHelpers.showError(errorText, kgRes.message)
+            return
+        }
+        val bagsRes = Validation.parsePositiveBags(
+            bagsInput.text.toString(),
+            context.getString(R.string.field_num_bags),
+            context
+        )
+        if (bagsRes is ParseResult.Err) {
+            UiHelpers.showError(errorText, bagsRes.message)
+            return
+        }
+
+        val res = repo.addPaddyIn(
+            date = (dateRes as ParseResult.Ok).value,
+            harvestDate = (harvestRes as ParseResult.Ok).value,
+            variety = (varietyRes as ParseResult.Ok).value,
+            weightKg = (kgRes as ParseResult.Ok).value,
+            bags = (bagsRes as ParseResult.Ok).value
+        )
+
+        when (res) {
+            is OpResult.Success -> {
+                varietyInput.setText("")
+                kgInput.setText("")
+                bagsInput.setText("")
+                Toast.makeText(context, R.string.toast_paddy_in_saved, Toast.LENGTH_SHORT).show()
+                refresh()
+            }
+            is OpResult.Error -> UiHelpers.showError(errorText, res.message)
+        }
+    }
+
+    override fun refresh() {
+        val unit = LocaleHelper.getWeightUnit(context)
+        val unitLabel = Formatters.unitLabel(unit, context)
+        kgLabel.text = context.getString(R.string.label_weight_unit_fmt, unitLabel)
+
+        val balances = repo.getBalances()
+        balanceText.text = context.getString(
+            R.string.stock_kg_bags_fmt,
+            Formatters.formatWeightWithUnit(balances.paddyKg, unit, context),
+            Formatters.formatBags(balances.paddyBags)
+        )
+        riceStockText.text = context.getString(
+            R.string.stock_kg_fmt,
+            Formatters.formatWeightWithUnit(balances.riceKg, unit, context)
+        )
+        UiHelpers.updateAutoComplete(context, varietyInput, repo.getDistinctVarieties())
+
+        val recent = repo.getRecentByCommodity(Commodity.PADDY, RECENT_LIMIT)
+        entriesAdapter.submitList(recent)
+        if (renderedUnit != null && renderedUnit != unit) {
+            entriesAdapter.notifyDataSetChanged()
+        }
+        renderedUnit = unit
+        emptyHint.visibility = if (recent.isEmpty()) View.VISIBLE else View.GONE
+    }
+}
+
+class RiceSection(
+    private val context: Context,
+    parent: ViewGroup,
+    private val repo: StoreRepository
+) : SectionController {
+
+    private val entriesAdapter = makeLedgerEntriesAdapter(context, repo) { refresh() }
+    private val views = setupStockRecycler(context, parent, R.layout.header_rice, entriesAdapter)
+    override val rootView: View = views.first
+    private val header: View = views.second
+    private var renderedUnit: WeightUnit? = null
+
+    private var currentRiceKg: Double = 0.0
+
+    private val balanceText: TextView = header.findViewById(R.id.rice_balance_text)
+    private val correctBtn: Button = header.findViewById(R.id.btn_rice_correct)
+
+    private val inDateInput: EditText = header.findViewById(R.id.rice_in_date)
+    private val inDatePick: Button = header.findViewById(R.id.btn_rice_in_date_pick)
+    private val inKgLabel: TextView = header.findViewById(R.id.rice_in_kg_label)
+    private val inKgInput: EditText = header.findViewById(R.id.rice_in_kg)
+    private val inBagsInput: EditText = header.findViewById(R.id.rice_in_bags)
+    private val inNoteInput: EditText = header.findViewById(R.id.rice_in_note)
+    private val inErrorText: TextView = header.findViewById(R.id.rice_in_error)
+    private val inSaveBtn: Button = header.findViewById(R.id.btn_save_rice_in)
+
+    private val outDateInput: EditText = header.findViewById(R.id.rice_out_date)
+    private val outDatePick: Button = header.findViewById(R.id.btn_rice_out_date_pick)
+    private val outDestInput: AutoCompleteTextView = header.findViewById(R.id.rice_out_dest)
+    private val outKgLabel: TextView = header.findViewById(R.id.rice_out_kg_label)
+    private val outKgInput: EditText = header.findViewById(R.id.rice_out_kg)
+    private val liveLeftText: TextView = header.findViewById(R.id.rice_left_live)
+    private val outErrorText: TextView = header.findViewById(R.id.rice_out_error)
+    private val outSaveBtn: Button = header.findViewById(R.id.btn_save_rice_out)
+
+    private val emptyHint: TextView = header.findViewById(R.id.rice_empty_hint)
+
+    init {
+        UiHelpers.bindDatePicker(context, inDateInput, inDatePick)
+        UiHelpers.bindDatePicker(context, outDateInput, outDatePick)
+
+        correctBtn.setOnClickListener {
+            UiHelpers.showCorrectStockDialog(context, repo, Commodity.RICE) { refresh() }
+        }
+
+        outKgInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) {
+                updateLiveRemainingLine()
+            }
+        })
+
+        inSaveBtn.setOnClickListener { submitRiceIn() }
+        outSaveBtn.setOnClickListener { submitRiceOut() }
+    }
+
+    private fun updateLiveRemainingLine() {
+        val unit = LocaleHelper.getWeightUnit(context)
+        val raw = outKgInput.text.toString().trim()
+        val entered = raw.toDoubleOrNull()
+        if (raw.isEmpty() || entered == null || !entered.isFinite() || entered < 0.0) {
+            liveLeftText.text = context.getString(
+                R.string.rice_left_after,
+                Formatters.formatWeightWithUnit(currentRiceKg, unit, context)
+            )
+            liveLeftText.setTextColor(ContextCompat.getColor(context, R.color.accent_green_dark))
+            return
+        }
+        val enteredKg = if (unit == WeightUnit.TONS) entered * 1000.0 else entered
+        val remaining = Validation.roundKg(currentRiceKg - enteredKg)
+        if (remaining < 0.0) {
+            liveLeftText.text = context.getString(
+                R.string.rice_left_insufficient,
+                Formatters.formatWeightWithUnit(currentRiceKg, unit, context)
+            )
+            liveLeftText.setTextColor(ContextCompat.getColor(context, R.color.error_red))
+        } else {
+            liveLeftText.text = context.getString(
+                R.string.rice_left_after,
+                Formatters.formatWeightWithUnit(remaining, unit, context)
+            )
+            liveLeftText.setTextColor(ContextCompat.getColor(context, R.color.accent_green_dark))
+        }
+    }
+
+    private fun submitRiceIn() {
+        UiHelpers.clearError(inErrorText)
+        val unit = LocaleHelper.getWeightUnit(context)
+        val unitLabel = Formatters.unitLabel(unit, context)
+
+        val dateRes = Validation.parseDate(
+            inDateInput.text.toString(),
+            context.getString(R.string.field_date),
+            context
+        )
+        if (dateRes is ParseResult.Err) {
+            UiHelpers.showError(inErrorText, dateRes.message)
+            return
+        }
+        val kgRes = Validation.parsePositiveWeight(
+            inKgInput.text.toString(),
+            context.getString(R.string.field_weight_unit_fmt, unitLabel),
+            unit,
+            context
+        )
+        if (kgRes is ParseResult.Err) {
+            UiHelpers.showError(inErrorText, kgRes.message)
+            return
+        }
+        val bagsRes = Validation.parseNonNegativeBags(
+            inBagsInput.text.toString(),
+            context.getString(R.string.field_bags),
+            allowEmptyAsZero = true,
+            context = context
+        )
+        if (bagsRes is ParseResult.Err) {
+            UiHelpers.showError(inErrorText, bagsRes.message)
+            return
+        }
+        val note = Validation.parseOptionalText(inNoteInput.text.toString())
+
+        when (val res = repo.addRiceIn(
+            date = (dateRes as ParseResult.Ok).value,
+            weightKg = (kgRes as ParseResult.Ok).value,
+            optionalBags = (bagsRes as ParseResult.Ok).value,
+            note = note
+        )) {
+            is OpResult.Success -> {
+                inKgInput.setText("")
+                inBagsInput.setText("")
+                inNoteInput.setText("")
+                Toast.makeText(context, R.string.toast_rice_in_saved, Toast.LENGTH_SHORT).show()
+                refresh()
+            }
+            is OpResult.Error -> UiHelpers.showError(inErrorText, res.message)
+        }
+    }
+
+    private fun submitRiceOut() {
+        UiHelpers.clearError(outErrorText)
+        val unit = LocaleHelper.getWeightUnit(context)
+        val unitLabel = Formatters.unitLabel(unit, context)
+
+        val dateRes = Validation.parseDate(
+            outDateInput.text.toString(),
+            context.getString(R.string.field_date),
+            context
+        )
+        if (dateRes is ParseResult.Err) {
+            UiHelpers.showError(outErrorText, dateRes.message)
+            return
+        }
+        val destRes = Validation.parseRequiredText(
+            outDestInput.text.toString(),
+            context.getString(R.string.field_destination),
+            context = context
+        )
+        if (destRes is ParseResult.Err) {
+            UiHelpers.showError(outErrorText, destRes.message)
+            return
+        }
+        val kgRes = Validation.parsePositiveWeight(
+            outKgInput.text.toString(),
+            context.getString(R.string.field_weight_unit_fmt, unitLabel),
+            unit,
+            context
+        )
+        if (kgRes is ParseResult.Err) {
+            UiHelpers.showError(outErrorText, kgRes.message)
+            return
+        }
+
+        when (val res = repo.addRiceOut(
+            date = (dateRes as ParseResult.Ok).value,
+            destination = (destRes as ParseResult.Ok).value,
+            weightKg = (kgRes as ParseResult.Ok).value
+        )) {
+            is OpResult.Success -> {
+                outDestInput.setText("")
+                outKgInput.setText("")
+                Toast.makeText(context, R.string.toast_rice_out_saved, Toast.LENGTH_SHORT).show()
+                refresh()
+            }
+            is OpResult.Error -> UiHelpers.showError(outErrorText, res.message)
+        }
+    }
+
+    override fun refresh() {
+        val unit = LocaleHelper.getWeightUnit(context)
+        val unitLabel = Formatters.unitLabel(unit, context)
+        inKgLabel.text = context.getString(R.string.label_weight_unit_fmt, unitLabel)
+        outKgLabel.text = context.getString(R.string.label_weight_unit_fmt, unitLabel)
+
+        val balances = repo.getBalances()
+        currentRiceKg = balances.riceKg
+        balanceText.text = context.getString(
+            R.string.stock_kg_fmt,
+            Formatters.formatWeightWithUnit(currentRiceKg, unit, context)
+        )
+        updateLiveRemainingLine()
+        UiHelpers.updateAutoComplete(context, outDestInput, repo.getDistinctDestinations())
+
+        val recent = repo.getRecentByCommodity(Commodity.RICE, RECENT_LIMIT)
+        entriesAdapter.submitList(recent)
+        if (renderedUnit != null && renderedUnit != unit) {
+            entriesAdapter.notifyDataSetChanged()
+        }
+        renderedUnit = unit
+        emptyHint.visibility = if (recent.isEmpty()) View.VISIBLE else View.GONE
+    }
+}
+
+class BrokenRiceSection(
+    private val context: Context,
+    parent: ViewGroup,
+    private val repo: StoreRepository
+) : SectionController {
+
+    private val entriesAdapter = makeLedgerEntriesAdapter(context, repo) { refresh() }
+    private val views = setupStockRecycler(context, parent, R.layout.header_broken, entriesAdapter)
+    override val rootView: View = views.first
+    private val header: View = views.second
+    private var renderedUnit: WeightUnit? = null
+
+    private val balanceText: TextView = header.findViewById(R.id.broken_balance_text)
+    private val correctBtn: Button = header.findViewById(R.id.btn_broken_correct)
+    private val dateInput: EditText = header.findViewById(R.id.broken_out_date)
+    private val datePickBtn: Button = header.findViewById(R.id.btn_broken_date_pick)
+    private val destInput: AutoCompleteTextView = header.findViewById(R.id.broken_out_dest)
+    private val kgLabel: TextView = header.findViewById(R.id.broken_out_kg_label)
+    private val kgInput: EditText = header.findViewById(R.id.broken_out_kg)
+    private val errorText: TextView = header.findViewById(R.id.broken_out_error)
+    private val saveBtn: Button = header.findViewById(R.id.btn_save_broken_out)
+    private val emptyHint: TextView = header.findViewById(R.id.broken_empty_hint)
+
+    init {
+        UiHelpers.bindDatePicker(context, dateInput, datePickBtn)
+        correctBtn.setOnClickListener {
+            UiHelpers.showCorrectStockDialog(context, repo, Commodity.BROKEN) { refresh() }
+        }
+        saveBtn.setOnClickListener { submitBrokenOut() }
+    }
+
+    private fun submitBrokenOut() {
+        UiHelpers.clearError(errorText)
+        val unit = LocaleHelper.getWeightUnit(context)
+        val unitLabel = Formatters.unitLabel(unit, context)
+
+        val dateRes = Validation.parseDate(
+            dateInput.text.toString(),
+            context.getString(R.string.field_date),
+            context
+        )
+        if (dateRes is ParseResult.Err) {
+            UiHelpers.showError(errorText, dateRes.message)
+            return
+        }
+        val destRes = Validation.parseRequiredText(
+            destInput.text.toString(),
+            context.getString(R.string.field_destination),
+            context = context
+        )
+        if (destRes is ParseResult.Err) {
+            UiHelpers.showError(errorText, destRes.message)
+            return
+        }
+        val kgRes = Validation.parsePositiveWeight(
+            kgInput.text.toString(),
+            context.getString(R.string.field_weight_unit_fmt, unitLabel),
+            unit,
+            context
+        )
+        if (kgRes is ParseResult.Err) {
+            UiHelpers.showError(errorText, kgRes.message)
+            return
+        }
+
+        when (val res = repo.addBrokenOut(
+            date = (dateRes as ParseResult.Ok).value,
+            destination = (destRes as ParseResult.Ok).value,
+            weightKg = (kgRes as ParseResult.Ok).value
+        )) {
+            is OpResult.Success -> {
+                destInput.setText("")
+                kgInput.setText("")
+                Toast.makeText(context, R.string.toast_broken_out_saved, Toast.LENGTH_SHORT).show()
+                refresh()
+            }
+            is OpResult.Error -> UiHelpers.showError(errorText, res.message)
+        }
+    }
+
+    override fun refresh() {
+        val unit = LocaleHelper.getWeightUnit(context)
+        val unitLabel = Formatters.unitLabel(unit, context)
+        kgLabel.text = context.getString(R.string.label_weight_unit_fmt, unitLabel)
+
+        val balances = repo.getBalances()
+        balanceText.text = context.getString(
+            R.string.stock_kg_fmt,
+            Formatters.formatWeightWithUnit(balances.brokenKg, unit, context)
+        )
+        UiHelpers.updateAutoComplete(context, destInput, repo.getDistinctDestinations())
+
+        val recent = repo.getRecentByCommodity(Commodity.BROKEN, RECENT_LIMIT)
+        entriesAdapter.submitList(recent)
+        if (renderedUnit != null && renderedUnit != unit) {
+            entriesAdapter.notifyDataSetChanged()
+        }
+        renderedUnit = unit
+        emptyHint.visibility = if (recent.isEmpty()) View.VISIBLE else View.GONE
+    }
+}
+
+class HuskSection(
+    private val context: Context,
+    parent: ViewGroup,
+    private val repo: StoreRepository
+) : SectionController {
+
+    private val entriesAdapter = makeLedgerEntriesAdapter(context, repo) { refresh() }
+    private val views = setupStockRecycler(context, parent, R.layout.header_husk, entriesAdapter)
+    override val rootView: View = views.first
+    private val header: View = views.second
+
+    private val balanceText: TextView = header.findViewById(R.id.husk_balance_text)
+    private val correctBtn: Button = header.findViewById(R.id.btn_husk_correct)
+    private val dateInput: EditText = header.findViewById(R.id.husk_out_date)
+    private val datePickBtn: Button = header.findViewById(R.id.btn_husk_date_pick)
+    private val destInput: AutoCompleteTextView = header.findViewById(R.id.husk_out_dest)
+    private val bagsInput: EditText = header.findViewById(R.id.husk_out_bags)
+    private val errorText: TextView = header.findViewById(R.id.husk_out_error)
+    private val saveBtn: Button = header.findViewById(R.id.btn_save_husk_out)
+    private val emptyHint: TextView = header.findViewById(R.id.husk_empty_hint)
+
+    init {
+        UiHelpers.bindDatePicker(context, dateInput, datePickBtn)
+        correctBtn.setOnClickListener {
+            UiHelpers.showCorrectStockDialog(context, repo, Commodity.HUSK) { refresh() }
+        }
+        saveBtn.setOnClickListener { submitHuskOut() }
+    }
+
+    private fun submitHuskOut() {
+        UiHelpers.clearError(errorText)
+
+        val dateRes = Validation.parseDate(
+            dateInput.text.toString(),
+            context.getString(R.string.field_date),
+            context
+        )
+        if (dateRes is ParseResult.Err) {
+            UiHelpers.showError(errorText, dateRes.message)
+            return
+        }
+        val destRes = Validation.parseRequiredText(
+            destInput.text.toString(),
+            context.getString(R.string.field_destination),
+            context = context
+        )
+        if (destRes is ParseResult.Err) {
+            UiHelpers.showError(errorText, destRes.message)
+            return
+        }
+        val bagsRes = Validation.parsePositiveBags(
+            bagsInput.text.toString(),
+            context.getString(R.string.field_bags),
+            context
+        )
+        if (bagsRes is ParseResult.Err) {
+            UiHelpers.showError(errorText, bagsRes.message)
+            return
+        }
+
+        when (val res = repo.addHuskOut(
+            date = (dateRes as ParseResult.Ok).value,
+            destination = (destRes as ParseResult.Ok).value,
+            bags = (bagsRes as ParseResult.Ok).value
+        )) {
+            is OpResult.Success -> {
+                destInput.setText("")
+                bagsInput.setText("")
+                Toast.makeText(context, R.string.toast_husk_out_saved, Toast.LENGTH_SHORT).show()
+                refresh()
+            }
+            is OpResult.Error -> UiHelpers.showError(errorText, res.message)
+        }
+    }
+
+    override fun refresh() {
+        val balances = repo.getBalances()
+        balanceText.text = context.getString(R.string.stock_bags_fmt, Formatters.formatBags(balances.huskBags))
+        UiHelpers.updateAutoComplete(context, destInput, repo.getDistinctDestinations())
+
+        val recent = repo.getRecentByCommodity(Commodity.HUSK, RECENT_LIMIT)
+        entriesAdapter.submitList(recent)
+        emptyHint.visibility = if (recent.isEmpty()) View.VISIBLE else View.GONE
+    }
+}
+
+class MillingSection(
+    private val context: Context,
+    parent: ViewGroup,
+    private val repo: StoreRepository
+) : SectionController {
+
+    private val millingAdapter = MillingEntryAdapter(
+        onClick = { m -> UiHelpers.openMillingDetail(context, m.id) },
+        onLongClick = { m -> UiHelpers.confirmDeleteMilling(context, repo, m) { refresh() } }
+    )
+    private val views = setupStockRecycler(context, parent, R.layout.header_milling, millingAdapter)
+    override val rootView: View = views.first
+    private val header: View = views.second
+    private var renderedUnit: WeightUnit? = null
+
+    private val serviceMeterText: TextView = header.findViewById(R.id.milling_service_meter)
+    private val paddyAvailableText: TextView = header.findViewById(R.id.milling_paddy_available)
+    private val dateInput: EditText = header.findViewById(R.id.milling_date)
+    private val datePickBtn: Button = header.findViewById(R.id.btn_milling_date_pick)
+    private val paddyKgLabel: TextView = header.findViewById(R.id.milling_paddy_kg_label)
+    private val paddyKgInput: EditText = header.findViewById(R.id.milling_paddy_kg)
+    private val paddyBagsInput: EditText = header.findViewById(R.id.milling_paddy_bags)
+    private val riceKgLabel: TextView = header.findViewById(R.id.milling_rice_kg_label)
+    private val riceKgInput: EditText = header.findViewById(R.id.milling_rice_kg)
+    private val brokenKgLabel: TextView = header.findViewById(R.id.milling_broken_kg_label)
+    private val brokenKgInput: EditText = header.findViewById(R.id.milling_broken_kg)
+    private val huskBagsInput: EditText = header.findViewById(R.id.milling_husk_bags)
+    private val serviceCheck: CheckBox = header.findViewById(R.id.milling_service_done)
+    private val errorText: TextView = header.findViewById(R.id.milling_error)
+    private val saveBtn: Button = header.findViewById(R.id.btn_save_milling)
+    private val emptyHint: TextView = header.findViewById(R.id.milling_empty_hint)
+
+    init {
+        UiHelpers.bindDatePicker(context, dateInput, datePickBtn)
+        saveBtn.setOnClickListener { submitMilling() }
+    }
+
+    private fun submitMilling() {
+        UiHelpers.clearError(errorText)
+        val unit = LocaleHelper.getWeightUnit(context)
+        val unitLabel = Formatters.unitLabel(unit, context)
+
+        val dateRes = Validation.parseDate(
+            dateInput.text.toString(),
+            context.getString(R.string.field_date),
+            context
+        )
+        if (dateRes is ParseResult.Err) {
+            UiHelpers.showError(errorText, dateRes.message)
+            return
+        }
+        val paddyKgRes = Validation.parsePositiveWeight(
+            paddyKgInput.text.toString(),
+            context.getString(R.string.field_paddy_out_unit_fmt, unitLabel),
+            unit,
+            context
+        )
+        if (paddyKgRes is ParseResult.Err) {
+            UiHelpers.showError(errorText, paddyKgRes.message)
+            return
+        }
+        val paddyBagsRes = Validation.parsePositiveBags(
+            paddyBagsInput.text.toString(),
+            context.getString(R.string.field_paddy_out_bags),
+            context
+        )
+        if (paddyBagsRes is ParseResult.Err) {
+            UiHelpers.showError(errorText, paddyBagsRes.message)
+            return
+        }
+        val riceKgRes = Validation.parsePositiveWeight(
+            riceKgInput.text.toString(),
+            context.getString(R.string.field_rice_produced_unit_fmt, unitLabel),
+            unit,
+            context
+        )
+        if (riceKgRes is ParseResult.Err) {
+            UiHelpers.showError(errorText, riceKgRes.message)
+            return
+        }
+        val brokenKgRes = Validation.parseNonNegativeWeight(
+            brokenKgInput.text.toString(),
+            context.getString(R.string.field_broken_unit_fmt, unitLabel),
+            unit,
+            context = context
+        )
+        if (brokenKgRes is ParseResult.Err) {
+            UiHelpers.showError(errorText, brokenKgRes.message)
+            return
+        }
+        val huskBagsRes = Validation.parseNonNegativeBags(
+            huskBagsInput.text.toString(),
+            context.getString(R.string.field_husk_bags),
+            context = context
+        )
+        if (huskBagsRes is ParseResult.Err) {
+            UiHelpers.showError(errorText, huskBagsRes.message)
+            return
+        }
+
+        val res = repo.addMilling(
+            date = (dateRes as ParseResult.Ok).value,
+            paddyKg = (paddyKgRes as ParseResult.Ok).value,
+            paddyBags = (paddyBagsRes as ParseResult.Ok).value,
+            riceKg = (riceKgRes as ParseResult.Ok).value,
+            brokenKg = (brokenKgRes as ParseResult.Ok).value,
+            huskBags = (huskBagsRes as ParseResult.Ok).value,
+            serviceDone = serviceCheck.isChecked
+        )
+
+        when (res) {
+            is OpResult.Success -> {
+                paddyKgInput.setText("")
+                paddyBagsInput.setText("")
+                riceKgInput.setText("")
+                brokenKgInput.setText("")
+                huskBagsInput.setText("")
+                serviceCheck.isChecked = false
+                Toast.makeText(context, R.string.toast_milling_saved, Toast.LENGTH_SHORT).show()
+                refresh()
+            }
+            is OpResult.Error -> UiHelpers.showError(errorText, res.message)
+        }
+    }
+
+    override fun refresh() {
+        val unit = LocaleHelper.getWeightUnit(context)
+        val unitLabel = Formatters.unitLabel(unit, context)
+        paddyKgLabel.text = context.getString(R.string.label_paddy_out_unit_fmt, unitLabel)
+        riceKgLabel.text = context.getString(R.string.label_rice_produced_unit_fmt, unitLabel)
+        brokenKgLabel.text = context.getString(R.string.label_broken_unit_fmt, unitLabel)
+
+        val sinceKg = repo.getMilledSinceLastServiceKg()
+        val balances = repo.getBalances()
+
+        serviceMeterText.text = if (unit == WeightUnit.TONS) {
+            context.getString(R.string.milled_since_service_tons_only, Formatters.formatTonsExact(sinceKg))
+        } else {
+            context.getString(
+                R.string.milled_since_service,
+                Formatters.formatKg(sinceKg),
+                Formatters.formatTons(sinceKg)
+            )
+        }
+        paddyAvailableText.text = context.getString(
+            R.string.available_paddy,
+            Formatters.formatWeightWithUnit(balances.paddyKg, unit, context),
+            Formatters.formatBags(balances.paddyBags)
+        )
+
+        val recent = repo.getRecentMillings(RECENT_LIMIT)
+        millingAdapter.submitList(recent)
+        if (renderedUnit != null && renderedUnit != unit) {
+            millingAdapter.notifyDataSetChanged()
+        }
+        renderedUnit = unit
+        emptyHint.visibility = if (recent.isEmpty()) View.VISIBLE else View.GONE
+    }
+}
