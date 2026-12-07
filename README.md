@@ -4,7 +4,7 @@ A lean, fully offline Android stock-keeping application in Kotlin for managing a
 
 - **Min SDK**: 26 (Android 8.0)
 - **Target SDK**: 34 (Android 14)
-- **APK Size**: ~579 KB (593,061 bytes; minified & resource-shrunk release build)
+- **APK Size**: ~790 KB (809,249 bytes; minified & resource-shrunk release build)
 - **Offline & Private**: Zero permissions requested, no `INTERNET` permission, `android:allowBackup="false"`, only the launcher activity exported.
 
 ---
