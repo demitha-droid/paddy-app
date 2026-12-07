@@ -295,6 +295,16 @@
     <string name="settings_theme_default">පෙරනිමි</string>
     <string name="settings_theme_light">ආලෝක</string>
     <string name="settings_theme_amoled">AMOLED කළු</string>
+    <string name="settings_reset_title">ගබඩා දත්ත මකන්න (Reset)</string>
+    <string name="settings_reset_desc">සියලුම වී, සහල්, සහල් කුඩු, දහයියා, කෙටීම් සහ ඉතිහාස සටහන් ස්ථිරවම මකා දමයි. දත්ත තබා ගැනීමට අවශ්‍ය නම් පළමුව බැකප් ගොනුවක් සුරකින්න.</string>
+    <string name="btn_settings_reset">සියලු දත්ත මකන්න (Reset)</string>
+    <string name="dialog_reset_1_title">සියලු දත්ත මකන්නද?</string>
+    <string name="dialog_reset_1_msg">අවවාදයයි: මෙමගින් සියලුම සටහන් (වී, සහල්, සහල් කුඩු, දහයියා, කෙටීම් සහ ඉතිහාසය) ස්ථිරවම මකා දමනු ඇත.\n\nසියලුම තොග සහ යන්ත්‍ර සේවා ගණකය බිංදුවට නැවත සැකසේ. මෙය ආපසු හැරවිය නොහැක.</string>
+    <string name="btn_continue">ඉදිරියට</string>
+    <string name="dialog_reset_2_title">අවසන් තහවුරු කිරීම</string>
+    <string name="dialog_reset_2_msg">අවවාදයයි: සියලුම සටහන් ස්ථිරවම මකා දැමීමට ඔබට විශ්වාසද? බැකප් ගොනුවක් නොමැති නම් කිසිදු දත්තයක් නැවත ලබා ගත නොහැක.</string>
+    <string name="btn_reset_confirm">සියලු සටහන් මකන්න</string>
+    <string name="toast_all_data_cleared">සියලුම දත්ත මකා දමන ලදී.</string>
 
     <!-- Stock Correction & Delete Dialogs -->
     <string name="label_counted_kg">ගණන් කළ බර (kg)</string>
@@ -349,7 +359,23 @@
     <string name="err_delete_broken_negative">සටහන මැකිය නොහැක: සහල් කුඩු තොගය සෘණ වේ (%1$s). පළමුව අලුත් නිකුත් කිරීම් මකන්න.</string>
     <string name="err_delete_husk_negative">සටහන මැකිය නොහැක: දහයියා තොගය සෘණ වේ (මලු %1$s). පළමුව අලුත් නිකුත් කිරීම් මකන්න.</string>
     <string name="err_restore_db">නැවත පිහිටුවීම අසාර්ථකයි: දත්ත සමුදා දෝෂයකි.</string>
+    <string name="err_reset_db">දත්ත මැකීම අසාර්ථකයි: දත්ත සමුදා දෝෂයකි.</string>
     <string name="note_stock_count_paddy">තොග ගණන් කිරීම: %1$s, මලු %2$s</string>
     <string name="note_stock_count_kg">තොග ගණන් කිරීම: %1$s</string>
     <string name="note_stock_count_bags">තොග ගණන් කිරීම: මලු %1$s</string>
+
+    <!-- Firebase Editor Access & Cloud Sync -->
+    <string name="editor_login_btn">සංස්කාරක පිවිසුම</string>
+    <string name="editor_badge_active">සංස්කාරක</string>
+    <string name="editor_sign_out_btn">ඉවත් වන්න</string>
+    <string name="settings_editor_title">සංස්කාරක ප්‍රවේශය</string>
+    <string name="settings_editor_desc_locked">දැනට නැරඹුම් මාදිලිය (View-Only) ක්‍රියාත්මකයි. සටහන් එකතු කිරීමට හෝ මැකීමට අවසර ලත් විද්‍යුත් තැපෑලෙන් පිවිසෙන්න.</string>
+    <string name="settings_editor_desc_unlocked">%1$s ලෙස පිවිසී ඇත. සියලු වෙනස්කම් Cloud Firestore වෙත සජීවීව සමමුහුර්ත වේ.</string>
+    <string name="dialog_editor_login_title">සංස්කාරක පිවිසුම</string>
+    <string name="field_editor_email">විද්‍යුත් තැපෑල (Email)</string>
+    <string name="field_editor_password">මුරපදය (Password)</string>
+    <string name="btn_sign_in">පිවිසෙන්න</string>
+    <string name="err_unauthorized_editor">Not an authorized editor device.</string>
+    <string name="toast_editor_unlocked">සංස්කාරක මාදිලිය විවෘත විය (%1$s).</string>
+    <string name="toast_signed_out">පිටවීම සාර්ථකයි. නැරඹුම් මාදිලියට මාරු විය.</string>
 </resources>

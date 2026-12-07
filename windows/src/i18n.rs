@@ -1,0 +1,1054 @@
+use crate::models::{Commodity, Lang, LedgerKind, Section, ThemeMode};
+
+pub fn app_name(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Paddy Store",
+        Lang::Si => "වී ගබඩාව",
+    }
+}
+
+#[allow(dead_code)]
+pub fn header_overview(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Store Overview",
+        Lang::Si => "ගබඩා පුවරුව",
+    }
+}
+
+pub fn switch_lang_button(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "සිංහල",
+        Lang::Si => "English",
+    }
+}
+
+pub fn section_title(lang: Lang, section: Section) -> &'static str {
+    match (lang, section) {
+        (Lang::En, Section::Dashboard) => "Store Overview",
+        (Lang::Si, Section::Dashboard) => "ගබඩා පුවරුව",
+        (Lang::En, Section::Paddy) => "Paddy",
+        (Lang::Si, Section::Paddy) => "වී",
+        (Lang::En, Section::Rice) => "Rice",
+        (Lang::Si, Section::Rice) => "සහල්",
+        (Lang::En, Section::Broken) => "Rice Dust",
+        (Lang::Si, Section::Broken) => "සහල් කුඩු",
+        (Lang::En, Section::Husk) => "Husk",
+        (Lang::Si, Section::Husk) => "දහයියා",
+        (Lang::En, Section::Milling) => "Milling",
+        (Lang::Si, Section::Milling) => "කෙටීම",
+        (Lang::En, Section::Summary) => "Summary",
+        (Lang::Si, Section::Summary) => "සාරාංශය",
+        (Lang::En, Section::History) => "History",
+        (Lang::Si, Section::History) => "ඉතිහාසය",
+        (Lang::En, Section::Report) => "Report",
+        (Lang::Si, Section::Report) => "වාර්තාව",
+        (Lang::En, Section::Backup) => "Backup",
+        (Lang::Si, Section::Backup) => "බැකප්",
+        (Lang::En, Section::Settings) => "Settings",
+        (Lang::Si, Section::Settings) => "සැකසුම්",
+    }
+}
+
+#[allow(dead_code)]
+pub fn tab_home(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Home",
+        Lang::Si => "මුල්",
+    }
+}
+
+#[allow(dead_code)]
+pub fn tab_milling(lang: Lang) -> &'static str {
+    section_title(lang, Section::Milling)
+}
+
+#[allow(dead_code)]
+pub fn tab_more(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "More",
+        Lang::Si => "තවත්",
+    }
+}
+
+#[allow(dead_code)]
+pub fn more_menu_title(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "All Sections",
+        Lang::Si => "සියලුම අංශ",
+    }
+}
+
+pub fn close_label(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Close",
+        Lang::Si => "වසන්න",
+    }
+}
+
+pub fn commodity_label(lang: Lang, c: Commodity) -> &'static str {
+    match (lang, c) {
+        (Lang::En, Commodity::Paddy) => "Paddy",
+        (Lang::Si, Commodity::Paddy) => "වී",
+        (Lang::En, Commodity::Rice) => "Rice",
+        (Lang::Si, Commodity::Rice) => "සහල්",
+        (Lang::En, Commodity::Broken) => "Rice Dust",
+        (Lang::Si, Commodity::Broken) => "සහල් කුඩු",
+        (Lang::En, Commodity::Husk) => "Husk",
+        (Lang::Si, Commodity::Husk) => "දහයියා",
+    }
+}
+
+pub fn kind_label(lang: Lang, k: LedgerKind) -> &'static str {
+    match (lang, k) {
+        (Lang::En, LedgerKind::PaddyIn) => "Paddy In",
+        (Lang::Si, LedgerKind::PaddyIn) => "වී ලැබීම්",
+        (Lang::En, LedgerKind::RiceIn) => "Rice In (Offering)",
+        (Lang::Si, LedgerKind::RiceIn) => "සහල් ලැබීම් (දාන/පූජා)",
+        (Lang::En, LedgerKind::RiceOut) => "Rice Out",
+        (Lang::Si, LedgerKind::RiceOut) => "සහල් නිකුත්",
+        (Lang::En, LedgerKind::BrokenOut) => "Rice Dust Out",
+        (Lang::Si, LedgerKind::BrokenOut) => "සහල් කුඩු නිකුත්",
+        (Lang::En, LedgerKind::HuskOut) => "Husk Out",
+        (Lang::Si, LedgerKind::HuskOut) => "දහයියා නිකුත්",
+        (Lang::En, LedgerKind::MillingPaddyOut) => "Milling (Paddy Out)",
+        (Lang::Si, LedgerKind::MillingPaddyOut) => "කෙටීම (වී ගැනීම)",
+        (Lang::En, LedgerKind::MillingRiceIn) => "Milling (Rice In)",
+        (Lang::Si, LedgerKind::MillingRiceIn) => "කෙටීම (සහල් ලැබීම)",
+        (Lang::En, LedgerKind::MillingBrokenIn) => "Milling (Rice Dust In)",
+        (Lang::Si, LedgerKind::MillingBrokenIn) => "කෙටීම (සහල් කුඩු)",
+        (Lang::En, LedgerKind::MillingHuskIn) => "Milling (Husk In)",
+        (Lang::Si, LedgerKind::MillingHuskIn) => "කෙටීම (දහයියා)",
+        (Lang::En, LedgerKind::Correction) => "Stock Correction",
+        (Lang::Si, LedgerKind::Correction) => "තොග නිවැරදි කිරීම",
+    }
+}
+
+#[allow(dead_code)]
+pub fn bags_word(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "bags",
+        Lang::Si => "මලු",
+    }
+}
+
+pub fn bags_fmt(lang: Lang, bags_formatted: &str) -> String {
+    match lang {
+        Lang::En => format!("{} bags", bags_formatted),
+        Lang::Si => format!("මලු {}", bags_formatted),
+    }
+}
+
+pub fn stock_kg_bags_fmt(lang: Lang, kg_str: &str, bags_str: &str) -> String {
+    match lang {
+        Lang::En => format!("{} kg · {} bags", kg_str, bags_str),
+        Lang::Si => format!("{} kg · මලු {}", kg_str, bags_str),
+    }
+}
+
+pub fn correct_short(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Correct",
+        Lang::Si => "නිවැරදි",
+    }
+}
+
+pub fn correct_stock_btn(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Correct Stock",
+        Lang::Si => "නිවැරදි කරන්න",
+    }
+}
+
+#[allow(dead_code)]
+pub fn ok_btn(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "OK",
+        Lang::Si => "හරි",
+    }
+}
+
+pub fn cancel_btn(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Cancel",
+        Lang::Si => "අවලංගු",
+    }
+}
+
+pub fn apply_btn(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Apply",
+        Lang::Si => "යොදන්න",
+    }
+}
+
+pub fn delete_btn(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Delete",
+        Lang::Si => "මකන්න",
+    }
+}
+
+pub fn dash_open_rice(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Add / Issue →",
+        Lang::Si => "ඇතුළත් / නිකුත් →",
+    }
+}
+
+pub fn dash_open_out(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Issue →",
+        Lang::Si => "නිකුත් කරන්න →",
+    }
+}
+
+pub fn dash_service_title(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Machine Service Meter",
+        Lang::Si => "යන්ත්‍ර සේවා මීටරය",
+    }
+}
+
+pub fn dash_service_remaining(lang: Lang, rem_kg: &str, pct: i64) -> String {
+    match lang {
+        Lang::En => format!("{} kg left until service ({}%)", rem_kg, pct),
+        Lang::Si => format!("සේවාවට තව {} kg ඉතිරිය ({}%)", rem_kg, pct),
+    }
+}
+
+pub fn dash_service_soon(lang: Lang, rem_kg: &str, pct: i64) -> String {
+    match lang {
+        Lang::En => format!("Service soon! {} kg left ({}%)", rem_kg, pct),
+        Lang::Si => format!("සේවාව ළඟයි! තව {} kg පමණි ({}%)", rem_kg, pct),
+    }
+}
+
+pub fn dash_service_due(lang: Lang, over_kg: &str) -> String {
+    match lang {
+        Lang::En => format!("Service due! 15,000 kg reached (+{} kg over)", over_kg),
+        Lang::Si => format!("සේවාව අවශ්‍යයි! 15,000 kg සම්පූර්ණයි (+{} kg)", over_kg),
+    }
+}
+
+pub fn dash_add_paddy(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "+ Paddy In",
+        Lang::Si => "+ වී ඇතුළත්",
+    }
+}
+
+pub fn dash_new_milling(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "+ New Milling",
+        Lang::Si => "+ නව කෙටීම",
+    }
+}
+
+pub fn dash_history_title(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Recent History",
+        Lang::Si => "මෑත ඉතිහාසය",
+    }
+}
+
+pub fn dash_history_view_all(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "View All →",
+        Lang::Si => "සියල්ල →",
+    }
+}
+
+pub fn dash_history_empty(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "No history entries yet.",
+        Lang::Si => "තවමත් සටහන් නොමැත.",
+    }
+}
+
+pub fn theme_label(lang: Lang, mode: ThemeMode) -> &'static str {
+    match (lang, mode) {
+        (Lang::En, ThemeMode::Default) => "Default",
+        (Lang::Si, ThemeMode::Default) => "පෙරනිමි",
+        (Lang::En, ThemeMode::Light) => "Light",
+        (Lang::Si, ThemeMode::Light) => "ආලෝක",
+        (Lang::En, ThemeMode::Amoled) => "Dark AMOLED",
+        (Lang::Si, ThemeMode::Amoled) => "AMOLED කළු",
+    }
+}
+
+pub fn settings_language_title(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Language",
+        Lang::Si => "භාෂාව",
+    }
+}
+
+pub fn settings_language_desc(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Switch between English and Sinhala (සිංහල) across all screens and reports.",
+        Lang::Si => "සියලුම තිර සහ වාර්තා සඳහා English හෝ සිංහල භාෂාව තෝරන්න.",
+    }
+}
+
+pub fn settings_theme_title(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Theme",
+        Lang::Si => "තේමාව",
+    }
+}
+
+pub fn settings_theme_desc(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Choose Default warm Shadvarna, crisp Light, or pitch-black Dark AMOLED.",
+        Lang::Si => "පෙරනිමි ෂඩ්වර්ණ, ආලෝකමත් (Light), හෝ තද කළු Dark AMOLED තේමාවක් තෝරන්න.",
+    }
+}
+
+pub fn settings_reset_title(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Reset App Data",
+        Lang::Si => "ගබඩා දත්ත මකන්න (Reset)",
+    }
+}
+
+pub fn settings_reset_desc(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Delete all Paddy, Rice, Rice Dust, Husk, Milling, and History records. Export a backup first if you need to keep your data.",
+        Lang::Si => "සියලුම වී, සහල්, සහල් කුඩු, දහයියා, කෙටීම් සහ ඉතිහාස සටහන් ස්ථිරවම මකා දමයි. දත්ත තබා ගැනීමට අවශ්‍ය නම් පළමුව බැකප් ගොනුවක් සුරකින්න.",
+    }
+}
+
+pub fn btn_settings_reset(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Clear All Data (Reset)",
+        Lang::Si => "සියලු දත්ත මකන්න (Reset)",
+    }
+}
+
+pub fn dialog_reset_1_title(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Clear All Data?",
+        Lang::Si => "සියලු දත්ත මකන්නද?",
+    }
+}
+
+pub fn dialog_reset_1_msg(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Warning: This will permanently delete ALL records (Paddy, Rice, Rice Dust, Husk, Millings, and History).\n\nAll stock balances and the machine service meter will reset to zero. This cannot be undone.",
+        Lang::Si => "අවවාදයයි: මෙමගින් සියලුම සටහන් (වී, සහල්, සහල් කුඩු, දහයියා, කෙටීම් සහ ඉතිහාසය) ස්ථිරවම මකා දමනු ඇත.\n\nසියලුම තොග සහ යන්ත්‍ර සේවා ගණකය බිංදුවට නැවත සැකසේ. මෙය ආපසු හැරවිය නොහැක.",
+    }
+}
+
+pub fn continue_btn(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Continue",
+        Lang::Si => "ඉදිරියට",
+    }
+}
+
+pub fn dialog_reset_2_title(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Final Confirmation",
+        Lang::Si => "අවසන් තහවුරු කිරීම",
+    }
+}
+
+pub fn dialog_reset_2_msg(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Warning: Are you sure you want to delete ALL records permanently? Data cannot be recovered without a saved backup.",
+        Lang::Si => "අවවාදයයි: සියලුම සටහන් ස්ථිරවම මකා දැමීමට ඔබට විශ්වාසද? බැකප් ගොනුවක් නොමැති නම් කිසිදු දත්තයක් නැවත ලබා ගත නොහැක.",
+    }
+}
+
+pub fn btn_reset_confirm(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Delete All Records",
+        Lang::Si => "සියලු සටහන් මකන්න",
+    }
+}
+
+pub fn toast_all_data_cleared(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "All records cleared.",
+        Lang::Si => "සියලුම දත්ත මකා දමන ලදී.",
+    }
+}
+
+pub fn err_required(lang: Lang, field: &str) -> String {
+    match lang {
+        Lang::En => format!("{} is required.", field),
+        Lang::Si => format!("{} අත්‍යවශ්‍ය වේ.", field),
+    }
+}
+
+pub fn err_date_format(lang: Lang, field: &str) -> String {
+    match lang {
+        Lang::En => format!("{} must be a valid date in yyyy-MM-dd format.", field),
+        Lang::Si => format!("{} yyyy-MM-dd ආකෘතියෙන් නිවැරදි දිනයක් විය යුතුය.", field),
+    }
+}
+
+pub fn err_valid_number(lang: Lang, field: &str) -> String {
+    match lang {
+        Lang::En => format!("{} must be a valid number.", field),
+        Lang::Si => format!("{} නිවැරදි අංකයක් විය යුතුය.", field),
+    }
+}
+
+pub fn err_negative(lang: Lang, field: &str) -> String {
+    match lang {
+        Lang::En => format!("{} cannot be negative.", field),
+        Lang::Si => format!("{} සෘණ අගයක් විය නොහැක.", field),
+    }
+}
+
+pub fn err_gt_zero(lang: Lang, field: &str) -> String {
+    match lang {
+        Lang::En => format!("{} must be greater than 0.", field),
+        Lang::Si => format!("{} 0 ට වඩා වැඩි විය යුතුය.", field),
+    }
+}
+
+pub fn err_decimal_places(lang: Lang, field: &str) -> String {
+    match lang {
+        Lang::En => format!("{} can have at most 3 decimal places.", field),
+        Lang::Si => format!("{} සඳහා දශම ස්ථාන 3 ක් දක්වා පමණක් යෙදිය හැක.", field),
+    }
+}
+
+pub fn err_max_kg(lang: Lang, field: &str, max_s: &str) -> String {
+    match lang {
+        Lang::En => format!("{} cannot exceed {} kg.", field, max_s),
+        Lang::Si => format!("{} {} kg නොඉක්මවිය යුතුය.", field, max_s),
+    }
+}
+
+pub fn err_whole_number(lang: Lang, field: &str) -> String {
+    match lang {
+        Lang::En => format!("{} must be a whole number.", field),
+        Lang::Si => format!("{} පූර්ණ සංඛ්‍යාවක් විය යුතුය.", field),
+    }
+}
+
+pub fn err_max_bags(lang: Lang, field: &str, max_s: &str) -> String {
+    match lang {
+        Lang::En => format!("{} cannot exceed {} bags.", field, max_s),
+        Lang::Si => format!("{} මලු {} නොඉක්මවිය යුතුය.", field, max_s),
+    }
+}
+
+pub fn err_max_len(lang: Lang, field: &str, max_len: usize) -> String {
+    match lang {
+        Lang::En => format!("{} cannot exceed {} characters.", field, max_len),
+        Lang::Si => format!("{} අක්ෂර {} නොඉක්මවිය යුතුය.", field, max_len),
+    }
+}
+
+pub fn err_insufficient_rice(lang: Lang, avail: &str, req: &str) -> String {
+    match lang {
+        Lang::En => format!("Insufficient Rice stock. Available: {}, requested: {}.", avail, req),
+        Lang::Si => format!("සහල් තොගය ප්‍රමාණවත් නැත. ඇති ප්‍රමාණය: {}, ඉල්ලූ ප්‍රමාණය: {}.", avail, req),
+    }
+}
+
+pub fn err_insufficient_broken(lang: Lang, avail: &str, req: &str) -> String {
+    match lang {
+        Lang::En => format!("Insufficient Rice Dust stock. Available: {}, requested: {}.", avail, req),
+        Lang::Si => format!("සහල් කුඩු තොගය ප්‍රමාණවත් නැත. ඇති ප්‍රමාණය: {}, ඉල්ලූ ප්‍රමාණය: {}.", avail, req),
+    }
+}
+
+pub fn err_insufficient_husk(lang: Lang, avail: &str, req: &str) -> String {
+    match lang {
+        Lang::En => format!("Insufficient Husk stock. Available: {} bags, requested: {} bags.", avail, req),
+        Lang::Si => format!("දහයියා තොගය ප්‍රමාණවත් නැත. ඇති ප්‍රමාණය: මලු {}, ඉල්ලූ ප්‍රමාණය: මලු {}.", avail, req),
+    }
+}
+
+pub fn err_correction_matches(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Counted stock already matches current stock.",
+        Lang::Si => "ගණන් කළ ප්‍රමාණය දැනට ඇති තොගයට සමාන වේ.",
+    }
+}
+
+pub fn err_cannot_mill(lang: Lang, issues: &str) -> String {
+    match lang {
+        Lang::En => format!("Cannot mill: {}.", issues),
+        Lang::Si => format!("කෙටීම සුරැකිය නොහැක: {}.", issues),
+    }
+}
+
+pub fn err_milling_kg_exceeds(lang: Lang, avail: &str) -> String {
+    match lang {
+        Lang::En => format!("paddy weight exceeds stock ({} available)", avail),
+        Lang::Si => format!("ගත් වී බර පවතින තොගය ({}) ඉක්මවයි", avail),
+    }
+}
+
+pub fn err_milling_bags_exceeds(lang: Lang, avail_bags: &str) -> String {
+    match lang {
+        Lang::En => format!("paddy bags exceed stock ({} bags available)", avail_bags),
+        Lang::Si => format!("ගත් වී මලු ගණන පවතින තොගය (මලු {}) ඉක්මවයි", avail_bags),
+    }
+}
+
+pub fn toast_saved(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Saved successfully.",
+        Lang::Si => "සාර්ථකව සුරකින ලදී.",
+    }
+}
+
+pub fn toast_deleted(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Deleted successfully.",
+        Lang::Si => "සාර්ථකව මකා දමන ලදී.",
+    }
+}
+
+pub fn toast_copied(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Report copied to clipboard.",
+        Lang::Si => "වාර්තාව clipboard වෙත පිටපත් කරන ලදී.",
+    }
+}
+
+pub fn field_date(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Date (yyyy-MM-dd)",
+        Lang::Si => "දිනය (yyyy-MM-dd)",
+    }
+}
+
+pub fn field_paddy_variety(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Paddy Variety / Name",
+        Lang::Si => "වී වර්ගය / නම",
+    }
+}
+
+pub fn field_bags(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Bags",
+        Lang::Si => "මලු ගණන",
+    }
+}
+
+pub fn field_weight_kg(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Weight (kg)",
+        Lang::Si => "බර (kg)",
+    }
+}
+
+pub fn field_donor_name(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Donor Name (Optional)",
+        Lang::Si => "දායකයාගේ නම (අත්‍යවශ්‍ය නොවේ)",
+    }
+}
+
+pub fn field_donor_phone(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Phone Number (Optional)",
+        Lang::Si => "දුරකථන අංකය (අත්‍යවශ්‍ය නොවේ)",
+    }
+}
+
+pub fn field_donor_address(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Address (Optional)",
+        Lang::Si => "ලිපිනය (අත්‍යවශ්‍ය නොවේ)",
+    }
+}
+
+pub fn field_note_optional(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Note (Optional)",
+        Lang::Si => "සටහන (අත්‍යවශ්‍ය නොවේ)",
+    }
+}
+
+pub fn field_rice_source(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Source / Offering Name",
+        Lang::Si => "ලැබුණු ආකාරය / දාන නම",
+    }
+}
+
+pub fn field_destination(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Issued To / Destination",
+        Lang::Si => "නිකුත් කළ ස්ථානය / පුද්ගලයා",
+    }
+}
+
+pub fn field_reason_dest(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Issued To / Reason",
+        Lang::Si => "නිකුත් කළ හේතුව / ස්ථානය",
+    }
+}
+
+pub fn field_counted_kg(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Actual Stock Weight (kg)",
+        Lang::Si => "සත්‍ය තොග බර (kg)",
+    }
+}
+
+pub fn field_counted_bags(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Actual Bags Count",
+        Lang::Si => "සත්‍ය මලු ගණන",
+    }
+}
+
+pub fn field_paddy_taken_kg(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Paddy Weight Milled (kg)",
+        Lang::Si => "කෙටීමට ගත් වී බර (kg)",
+    }
+}
+
+pub fn field_paddy_taken_bags(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Paddy Bags Milled",
+        Lang::Si => "කෙටීමට ගත් වී මලු",
+    }
+}
+
+pub fn field_rice_produced_kg(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Rice Produced (kg)",
+        Lang::Si => "ලැබුණු සහල් (kg)",
+    }
+}
+
+pub fn field_broken_produced_kg(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Rice Dust Produced (kg)",
+        Lang::Si => "ලැබුණු සහල් කුඩු (kg)",
+    }
+}
+
+pub fn field_husk_produced_bags(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Husk Produced (bags)",
+        Lang::Si => "ලැබුණු දහයියා (මලු)",
+    }
+}
+
+pub fn field_service_done(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Machine serviced after this milling (reset 15,000 kg meter)",
+        Lang::Si => "මෙම කෙටීමෙන් පසු යන්ත්‍ර සේවාව සිදු කළා (15,000 kg මීටරය නැවත අරඹන්න)",
+    }
+}
+
+pub fn quick_suggestions(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Quick pick:",
+        Lang::Si => "ඉක්මන් තේරීම:",
+    }
+}
+
+pub fn available_stock_label(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Available Stock",
+        Lang::Si => "දැනට ඇති තොගය",
+    }
+}
+
+pub fn rice_mode_offering(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Rice In (Offering)",
+        Lang::Si => "සහල් ලැබීම් (දාන)",
+    }
+}
+
+pub fn rice_mode_issue(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Rice Out (Issue)",
+        Lang::Si => "සහල් නිකුත් කිරීම",
+    }
+}
+
+pub fn preview_rice_after(lang: Lang, after_str: &str) -> String {
+    match lang {
+        Lang::En => format!("Rice left after this: {}", after_str),
+        Lang::Si => format!("මෙයින් පසු ඉතිරි සහල්: {}", after_str),
+    }
+}
+
+pub fn preview_rice_negative(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Insufficient Rice stock for this quantity.",
+        Lang::Si => "මෙම ප්‍රමාණය සඳහා සහල් තොගය ප්‍රමාණවත් නැත.",
+    }
+}
+
+pub fn save_paddy_in_btn(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Save Paddy In",
+        Lang::Si => "වී ඇතුළත් කිරීම සුරකින්න",
+    }
+}
+
+pub fn save_rice_in_btn(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Save Rice Offering",
+        Lang::Si => "සහල් ලැබීම සුරකින්න",
+    }
+}
+
+pub fn save_rice_out_btn(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Save Rice Issue",
+        Lang::Si => "සහල් නිකුත් කිරීම සුරකින්න",
+    }
+}
+
+pub fn save_broken_out_btn(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Save Rice Dust Issue",
+        Lang::Si => "සහල් කුඩු නිකුත් කිරීම සුරකින්න",
+    }
+}
+
+pub fn save_husk_out_btn(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Save Husk Issue",
+        Lang::Si => "දහයියා නිකුත් කිරීම සුරකින්න",
+    }
+}
+
+pub fn save_milling_btn(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Save Milling Record",
+        Lang::Si => "කෙටීම් සටහන සුරකින්න",
+    }
+}
+
+pub fn period_monthly(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Monthly",
+        Lang::Si => "මාසික",
+    }
+}
+
+pub fn period_yearly(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Yearly",
+        Lang::Si => "වාර්ෂික",
+    }
+}
+
+pub fn summary_paddy_in(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Paddy Received",
+        Lang::Si => "ලැබුණු වී",
+    }
+}
+
+pub fn summary_paddy_milled(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Paddy Milled",
+        Lang::Si => "කෙටූ වී",
+    }
+}
+
+pub fn summary_rice_milled(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Rice from Milling",
+        Lang::Si => "කෙටීමෙන් ලැබුණු සහල්",
+    }
+}
+
+pub fn summary_rice_offering(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Rice Offered / In",
+        Lang::Si => "ලැබුණු සහල් (දාන)",
+    }
+}
+
+pub fn summary_rice_out(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Rice Issued / Out",
+        Lang::Si => "නිකුත් කළ සහල්",
+    }
+}
+
+pub fn summary_broken_in(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Rice Dust Produced",
+        Lang::Si => "ලැබුණු සහල් කුඩු",
+    }
+}
+
+pub fn summary_broken_out(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Rice Dust Issued",
+        Lang::Si => "නිකුත් කළ සහල් කුඩු",
+    }
+}
+
+pub fn summary_husk_in(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Husk Produced",
+        Lang::Si => "ලැබුණු දහයියා",
+    }
+}
+
+pub fn summary_husk_out(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Husk Issued",
+        Lang::Si => "නිකුත් කළ දහයියා",
+    }
+}
+
+pub fn summary_milling_count(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Millings Completed",
+        Lang::Si => "සිදු කළ කෙටීම් ගණන",
+    }
+}
+
+pub fn summary_service_count(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Machine Services Done",
+        Lang::Si => "සිදු කළ යන්ත්‍ර සේවා ගණන",
+    }
+}
+
+pub fn detail_entry_title(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Entry Details",
+        Lang::Si => "සටහන් විස්තර",
+    }
+}
+
+pub fn detail_milling_title(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Milling Details",
+        Lang::Si => "කෙටීම් විස්තර",
+    }
+}
+
+pub fn detail_recovery(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Rice Recovery",
+        Lang::Si => "සහල් ප්‍රතිශතය",
+    }
+}
+
+pub fn detail_service_done_yes(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Yes (15,000 kg meter reset)",
+        Lang::Si => "ඔව් (15,000 kg මීටරය නැවත අරඹන ලදී)",
+    }
+}
+
+pub fn report_heading(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "PADDY STORE SUMMARY REPORT",
+        Lang::Si => "වී ගබඩාව - සාරාංශ වාර්තාව",
+    }
+}
+
+pub fn report_generated_label(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Generated",
+        Lang::Si => "සැකසූ දිනය",
+    }
+}
+
+pub fn report_current_stock(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Current Store Stock",
+        Lang::Si => "දැනට ගබඩාවේ ඇති තොගය",
+    }
+}
+
+pub fn btn_copy_report(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Copy Report",
+        Lang::Si => "වාර්තාව පිටපත් කරන්න",
+    }
+}
+
+pub fn btn_save_report(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Save Report (.txt)",
+        Lang::Si => "වාර්තාව සුරකින්න (.txt)",
+    }
+}
+
+pub fn backup_auto_title(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Automatic Local Backup",
+        Lang::Si => "ස්වයංක්‍රීය දේශීය බැකප් ගොනුව",
+    }
+}
+
+pub fn backup_auto_desc(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Every change is automatically saved to a verified JSON file on your computer so you can restore anytime.",
+        Lang::Si => "සෑම වෙනස්කමක්ම ඔබේ පරිගණකයේ සත්‍යාපිත JSON ගොනුවකට ස්වයංක්‍රීයව සුරැකේ.",
+    }
+}
+
+pub fn backup_manual_title(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Export & Restore Backup",
+        Lang::Si => "බැකප් සුරැකීම සහ නැවත පිහිටුවීම",
+    }
+}
+
+pub fn backup_manual_desc(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "100% compatible with Paddy Store Android backups (JSON v1 & v2 with SHA-256 verification).",
+        Lang::Si => "Paddy Store Android බැකප් ගොනු සමඟ 100% ගැළපේ (SHA-256 සත්‍යාපනය සහිත JSON v1 සහ v2).",
+    }
+}
+
+pub fn btn_export_backup(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Save Backup (.json)",
+        Lang::Si => "බැකප් සුරකින්න (.json)",
+    }
+}
+
+pub fn btn_restore_backup(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Restore from Backup (.json)",
+        Lang::Si => "බැකප් ගොනුවකින් ලබාගන්න (.json)",
+    }
+}
+
+pub fn toast_backup_saved(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Backup saved successfully.",
+        Lang::Si => "බැකප් ගොනුව සාර්ථකව සුරකින ලදී.",
+    }
+}
+
+pub fn toast_backup_restored(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Backup restored successfully.",
+        Lang::Si => "බැකප් දත්ත සාර්ථකව ප්‍රතිසාධනය කරන ලදී.",
+    }
+}
+
+pub fn err_delete_milling_linked(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Delete the milling record directly instead of removing individual milling ledger lines.",
+        Lang::Si => "කෙටීමට සම්බන්ධ මෙම සටහන මැකීමට කෙටීම් විස්තර තුළින් කෙටීම මකන්න.",
+    }
+}
+
+pub fn err_delete_negative_stock(lang: Lang, commodity_name: &str) -> String {
+    match lang {
+        Lang::En => format!("Cannot delete: {} stock would become negative.", commodity_name),
+        Lang::Si => format!("මැකිය නොහැක: {} තොගය සෘණ වේ.", commodity_name),
+    }
+}
+
+pub fn err_delete_milling_negative(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Cannot delete this milling because some produced Rice, Rice Dust, or Husk has already been issued.",
+        Lang::Si => "මෙම කෙටීමෙන් ලැබුණු සහල්, සහල් කුඩු හෝ දහයියා දැනටමත් නිකුත් කර ඇති බැවින් එය මැකිය නොහැක.",
+    }
+}
+
+pub fn err_not_found(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Record no longer exists.",
+        Lang::Si => "අදාළ සටහන හමු නොවීය.",
+    }
+}
+
+pub fn editor_login_btn(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Editor Login",
+        Lang::Si => "සංස්කාරක පිවිසුම",
+    }
+}
+
+pub fn editor_badge_active(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Editor",
+        Lang::Si => "සංස්කාරක",
+    }
+}
+
+pub fn editor_sign_out_btn(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Sign Out",
+        Lang::Si => "ඉවත් වන්න",
+    }
+}
+
+pub fn settings_editor_title(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Editor Access",
+        Lang::Si => "සංස්කාරක ප්‍රවේශය",
+    }
+}
+
+pub fn settings_editor_desc_locked(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "View-Only Mode is active. Sign in with an authorized editor Email and Password to unlock adding, editing, and deleting records.",
+        Lang::Si => "දැනට නැරඹුම් මාදිලිය (View-Only) ක්‍රියාත්මකයි. සටහන් එකතු කිරීමට හෝ මැකීමට අවසර ලත් විද්‍යුත් තැපෑලෙන් පිවිසෙන්න.",
+    }
+}
+
+pub fn settings_editor_desc_unlocked(lang: Lang, email: &str) -> String {
+    match lang {
+        Lang::En => format!("Signed in as {}. All changes sync live to Cloud Firestore.", email),
+        Lang::Si => format!("{} ලෙස පිවිසී ඇත. සියලු වෙනස්කම් Cloud Firestore වෙත සජීවීව සමමුහුර්ත වේ.", email),
+    }
+}
+
+pub fn dialog_editor_login_title(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Editor Login",
+        Lang::Si => "සංස්කාරක පිවිසුම",
+    }
+}
+
+pub fn field_editor_email(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Email",
+        Lang::Si => "විද්‍යුත් තැපෑල",
+    }
+}
+
+pub fn field_editor_password(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Password",
+        Lang::Si => "මුරපදය",
+    }
+}
+
+pub fn btn_sign_in(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Sign In",
+        Lang::Si => "පිවිසෙන්න",
+    }
+}
+
+pub fn toast_editor_unlocked(lang: Lang, email: &str) -> String {
+    match lang {
+        Lang::En => format!("Editor mode unlocked ({}).", email),
+        Lang::Si => format!("සංස්කාරක මාදිලිය විවෘත විය ({}).", email),
+    }
+}
+
+pub fn toast_signed_out(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Signed out. Switched to View-Only mode.",
+        Lang::Si => "පිටවීම සාර්ථකයි. නැරඹුම් මාදිලියට මාරු විය.",
+    }
+}

@@ -1,0 +1,7 @@
+{
+  "project_id": "YOUR_FIREBASE_PROJECT_ID",
+  "api_key": "YOUR_FIREBASE_WEB_API_KEY",
+  "app_id": "YOUR_FIREBASE_ANDROID_APP_ID",
+  "messaging_sender_id": "YOUR_MESSAGING_SENDER_ID",
+  "storage_bucket": "YOUR_FIREBASE_PROJECT_ID.firebasestorage.app"
+}

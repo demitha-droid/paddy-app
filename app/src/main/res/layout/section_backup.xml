@@ -100,6 +100,7 @@
 
         <!-- Restore Backup Card -->
         <LinearLayout
+            android:id="@+id/backup_restore_card"
             style="@style/CardContainer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

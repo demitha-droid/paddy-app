@@ -2,8 +2,15 @@ package com.temple.paddystore.util
 
 import android.app.Activity
 import android.content.Context
+import android.graphics.drawable.ColorDrawable
+import android.os.Build
 import android.util.TypedValue
+import android.view.View
+import android.view.WindowManager
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import com.temple.paddystore.R
 
 /**
@@ -51,6 +58,66 @@ object ThemeHelper {
 
     fun apply(activity: Activity) {
         activity.setTheme(getThemeResId(activity))
+    }
+
+    @Suppress("DEPRECATION")
+    fun applySystemBars(activity: Activity) {
+        val win = activity.window ?: return
+        val pageColor = resolveColor(activity, R.attr.psBgPage)
+        val headerColor = resolveColor(activity, R.attr.psBgHeader)
+        val isAmoled = getTheme(activity) == THEME_AMOLED
+
+        win.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+        win.clearFlags(
+            WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS or
+                WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION
+        )
+        win.statusBarColor = headerColor
+        win.navigationBarColor = pageColor
+        if (Build.VERSION.SDK_INT >= 28) {
+            win.navigationBarDividerColor = pageColor
+        }
+        if (Build.VERSION.SDK_INT >= 29) {
+            win.isNavigationBarContrastEnforced = false
+            win.isStatusBarContrastEnforced = false
+        }
+        win.setBackgroundDrawable(ColorDrawable(pageColor))
+        win.decorView.setBackgroundColor(pageColor)
+
+        val controller = WindowCompat.getInsetsController(win, win.decorView)
+        controller.isAppearanceLightStatusBars = !isAmoled
+        controller.isAppearanceLightNavigationBars = !isAmoled
+    }
+
+    fun setupEdgeToEdge(activity: Activity, rootView: View, headerView: View) {
+        applySystemBars(activity)
+        WindowCompat.setDecorFitsSystemWindows(activity.window, false)
+
+        val baseHeaderTop = headerView.paddingTop
+        val baseRootLeft = rootView.paddingLeft
+        val baseRootRight = rootView.paddingRight
+        val baseRootBottom = rootView.paddingBottom
+
+        ViewCompat.setOnApplyWindowInsetsListener(rootView) { _, windowInsets ->
+            val bars = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            val ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime())
+            headerView.setPadding(
+                headerView.paddingLeft,
+                baseHeaderTop + bars.top,
+                headerView.paddingRight,
+                headerView.paddingBottom
+            )
+            rootView.setPadding(
+                baseRootLeft + bars.left,
+                rootView.paddingTop,
+                baseRootRight + bars.right,
+                baseRootBottom + maxOf(bars.bottom, ime.bottom)
+            )
+            windowInsets
+        }
+        ViewCompat.requestApplyInsets(rootView)
     }
 
     fun resolveColor(context: Context, attrRes: Int): Int {

@@ -1,0 +1,207 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Lang {
+    En,
+    Si,
+}
+
+impl Default for Lang {
+    fn default() -> Self {
+        Self::En
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ThemeMode {
+    Default,
+    Light,
+    Amoled,
+}
+
+impl Default for ThemeMode {
+    fn default() -> Self {
+        Self::Default
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Section {
+    Dashboard,
+    Paddy,
+    Rice,
+    Broken,
+    Husk,
+    Milling,
+    Summary,
+    History,
+    Report,
+    Backup,
+    Settings,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Commodity {
+    Paddy,
+    Rice,
+    Broken,
+    Husk,
+}
+
+impl Commodity {
+    pub fn db_value(self) -> &'static str {
+        match self {
+            Self::Paddy => "PADDY",
+            Self::Rice => "RICE",
+            Self::Broken => "BROKEN",
+            Self::Husk => "HUSK",
+        }
+    }
+
+    pub fn from_db(s: &str) -> Option<Self> {
+        match s {
+            "PADDY" => Some(Self::Paddy),
+            "RICE" => Some(Self::Rice),
+            "BROKEN" => Some(Self::Broken),
+            "HUSK" => Some(Self::Husk),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LedgerKind {
+    PaddyIn,
+    RiceIn,
+    RiceOut,
+    BrokenOut,
+    HuskOut,
+    MillingPaddyOut,
+    MillingRiceIn,
+    MillingBrokenIn,
+    MillingHuskIn,
+    Correction,
+}
+
+impl LedgerKind {
+    pub fn db_value(self) -> &'static str {
+        match self {
+            Self::PaddyIn => "PADDY_IN",
+            Self::RiceIn => "RICE_IN",
+            Self::RiceOut => "RICE_OUT",
+            Self::BrokenOut => "BROKEN_OUT",
+            Self::HuskOut => "HUSK_OUT",
+            Self::MillingPaddyOut => "MILLING_PADDY_OUT",
+            Self::MillingRiceIn => "MILLING_RICE_IN",
+            Self::MillingBrokenIn => "MILLING_BROKEN_IN",
+            Self::MillingHuskIn => "MILLING_HUSK_IN",
+            Self::Correction => "CORRECTION",
+        }
+    }
+
+    pub fn from_db(s: &str) -> Option<Self> {
+        match s {
+            "PADDY_IN" => Some(Self::PaddyIn),
+            "RICE_IN" => Some(Self::RiceIn),
+            "RICE_OUT" => Some(Self::RiceOut),
+            "BROKEN_OUT" => Some(Self::BrokenOut),
+            "HUSK_OUT" => Some(Self::HuskOut),
+            "MILLING_PADDY_OUT" => Some(Self::MillingPaddyOut),
+            "MILLING_RICE_IN" => Some(Self::MillingRiceIn),
+            "MILLING_BROKEN_IN" => Some(Self::MillingBrokenIn),
+            "MILLING_HUSK_IN" => Some(Self::MillingHuskIn),
+            "CORRECTION" => Some(Self::Correction),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct StockBalances {
+    pub paddy_kg: f64,
+    pub paddy_bags: i64,
+    pub rice_kg: f64,
+    pub broken_kg: f64,
+    pub husk_bags: i64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct LedgerEntry {
+    pub id: i64,
+    pub date: String,
+    pub commodity: Commodity,
+    pub delta_kg: f64,
+    pub delta_bags: i64,
+    pub kind: LedgerKind,
+    pub variety: Option<String>,
+    pub harvest_date: Option<String>,
+    pub destination: Option<String>,
+    pub note: Option<String>,
+    pub milling_id: Option<i64>,
+    pub donor_name: Option<String>,
+    pub donor_phone: Option<String>,
+    pub donor_address: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct MillingRecord {
+    pub id: i64,
+    pub date: String,
+    pub paddy_kg: f64,
+    pub paddy_bags: i64,
+    pub rice_kg: f64,
+    pub broken_kg: f64,
+    pub husk_bags: i64,
+    pub service_done: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct MillingDetail {
+    pub milling: MillingRecord,
+    pub milled_in_cycle_up_to_this_kg: f64,
+    pub milled_since_last_service_now_kg: f64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum HistoryItem {
+    Ledger(LedgerEntry),
+    Milling {
+        milling: MillingRecord,
+        max_ledger_id: i64,
+    },
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PeriodSummary {
+    pub start_date: String,
+    pub end_date: String,
+    pub paddy_in_kg: f64,
+    pub paddy_in_bags: i64,
+    pub rice_in_kg: f64,
+    pub rice_in_bags: i64,
+    pub rice_out_kg: f64,
+    pub broken_produced_kg: f64,
+    pub broken_out_kg: f64,
+    pub husk_out_bags: i64,
+    pub milling_count: i64,
+    pub milling_paddy_kg: f64,
+    pub milling_paddy_bags: i64,
+    pub milling_rice_kg: f64,
+    pub milling_broken_kg: f64,
+    pub milling_husk_bags: i64,
+    pub service_count: i64,
+    pub balances: StockBalances,
+    pub milled_since_last_service_kg: f64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct BackupSnapshot {
+    pub millings: Vec<MillingRecord>,
+    pub ledger_entries: Vec<LedgerEntry>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct AppPrefs {
+    pub lang: Lang,
+    pub theme: ThemeMode,
+}

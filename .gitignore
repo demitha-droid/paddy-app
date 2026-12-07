@@ -11,3 +11,7 @@ keystore/
 keystore.properties
 *.jks
 *.keystore
+windows/target/
+windows/**/target/
+*.pdb
+firebase-config.json

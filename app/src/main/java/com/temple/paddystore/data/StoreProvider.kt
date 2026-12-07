@@ -2,10 +2,11 @@ package com.temple.paddystore.data
 
 import android.content.Context
 import com.temple.paddystore.backup.AutoBackupManager
+import com.temple.paddystore.cloud.FirebaseSyncManager
 
 /**
  * Application-scoped holder so MainActivity and MillingDetailActivity share one
- * SQLiteOpenHelper and AutoBackupManager instance without memory leaks.
+ * SQLiteOpenHelper, AutoBackupManager, and FirebaseSyncManager instance.
  */
 object StoreProvider {
     @Volatile
@@ -16,6 +17,9 @@ object StoreProvider {
 
     @Volatile
     private var autoBackupManager: AutoBackupManager? = null
+
+    @Volatile
+    private var firebaseSyncManager: FirebaseSyncManager? = null
 
     fun getRepository(context: Context): StoreRepository {
         val existing = repository
@@ -28,6 +32,9 @@ object StoreProvider {
                 lateinit var repoRef: StoreRepository
                 repoRef = StoreRepository(helper, appCtx) {
                     backup.triggerAsyncBackup(repoRef)
+                    if (!repoRef.isApplyingCloudSnapshot) {
+                        firebaseSyncManager?.onLocalEditorMutation(repoRef)
+                    }
                 }
                 repository = repoRef
                 repoRef
@@ -45,10 +52,26 @@ object StoreProvider {
         }
     }
 
+    fun getFirebaseSyncManager(context: Context): FirebaseSyncManager {
+        val existing = firebaseSyncManager
+        if (existing != null) return existing
+        return synchronized(this) {
+            firebaseSyncManager ?: run {
+                val appCtx = context.applicationContext
+                val repo = getRepository(appCtx)
+                FirebaseSyncManager(appCtx, repo).also {
+                    firebaseSyncManager = it
+                }
+            }
+        }
+    }
+
     internal fun resetForTesting() {
         synchronized(this) {
+            firebaseSyncManager?.shutdown()
             autoBackupManager?.flushAndShutdownForTesting()
             dbHelper?.close()
+            firebaseSyncManager = null
             repository = null
             dbHelper = null
             autoBackupManager = null

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/main_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="?attr/psBgPage"
@@ -58,6 +59,21 @@
                 android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
+
+        <Button
+            android:id="@+id/btn_header_editor"
+            android:layout_width="wrap_content"
+            android:layout_height="34dp"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/bg_btn_secondary"
+            android:minWidth="0dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:text="@string/editor_login_btn"
+            android:textAllCaps="false"
+            android:textColor="?attr/psTextPrimary"
+            android:textSize="11.5sp"
+            android:textStyle="bold" />
 
         <FrameLayout
             android:id="@+id/btn_header_settings"
@@ -164,6 +180,7 @@
 
                 <!-- Row 1: Paddy & Rice (moved from bottom nav) -->
                 <LinearLayout
+                    android:id="@+id/more_row_paddy_rice"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="horizontal">
@@ -201,6 +218,7 @@
 
                 <!-- Row 2: Rice Dust & Husk -->
                 <LinearLayout
+                    android:id="@+id/more_row_broken_husk"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="7dp"

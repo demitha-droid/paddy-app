@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Base.Theme.PaddyStore.LightCommon" parent="android:Theme.DeviceDefault.Light.NoActionBar">
-        <item name="android:windowBackground">?attr/psBgPage</item>
-        <item name="android:statusBarColor">?attr/psBgHeader</item>
-        <item name="android:navigationBarColor">?attr/psBgPage</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:colorAccent">?attr/psAccentBlue</item>
         <item name="android:textColorPrimary">?attr/psTextPrimary</item>
@@ -13,9 +11,7 @@
     </style>
 
     <style name="Base.Theme.PaddyStore.DarkCommon" parent="android:Theme.DeviceDefault.NoActionBar">
-        <item name="android:windowBackground">?attr/psBgPage</item>
-        <item name="android:statusBarColor">?attr/psBgHeader</item>
-        <item name="android:navigationBarColor">?attr/psBgPage</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:colorAccent">?attr/psAccentBlue</item>
         <item name="android:textColorPrimary">?attr/psTextPrimary</item>
@@ -26,6 +22,12 @@
 
     <!-- Default Theme: Shadvarna Ceremonial -->
     <style name="Theme.PaddyStore" parent="Base.Theme.PaddyStore.LightCommon">
+        <item name="android:windowBackground">@color/bg_page</item>
+        <item name="android:colorBackground">@color/bg_page</item>
+        <item name="android:colorBackgroundFloating">@color/bg_card</item>
+        <item name="android:statusBarColor">@color/bg_header_ivory</item>
+        <item name="android:navigationBarColor">@color/bg_page</item>
+
         <item name="psBgPage">@color/bg_page</item>
         <item name="psBgCard">@color/bg_card</item>
         <item name="psBgHeader">@color/bg_header_ivory</item>
@@ -76,6 +78,12 @@
 
     <!-- Light Theme: Crisp Daylight -->
     <style name="Theme.PaddyStore.Light" parent="Base.Theme.PaddyStore.LightCommon">
+        <item name="android:windowBackground">@color/light_bg_page</item>
+        <item name="android:colorBackground">@color/light_bg_page</item>
+        <item name="android:colorBackgroundFloating">@color/light_bg_card</item>
+        <item name="android:statusBarColor">@color/light_bg_header</item>
+        <item name="android:navigationBarColor">@color/light_bg_page</item>
+
         <item name="psBgPage">@color/light_bg_page</item>
         <item name="psBgCard">@color/light_bg_card</item>
         <item name="psBgHeader">@color/light_bg_header</item>
@@ -126,6 +134,12 @@
 
     <!-- Dark AMOLED Theme: True Pitch Black #000000 -->
     <style name="Theme.PaddyStore.Amoled" parent="Base.Theme.PaddyStore.DarkCommon">
+        <item name="android:windowBackground">@color/amoled_bg_page</item>
+        <item name="android:colorBackground">@color/amoled_bg_page</item>
+        <item name="android:colorBackgroundFloating">@color/amoled_bg_card</item>
+        <item name="android:statusBarColor">@color/amoled_bg_header</item>
+        <item name="android:navigationBarColor">@color/amoled_bg_page</item>
+
         <item name="psBgPage">@color/amoled_bg_page</item>
         <item name="psBgCard">@color/amoled_bg_card</item>
         <item name="psBgHeader">@color/amoled_bg_header</item>

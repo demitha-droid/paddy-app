@@ -1,0 +1,21 @@
+[package]
+name = "paddy-store-installer"
+version = "1.16.0"
+edition = "2021"
+description = "Standalone Windows installer and uninstaller for Paddy Store"
+
+[dependencies]
+eframe = { version = "0.29", default-features = true }
+flate2 = "1"
+rfd = "0.15"
+directories = "5"
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[build-dependencies]
+flate2 = "1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

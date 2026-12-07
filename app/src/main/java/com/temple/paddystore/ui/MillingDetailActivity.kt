@@ -26,6 +26,11 @@ class MillingDetailActivity : Activity() {
         ThemeHelper.apply(this)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_milling_detail)
+        ThemeHelper.setupEdgeToEdge(
+            this,
+            findViewById(R.id.milling_detail_root),
+            findViewById(R.id.milling_detail_header)
+        )
 
         val millingId = intent.getLongExtra(EXTRA_MILLING_ID, -1L)
         if (millingId <= 0L) {
@@ -99,11 +104,23 @@ class MillingDetailActivity : Activity() {
             )
         }
 
-        findViewById<Button>(R.id.btn_delete_milling).setOnClickListener {
-            UiHelpers.confirmDeleteMilling(this, repo, m) {
-                finish()
+        val deleteBtn = findViewById<Button>(R.id.btn_delete_milling)
+        val isEditor = StoreProvider.getFirebaseSyncManager(this).isEditorAuthorized
+        if (isEditor) {
+            deleteBtn.visibility = android.view.View.VISIBLE
+            deleteBtn.setOnClickListener {
+                UiHelpers.confirmDeleteMilling(this, repo, m) {
+                    finish()
+                }
             }
+        } else {
+            deleteBtn.visibility = android.view.View.GONE
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        ThemeHelper.applySystemBars(this)
     }
 
     companion object {

@@ -1,0 +1,23 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthorizedEditor() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/editors/$(request.auth.uid));
+    }
+
+    // All viewers (mobile & Windows PC) can read store data without signing in.
+    // Only authenticated users whose UID exists in /editors/{uid} can write.
+    match /stores/main/{document=**} {
+      allow read: if true;
+      allow write: if isAuthorizedEditor();
+    }
+
+    // Editor roster: each user may read only their own document to verify access.
+    // Never writable from any client app; manage the 3 UIDs in Firebase Console.
+    match /editors/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if false;
+    }
+  }
+}

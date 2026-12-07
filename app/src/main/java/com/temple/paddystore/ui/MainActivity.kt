@@ -12,6 +12,7 @@ import android.view.View
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import android.widget.Button
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
@@ -20,6 +21,9 @@ import androidx.core.content.FileProvider
 import com.temple.paddystore.R
 import com.temple.paddystore.backup.AutoBackupManager
 import com.temple.paddystore.backup.BackupCodec
+import com.temple.paddystore.cloud.FirebaseSyncManager
+import com.temple.paddystore.cloud.SignInOutcome
+import com.temple.paddystore.cloud.SyncStateListener
 import com.temple.paddystore.data.BackupSnapshot
 import com.temple.paddystore.data.StoreProvider
 import com.temple.paddystore.data.StoreRepository
@@ -35,19 +39,23 @@ import java.util.EnumMap
 /**
  * Single launcher activity hosting all 11 sections under a Shadvarna Ceremonial theme
  * with a big-thumb bottom navigation bar and expandable More drawer.
- * Opens on Dashboard section by default.
+ * Launches straight into View-Only Dashboard; Editor Mode unlocks via Email/Password login.
  */
-class MainActivity : Activity() {
+class MainActivity : Activity(), SyncStateListener {
 
     private data class BottomDockTab(val container: View, val icon: ImageView, val label: TextView)
 
     private lateinit var repo: StoreRepository
     private lateinit var autoBackup: AutoBackupManager
+    private lateinit var firebaseSync: FirebaseSyncManager
     private lateinit var container: FrameLayout
     private lateinit var dockMore: BottomDockTab
     private lateinit var moreScrim: View
+    private lateinit var moreRowPaddyRice: View
+    private lateinit var moreRowBrokenHusk: View
     private lateinit var headerSectionTitle: TextView
     private lateinit var headerDateSubtitle: TextView
+    private lateinit var btnHeaderEditor: Button
     private lateinit var btnHeaderSettings: View
     private lateinit var iconHeaderSettings: ImageView
 
@@ -67,9 +75,15 @@ class MainActivity : Activity() {
         ThemeHelper.apply(this)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        ThemeHelper.setupEdgeToEdge(
+            this,
+            findViewById(R.id.main_root),
+            findViewById(R.id.top_header_bar)
+        )
 
         repo = StoreProvider.getRepository(this)
         autoBackup = StoreProvider.getAutoBackupManager(this)
+        firebaseSync = StoreProvider.getFirebaseSyncManager(this)
         container = findViewById(R.id.section_container)
         dockMore = BottomDockTab(
             findViewById(R.id.tab_more),
@@ -77,8 +91,11 @@ class MainActivity : Activity() {
             findViewById(R.id.label_tab_more)
         )
         moreScrim = findViewById(R.id.more_scrim)
+        moreRowPaddyRice = findViewById(R.id.more_row_paddy_rice)
+        moreRowBrokenHusk = findViewById(R.id.more_row_broken_husk)
         headerSectionTitle = findViewById(R.id.header_section_title)
         headerDateSubtitle = findViewById(R.id.header_date_subtitle)
+        btnHeaderEditor = findViewById(R.id.btn_header_editor)
         btnHeaderSettings = findViewById(R.id.btn_header_settings)
         iconHeaderSettings = findViewById(R.id.icon_header_settings)
         updateHeaderDate()
@@ -87,6 +104,10 @@ class MainActivity : Activity() {
             if (activeSection == Section.BACKUP) {
                 controllers[Section.BACKUP]?.refresh()
             }
+        }
+
+        btnHeaderEditor.setOnClickListener {
+            handleEditorAuthAction()
         }
 
         btnHeaderSettings.setOnClickListener {
@@ -100,22 +121,50 @@ class MainActivity : Activity() {
 
         bindTabs()
 
+        firebaseSync.addListener(this)
+        firebaseSync.start()
+
         val initialSection = savedInstanceState?.getString(KEY_ACTIVE_SECTION)
             ?.let { name -> Section.entries.firstOrNull { it.name == name } }
             ?: Section.DASHBOARD
         switchSection(initialSection)
+        applyEditorRoleUi()
     }
 
     override fun onResume() {
         super.onResume()
+        ThemeHelper.applySystemBars(this)
         updateHeaderDate()
         controllers[activeSection]?.refresh()
     }
 
     override fun onDestroy() {
+        firebaseSync.removeListener(this)
         autoBackup.onBackupWrittenListener = null
         unregisterBackCallback()
         super.onDestroy()
+    }
+
+    override fun onAuthStateChanged(
+        isEditor: Boolean,
+        editorEmail: String?,
+        unauthorizedError: Boolean
+    ) {
+        applyEditorRoleUi()
+        if (!isEditor && activeSection in EDITOR_ONLY_SECTIONS) {
+            switchSection(Section.DASHBOARD)
+        }
+        if (unauthorizedError) {
+            UiHelpers.showInfoDialog(
+                this,
+                getString(R.string.editor_login_btn),
+                getString(R.string.err_unauthorized_editor)
+            )
+        }
+    }
+
+    override fun onCloudDataUpdated() {
+        controllers[activeSection]?.refresh()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -236,35 +285,41 @@ class MainActivity : Activity() {
     }
 
     private fun switchSection(target: Section) {
-        activeSection = target
+        val resolvedTarget = if (!firebaseSync.isEditorAuthorized && target in EDITOR_ONLY_SECTIONS) {
+            Section.DASHBOARD
+        } else {
+            target
+        }
+        activeSection = resolvedTarget
         setMoreMenuVisible(false)
 
         for ((section, dockTab) in dockTabs) {
-            styleDockTab(dockTab, section == target)
+            styleDockTab(dockTab, section == resolvedTarget)
         }
 
         val activeTileFg = ThemeHelper.resolveColor(this, R.attr.psTextOnPrimary)
         val inactiveTileFg = ThemeHelper.resolveColor(this, R.attr.psTextPrimary)
         for ((section, view) in moreTileViews) {
-            val isSelected = section == target
+            val isSelected = section == resolvedTarget
             view.setBackgroundResource(if (isSelected) R.drawable.bg_tab_active else R.drawable.bg_more_tile)
             view.setTextColor(if (isSelected) activeTileFg else inactiveTileFg)
         }
 
-        val inMoreSection = target !in dockTabs
+        val inMoreSection = resolvedTarget !in dockTabs
         styleDockTab(dockMore, inMoreSection)
 
-        headerSectionTitle.setText(sectionTitleRes(target))
-        updateHeaderSettingsStyle(target == Section.SETTINGS)
+        headerSectionTitle.setText(sectionTitleRes(resolvedTarget))
+        updateHeaderSettingsStyle(resolvedTarget == Section.SETTINGS)
 
-        val controller = controllers[target] ?: createController(target).also {
-            controllers[target] = it
+        val controller = controllers[resolvedTarget] ?: createController(resolvedTarget).also {
+            controllers[resolvedTarget] = it
             container.addView(it.rootView)
         }
 
         for ((section, ctrl) in controllers) {
-            ctrl.rootView.visibility = if (section == target) View.VISIBLE else View.GONE
+            ctrl.rootView.visibility = if (section == resolvedTarget) View.VISIBLE else View.GONE
         }
+        syncControllerRole(controller)
         controller.refresh()
     }
 
@@ -340,9 +395,109 @@ class MainActivity : Activity() {
                 onThemeSelected = { theme ->
                     ThemeHelper.setTheme(this, theme)
                     recreate()
+                },
+                onEditorAuthRequested = {
+                    handleEditorAuthAction()
+                },
+                onResetDataRequested = {
+                    confirmClearAllDataStepOne()
                 }
             )
         }
+    }
+
+    private fun applyEditorRoleUi() {
+        val isEditor = firebaseSync.isEditorAuthorized
+        dockTabs[Section.MILLING]?.container?.visibility = if (isEditor) View.VISIBLE else View.GONE
+        val rowVis = if (isEditor) View.VISIBLE else View.GONE
+        moreRowPaddyRice.visibility = rowVis
+        moreRowBrokenHusk.visibility = rowVis
+
+        if (isEditor) {
+            btnHeaderEditor.text = getString(R.string.editor_badge_active) + " ✓"
+            btnHeaderEditor.setBackgroundResource(R.drawable.bg_dock_pill_active)
+            btnHeaderEditor.setTextColor(ThemeHelper.resolveColor(this, R.attr.psTextOnGold))
+        } else {
+            btnHeaderEditor.setText(R.string.editor_login_btn)
+            btnHeaderEditor.setBackgroundResource(R.drawable.bg_btn_secondary)
+            btnHeaderEditor.setTextColor(ThemeHelper.resolveColor(this, R.attr.psTextPrimary))
+        }
+
+        controllers.values.forEach { syncControllerRole(it) }
+        controllers[activeSection]?.refresh()
+    }
+
+    private fun syncControllerRole(ctrl: SectionController) {
+        val isEditor = firebaseSync.isEditorAuthorized
+        val email = firebaseSync.editorEmail
+        when (ctrl) {
+            is DashboardSection -> ctrl.setEditorMode(isEditor)
+            is HistorySection -> ctrl.setEditorMode(isEditor)
+            is BackupSection -> ctrl.setEditorMode(isEditor)
+            is SettingsSection -> ctrl.setEditorMode(isEditor, email)
+        }
+    }
+
+    private fun handleEditorAuthAction() {
+        if (firebaseSync.isEditorAuthorized) {
+            firebaseSync.signOutEditor()
+            Toast.makeText(this, R.string.toast_signed_out, Toast.LENGTH_SHORT).show()
+        } else {
+            showEditorLoginDialog()
+        }
+    }
+
+    private fun showEditorLoginDialog() {
+        val dialogView = layoutInflater.inflate(R.layout.dialog_editor_login, null)
+        val emailInput = dialogView.findViewById<EditText>(R.id.editor_login_email)
+        val passInput = dialogView.findViewById<EditText>(R.id.editor_login_password)
+        val errorView = dialogView.findViewById<TextView>(R.id.editor_login_error)
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.dialog_editor_login_title)
+            .setView(dialogView)
+            .setNegativeButton(R.string.btn_cancel, null)
+            .setPositiveButton(R.string.btn_sign_in, null)
+            .create()
+
+        dialog.setOnShowListener {
+            val signInBtn = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            signInBtn.setOnClickListener {
+                val email = emailInput.text.toString().trim()
+                val pass = passInput.text.toString()
+                if (email.isEmpty()) {
+                    UiHelpers.showError(errorView, getString(R.string.err_required, getString(R.string.field_editor_email)))
+                    return@setOnClickListener
+                }
+                if (pass.isEmpty()) {
+                    UiHelpers.showError(errorView, getString(R.string.err_required, getString(R.string.field_editor_password)))
+                    return@setOnClickListener
+                }
+                UiHelpers.clearError(errorView)
+                signInBtn.isEnabled = false
+
+                firebaseSync.signInEditor(email, pass) { outcome ->
+                    signInBtn.isEnabled = true
+                    when (outcome) {
+                        is SignInOutcome.Authorized -> {
+                            dialog.dismiss()
+                            Toast.makeText(
+                                this,
+                                getString(R.string.toast_editor_unlocked, outcome.email),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                        is SignInOutcome.UnauthorizedDevice -> {
+                            UiHelpers.showError(errorView, getString(R.string.err_unauthorized_editor))
+                        }
+                        is SignInOutcome.Failed -> {
+                            UiHelpers.showError(errorView, outcome.message)
+                        }
+                    }
+                }
+            }
+        }
+        dialog.show()
     }
 
     private fun startSaveReport(reportText: String) {
@@ -582,10 +737,51 @@ class MainActivity : Activity() {
             .show()
     }
 
+    private fun confirmClearAllDataStepOne() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.dialog_reset_1_title)
+            .setMessage(R.string.dialog_reset_1_msg)
+            .setNegativeButton(R.string.btn_cancel, null)
+            .setPositiveButton(R.string.btn_continue) { _, _ ->
+                confirmClearAllDataStepTwo()
+            }
+            .show()
+    }
+
+    private fun confirmClearAllDataStepTwo() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.dialog_reset_2_title)
+            .setMessage(R.string.dialog_reset_2_msg)
+            .setNegativeButton(R.string.btn_cancel, null)
+            .setPositiveButton(R.string.btn_reset_confirm) { _, _ ->
+                when (val res = repo.clearAllData()) {
+                    is OpResult.Success -> {
+                        controllers.values.forEach { it.refresh() }
+                        Toast.makeText(this, R.string.toast_all_data_cleared, Toast.LENGTH_SHORT).show()
+                    }
+                    is OpResult.Error -> {
+                        UiHelpers.showInfoDialog(
+                            this,
+                            getString(R.string.settings_reset_title),
+                            res.message
+                        )
+                    }
+                }
+            }
+            .show()
+    }
+
     companion object {
         private const val KEY_ACTIVE_SECTION = "active_section"
         private const val REQ_CREATE_REPORT = 1001
         private const val REQ_CREATE_BACKUP = 1002
         private const val REQ_OPEN_BACKUP = 1003
+        private val EDITOR_ONLY_SECTIONS = setOf(
+            Section.PADDY,
+            Section.RICE,
+            Section.BROKEN,
+            Section.HUSK,
+            Section.MILLING
+        )
     }
 }

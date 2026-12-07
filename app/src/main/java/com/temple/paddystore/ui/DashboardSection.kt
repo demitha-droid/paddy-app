@@ -45,11 +45,23 @@ class DashboardSection(
     private val serviceProgress: ProgressBar = rootView.findViewById(R.id.dash_service_progress)
     private val serviceStatusText: TextView = rootView.findViewById(R.id.dash_service_status)
 
+    private val btnPaddyCorrect: View = rootView.findViewById(R.id.btn_dash_paddy_correct)
+    private val btnRiceCorrect: View = rootView.findViewById(R.id.btn_dash_rice_correct)
+    private val btnBrokenCorrect: View = rootView.findViewById(R.id.btn_dash_broken_correct)
+    private val btnHuskCorrect: View = rootView.findViewById(R.id.btn_dash_husk_correct)
+    private val actionsRow: View = rootView.findViewById(R.id.dash_actions_row)
+
+    private var isEditorMode: Boolean = false
+
     private val historyEmptyText: TextView = rootView.findViewById(R.id.dash_history_empty)
     private val historyRecycler: RecyclerView = rootView.findViewById(R.id.dash_history_recycler)
     private val historyAdapter = HistoryAdapter(
         onClick = { item -> UiHelpers.handleHistoryItemClick(context, item) },
-        onLongClick = { item -> UiHelpers.handleHistoryItemLongClick(context, repo, item) { refresh() } },
+        onLongClick = { item ->
+            if (isEditorMode) {
+                UiHelpers.handleHistoryItemLongClick(context, repo, item) { refresh() }
+            }
+        },
         onNearEnd = {},
         rowLayoutResId = R.layout.item_dash_history_row
     )
@@ -58,28 +70,54 @@ class DashboardSection(
         historyRecycler.layoutManager = LinearLayoutManager(context)
         historyRecycler.adapter = historyAdapter
 
-        rootView.findViewById<View>(R.id.dash_card_paddy).setOnClickListener { onNavigate(Section.PADDY) }
-        rootView.findViewById<View>(R.id.dash_card_rice).setOnClickListener { onNavigate(Section.RICE) }
-        rootView.findViewById<View>(R.id.dash_card_broken).setOnClickListener { onNavigate(Section.BROKEN) }
-        rootView.findViewById<View>(R.id.dash_card_husk).setOnClickListener { onNavigate(Section.HUSK) }
+        rootView.findViewById<View>(R.id.dash_card_paddy).setOnClickListener {
+            if (isEditorMode) onNavigate(Section.PADDY)
+        }
+        rootView.findViewById<View>(R.id.dash_card_rice).setOnClickListener {
+            if (isEditorMode) onNavigate(Section.RICE)
+        }
+        rootView.findViewById<View>(R.id.dash_card_broken).setOnClickListener {
+            if (isEditorMode) onNavigate(Section.BROKEN)
+        }
+        rootView.findViewById<View>(R.id.dash_card_husk).setOnClickListener {
+            if (isEditorMode) onNavigate(Section.HUSK)
+        }
         rootView.findViewById<View>(R.id.btn_dash_history_all).setOnClickListener { onNavigate(Section.HISTORY) }
-        serviceCard.setOnClickListener { onNavigate(Section.MILLING) }
+        serviceCard.setOnClickListener {
+            if (isEditorMode) onNavigate(Section.MILLING)
+        }
 
-        rootView.findViewById<Button>(R.id.btn_dash_add_paddy).setOnClickListener { onNavigate(Section.PADDY) }
-        rootView.findViewById<Button>(R.id.btn_dash_new_milling).setOnClickListener { onNavigate(Section.MILLING) }
+        rootView.findViewById<Button>(R.id.btn_dash_add_paddy).setOnClickListener {
+            if (isEditorMode) onNavigate(Section.PADDY)
+        }
+        rootView.findViewById<Button>(R.id.btn_dash_new_milling).setOnClickListener {
+            if (isEditorMode) onNavigate(Section.MILLING)
+        }
 
-        rootView.findViewById<View>(R.id.btn_dash_paddy_correct).setOnClickListener {
-            UiHelpers.showCorrectStockDialog(context, repo, Commodity.PADDY) { refresh() }
+        btnPaddyCorrect.setOnClickListener {
+            if (isEditorMode) UiHelpers.showCorrectStockDialog(context, repo, Commodity.PADDY) { refresh() }
         }
-        rootView.findViewById<View>(R.id.btn_dash_rice_correct).setOnClickListener {
-            UiHelpers.showCorrectStockDialog(context, repo, Commodity.RICE) { refresh() }
+        btnRiceCorrect.setOnClickListener {
+            if (isEditorMode) UiHelpers.showCorrectStockDialog(context, repo, Commodity.RICE) { refresh() }
         }
-        rootView.findViewById<View>(R.id.btn_dash_broken_correct).setOnClickListener {
-            UiHelpers.showCorrectStockDialog(context, repo, Commodity.BROKEN) { refresh() }
+        btnBrokenCorrect.setOnClickListener {
+            if (isEditorMode) UiHelpers.showCorrectStockDialog(context, repo, Commodity.BROKEN) { refresh() }
         }
-        rootView.findViewById<View>(R.id.btn_dash_husk_correct).setOnClickListener {
-            UiHelpers.showCorrectStockDialog(context, repo, Commodity.HUSK) { refresh() }
+        btnHuskCorrect.setOnClickListener {
+            if (isEditorMode) UiHelpers.showCorrectStockDialog(context, repo, Commodity.HUSK) { refresh() }
         }
+
+        setEditorMode(false)
+    }
+
+    fun setEditorMode(enabled: Boolean) {
+        isEditorMode = enabled
+        val vis = if (enabled) View.VISIBLE else View.GONE
+        btnPaddyCorrect.visibility = vis
+        btnRiceCorrect.visibility = vis
+        btnBrokenCorrect.visibility = vis
+        btnHuskCorrect.visibility = vis
+        actionsRow.visibility = vis
     }
 
     override fun refresh() {

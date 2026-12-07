@@ -28,8 +28,8 @@ android {
         applicationId = "com.temple.paddystore"
         minSdk = 26
         targetSdk = 34
-        versionCode = 15
-        versionName = "1.14"
+        versionCode = 17
+        versionName = "1.16"
     }
 
     val storePath = signingProp("PADDY_STORE_FILE", "PADDY_STORE_FILE")
@@ -93,6 +93,10 @@ android {
         }
     }
 
+    sourceSets {
+        getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/sharedAssets"))
+    }
+
     packaging {
         resources {
             excludes += listOf(
@@ -111,10 +115,29 @@ dependencies {
         exclude(group = "androidx.profileinstaller", module = "profileinstaller")
     }
     implementation("androidx.recyclerview:recyclerview:1.3.0")
+    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation("com.google.firebase:firebase-auth")
+    implementation("com.google.firebase:firebase-firestore")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("androidx.test:core:1.6.1")
+}
+
+val sharedFirebaseConfigSrc = rootProject.file("firebase-config.json").let {
+    if (it.exists()) it else rootProject.file("firebase-config.example.json")
+}
+
+val syncSharedFirebaseConfig by tasks.registering(Copy::class) {
+    from(sharedFirebaseConfigSrc)
+    into(layout.buildDirectory.dir("generated/sharedAssets"))
+    rename { "firebase-config.json" }
+}
+
+tasks.configureEach {
+    if (name.startsWith("merge") && name.endsWith("Assets") || name == "preBuild") {
+        dependsOn(syncSharedFirebaseConfig)
+    }
 }
 
 kotlin {

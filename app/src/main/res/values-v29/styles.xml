@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Base.Theme.PaddyStore.LightCommon" parent="android:Theme.DeviceDefault.Light.NoActionBar">
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:enforceStatusBarContrast">false</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+        <item name="android:colorAccent">?attr/psAccentBlue</item>
+        <item name="android:textColorPrimary">?attr/psTextPrimary</item>
+        <item name="android:textColorSecondary">?attr/psTextSecondary</item>
+        <item name="android:textColorHint">?attr/psTextSecondary</item>
+        <item name="android:editTextColor">?attr/psTextPrimary</item>
+    </style>
+
+    <style name="Base.Theme.PaddyStore.DarkCommon" parent="android:Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:enforceStatusBarContrast">false</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+        <item name="android:colorAccent">?attr/psAccentBlue</item>
+        <item name="android:textColorPrimary">?attr/psTextPrimary</item>
+        <item name="android:textColorSecondary">?attr/psTextSecondary</item>
+        <item name="android:textColorHint">?attr/psTextSecondary</item>
+        <item name="android:editTextColor">?attr/psTextPrimary</item>
+    </style>
+</resources>

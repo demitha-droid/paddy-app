@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="18dp">
+
+    <TextView
+        style="@style/FieldLabel"
+        android:text="@string/field_editor_email" />
+
+    <EditText
+        android:id="@+id/editor_login_email"
+        style="@style/InputBox"
+        android:hint="editor@example.com"
+        android:inputType="textEmailAddress" />
+
+    <TextView
+        style="@style/FieldLabel"
+        android:layout_marginTop="10dp"
+        android:text="@string/field_editor_password" />
+
+    <EditText
+        android:id="@+id/editor_login_password"
+        style="@style/InputBox"
+        android:inputType="textPassword" />
+
+    <TextView
+        android:id="@+id/editor_login_error"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:textColor="?attr/psTextError"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+</LinearLayout>

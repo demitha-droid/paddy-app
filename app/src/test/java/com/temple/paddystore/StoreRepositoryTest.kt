@@ -38,6 +38,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowAlertDialog
 import org.robolectric.internal.dependency.DependencyResolver
 import org.robolectric.pluginapi.Sdk
 import org.robolectric.pluginapi.SdkProvider
@@ -239,6 +240,7 @@ class StoreRepositoryTest {
 
     @Test
     fun mainActivityOpensOnDashboardAndSwitchesAllSectionsCleanly() {
+        StoreProvider.getFirebaseSyncManager(context).setEditorModeForTesting(true)
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()
         layoutWindow(activity)
@@ -391,6 +393,7 @@ class StoreRepositoryTest {
 
     @Test
     fun languageSwitcherTogglesBetweenEnglishAndSinhala() {
+        StoreProvider.getFirebaseSyncManager(context).setEditorModeForTesting(true)
         val enCtrl = Robolectric.buildActivity(MainActivity::class.java).setup()
         val enAct = enCtrl.get()
         layoutWindow(enAct)
@@ -441,6 +444,7 @@ class StoreRepositoryTest {
             .putString("weight_unit", "tons")
             .apply()
 
+        StoreProvider.getFirebaseSyncManager(context).setEditorModeForTesting(true)
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         layoutWindow(activity)
 
@@ -514,8 +518,31 @@ class StoreRepositoryTest {
         assertEquals(0xFF000000.toInt(), ThemeHelper.resolveColor(amoledAct, R.attr.psBgHeader))
         assertEquals(0xFF0D0D0D.toInt(), ThemeHelper.resolveColor(amoledAct, R.attr.psBgCard))
         assertEquals(0xFFF5F5F5.toInt(), ThemeHelper.resolveColor(amoledAct, R.attr.psTextPrimary))
+        @Suppress("DEPRECATION")
+        assertEquals(0xFF000000.toInt(), amoledAct.window.statusBarColor)
+        @Suppress("DEPRECATION")
+        assertEquals(0xFF000000.toInt(), amoledAct.window.navigationBarColor)
+        assertEquals(0xFF000000.toInt(), amoledAct.window.navigationBarDividerColor)
+        assertFalse(amoledAct.window.isNavigationBarContrastEnforced)
+        val insetsCtrl = androidx.core.view.WindowCompat.getInsetsController(amoledAct.window, amoledAct.window.decorView)
+        assertFalse(insetsCtrl.isAppearanceLightNavigationBars)
+        assertFalse(insetsCtrl.isAppearanceLightStatusBars)
 
-        // Verify MillingDetailActivity also inherits Dark AMOLED theme cleanly
+        // Edge-to-edge insets extend root background cleanly behind status and bottom nav bars
+        val amoledRoot = amoledAct.findViewById<View>(R.id.main_root)
+        val amoledHeader = amoledAct.findViewById<View>(R.id.top_header_bar)
+        val baseHdrTop = amoledHeader.paddingTop
+        val simulatedInsets = androidx.core.view.WindowInsetsCompat.Builder()
+            .setInsets(
+                androidx.core.view.WindowInsetsCompat.Type.systemBars(),
+                androidx.core.graphics.Insets.of(0, 24, 0, 48)
+            )
+            .build()
+        androidx.core.view.ViewCompat.dispatchApplyWindowInsets(amoledRoot, simulatedInsets)
+        assertEquals(48, amoledRoot.paddingBottom)
+        assertEquals(baseHdrTop + 24, amoledHeader.paddingTop)
+
+        // Verify MillingDetailActivity also inherits Dark AMOLED system bars cleanly
         assertTrue(repo.addPaddyIn("2026-12-01", "2026-11-20", "Nadu", 500.0, 10L) is OpResult.Success)
         assertTrue(repo.addMilling("2026-12-02", 200.0, 4L, 130.0, 10.0, 4L, false) is OpResult.Success)
         val millingId = repo.getRecentMillings(1).first().id
@@ -526,6 +553,9 @@ class StoreRepositoryTest {
             }
         ).setup().get()
         assertEquals(0xFF000000.toInt(), ThemeHelper.resolveColor(detailAct, R.attr.psBgPage))
+        @Suppress("DEPRECATION")
+        assertEquals(0xFF000000.toInt(), detailAct.window.navigationBarColor)
+        assertEquals(0xFF000000.toInt(), detailAct.window.navigationBarDividerColor)
 
         // Restore Default theme cleanly
         amoledAct.findViewById<View>(R.id.btn_settings_theme_default).performClick()
@@ -575,6 +605,7 @@ class StoreRepositoryTest {
         assertTrue(repo.addMilling("2026-12-02", 400.0, 8L, 260.0, 15.0, 8L, false) is OpResult.Success)
         assertTrue(repo.addRiceOut("2026-12-03", "Temple Kitchen", 30.0) is OpResult.Success)
 
+        StoreProvider.getFirebaseSyncManager(context).setEditorModeForTesting(true)
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         // Measure at modern standard phone viewport (412x892 dp) verifying original box sizes fit without scrolling
         Shadows.shadowOf(Looper.getMainLooper()).idle()
@@ -649,6 +680,7 @@ class StoreRepositoryTest {
 
     @Test
     fun paddyInSupportsOptionalDonorInfoAndUpgradesV1Schema() {
+        StoreProvider.getFirebaseSyncManager(context).setEditorModeForTesting(true)
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         layoutWindow(activity)
 
@@ -769,5 +801,92 @@ class StoreRepositoryTest {
             assertTrue(c.isNull(3))
         }
         memDb.close()
+    }
+
+    @Test
+    fun settingsResetRequiresTwoConfirmationsAndClearsAllRecords() {
+        assertTrue(
+            repo.addPaddyIn(
+                "2026-12-01",
+                "2026-11-20",
+                "Nadu",
+                1000.0,
+                20L,
+                donorName = "Kamal",
+                donorPhone = "0771234567",
+                donorAddress = "Kandy",
+                note = "Katina"
+            ) is OpResult.Success
+        )
+        assertTrue(repo.addMilling("2026-12-02", 400.0, 8L, 260.0, 15.0, 8L, false) is OpResult.Success)
+        assertTrue(repo.addRiceOut("2026-12-03", "Kitchen", 30.0) is OpResult.Success)
+
+        StoreProvider.getFirebaseSyncManager(context).setEditorModeForTesting(true)
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        layoutWindow(activity)
+        assertEquals("600 kg", activity.findViewById<TextView>(R.id.dash_paddy_kg).text.toString())
+
+        // Navigate to Settings via top gear icon and click Reset
+        activity.findViewById<View>(R.id.btn_header_settings).performClick()
+        layoutWindow(activity)
+        val resetBtn = activity.findViewById<Button>(R.id.btn_settings_reset_data)
+        assertTrue(resetBtn.isShown)
+
+        // Step 1 canceled -> records remain intact
+        resetBtn.performClick()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val firstDialogCancel = ShadowAlertDialog.getLatestAlertDialog()
+        assertNotNull(firstDialogCancel)
+        val firstShadowCancel = Shadows.shadowOf(firstDialogCancel)
+        assertEquals("Clear All Data?", firstShadowCancel.title.toString())
+        assertTrue(firstShadowCancel.message.toString().contains("permanently delete ALL records"))
+        firstDialogCancel.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(600.0, repo.getBalances().paddyKg, 1e-6)
+
+        // Step 1 confirmed, Step 2 canceled -> records STILL remain intact
+        resetBtn.performClick()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val firstDialog = ShadowAlertDialog.getLatestAlertDialog()
+        firstDialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        val secondDialogCancel = ShadowAlertDialog.getLatestAlertDialog()
+        assertNotNull(secondDialogCancel)
+        assertTrue(secondDialogCancel !== firstDialog)
+        val secondShadowCancel = Shadows.shadowOf(secondDialogCancel)
+        assertEquals("Final Confirmation", secondShadowCancel.title.toString())
+        assertTrue(secondShadowCancel.message.toString().contains("delete ALL records permanently"))
+        secondDialogCancel.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(600.0, repo.getBalances().paddyKg, 1e-6)
+
+        // Step 1 confirmed + Step 2 confirmed -> all database records erased
+        resetBtn.performClick()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        ShadowAlertDialog.getLatestAlertDialog().getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        ShadowAlertDialog.getLatestAlertDialog().getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        val cleared = repo.getBalances()
+        assertEquals(0.0, cleared.paddyKg, 1e-6)
+        assertEquals(0L, cleared.paddyBags)
+        assertEquals(0.0, cleared.riceKg, 1e-6)
+        assertEquals(0.0, cleared.brokenKg, 1e-6)
+        assertEquals(0L, cleared.huskBags)
+        assertEquals(0.0, repo.getMilledSinceLastServiceKg(), 1e-6)
+        assertTrue(repo.getHistoryPage(50, 0).isEmpty())
+        assertTrue(repo.getRecentMillings(50).isEmpty())
+        assertTrue(repo.getDistinctVarieties().isEmpty())
+        assertTrue(repo.getDistinctDonorNames().isEmpty())
+        assertTrue(repo.getDistinctDestinations().isEmpty())
+
+        // Cached Dashboard also reflects empty state cleanly
+        activity.findViewById<View>(R.id.tab_dashboard).performClick()
+        layoutWindow(activity)
+        assertEquals("0 kg", activity.findViewById<TextView>(R.id.dash_paddy_kg).text.toString())
+        assertEquals("0 / 15,000 kg", activity.findViewById<TextView>(R.id.dash_service_ratio).text.toString())
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.dash_history_empty).visibility)
     }
 }

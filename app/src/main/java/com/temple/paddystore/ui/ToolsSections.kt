@@ -198,15 +198,25 @@ class HistorySection(
     private val emptyHint: TextView = rootView.findViewById(R.id.history_empty_hint)
     private var renderedUnit: WeightUnit? = null
 
+    private var isEditorMode: Boolean = false
+
     private val loadedItems = ArrayList<HistoryItem>()
     private var hasMore = true
     private var isLoading = false
 
     private val adapter = HistoryAdapter(
         onClick = { item -> UiHelpers.handleHistoryItemClick(context, item) },
-        onLongClick = { item -> UiHelpers.handleHistoryItemLongClick(context, repo, item) { refresh() } },
+        onLongClick = { item ->
+            if (isEditorMode) {
+                UiHelpers.handleHistoryItemLongClick(context, repo, item) { refresh() }
+            }
+        },
         onNearEnd = { loadNextPage() }
     )
+
+    fun setEditorMode(enabled: Boolean) {
+        isEditorMode = enabled
+    }
 
     init {
         recycler.layoutManager = LinearLayoutManager(context)
@@ -299,11 +309,17 @@ class BackupSection(
     private val btnSave: Button = rootView.findViewById(R.id.btn_export_save)
     private val btnShare: Button = rootView.findViewById(R.id.btn_export_share)
     private val btnRestore: Button = rootView.findViewById(R.id.btn_restore_backup)
+    private val restoreCard: View = rootView.findViewById(R.id.backup_restore_card)
 
     init {
         btnSave.setOnClickListener { onExportSave() }
         btnShare.setOnClickListener { onExportShare() }
         btnRestore.setOnClickListener { onRestorePick() }
+        setEditorMode(false)
+    }
+
+    fun setEditorMode(enabled: Boolean) {
+        restoreCard.visibility = if (enabled) View.VISIBLE else View.GONE
     }
 
     override fun refresh() {
@@ -319,7 +335,9 @@ class SettingsSection(
     private val context: Context,
     parent: ViewGroup,
     private val onLanguageSelected: (String) -> Unit,
-    private val onThemeSelected: (String) -> Unit
+    private val onThemeSelected: (String) -> Unit,
+    private val onEditorAuthRequested: () -> Unit,
+    private val onResetDataRequested: () -> Unit
 ) : SectionController {
 
     override val rootView: View =
@@ -330,6 +348,13 @@ class SettingsSection(
     private val btnThemeDefault: TextView = rootView.findViewById(R.id.btn_settings_theme_default)
     private val btnThemeLight: TextView = rootView.findViewById(R.id.btn_settings_theme_light)
     private val btnThemeAmoled: TextView = rootView.findViewById(R.id.btn_settings_theme_amoled)
+    private val editorDescText: TextView = rootView.findViewById(R.id.settings_editor_desc)
+    private val btnEditorAuth: Button = rootView.findViewById(R.id.btn_settings_editor_auth)
+    private val resetCard: View = rootView.findViewById(R.id.settings_reset_card)
+    private val btnResetData: Button = rootView.findViewById(R.id.btn_settings_reset_data)
+
+    private var isEditorMode: Boolean = false
+    private var editorEmail: String? = null
 
     init {
         btnLangEn.setOnClickListener {
@@ -356,6 +381,26 @@ class SettingsSection(
             if (ThemeHelper.getTheme(context) != ThemeHelper.THEME_AMOLED) {
                 onThemeSelected(ThemeHelper.THEME_AMOLED)
             }
+        }
+        btnEditorAuth.setOnClickListener {
+            onEditorAuthRequested()
+        }
+        btnResetData.setOnClickListener {
+            if (isEditorMode) onResetDataRequested()
+        }
+        setEditorMode(false, null)
+    }
+
+    fun setEditorMode(enabled: Boolean, email: String?) {
+        isEditorMode = enabled
+        editorEmail = email
+        resetCard.visibility = if (enabled) View.VISIBLE else View.GONE
+        if (enabled) {
+            editorDescText.text = context.getString(R.string.settings_editor_desc_unlocked, email ?: "")
+            btnEditorAuth.setText(R.string.editor_sign_out_btn)
+        } else {
+            editorDescText.text = context.getString(R.string.settings_editor_desc_locked)
+            btnEditorAuth.setText(R.string.editor_login_btn)
         }
     }
 

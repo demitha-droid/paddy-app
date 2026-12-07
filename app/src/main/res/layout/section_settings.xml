@@ -145,5 +145,78 @@
             </LinearLayout>
         </LinearLayout>
 
+        <!-- Editor Access (Firebase Auth + Firestore) -->
+        <LinearLayout
+            android:id="@+id/settings_editor_card"
+            style="@style/CardContainer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/settings_editor_title"
+                android:textColor="?attr/psTextPrimary"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/settings_editor_desc"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="@string/settings_editor_desc_locked"
+                android:textColor="?attr/psTextSecondary"
+                android:textSize="13sp" />
+
+            <Button
+                android:id="@+id/btn_settings_editor_auth"
+                style="@style/SecondaryButton"
+                android:layout_width="match_parent"
+                android:layout_height="46dp"
+                android:layout_marginTop="12dp"
+                android:text="@string/editor_login_btn" />
+        </LinearLayout>
+
+        <!-- Clear All Data (Reset) -->
+        <LinearLayout
+            android:id="@+id/settings_reset_card"
+            style="@style/CardContainer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/settings_reset_title"
+                android:textColor="?attr/psTextError"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="@string/settings_reset_desc"
+                android:textColor="?attr/psTextSecondary"
+                android:textSize="13sp" />
+
+            <Button
+                android:id="@+id/btn_settings_reset_data"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_btn_danger"
+                android:text="@string/btn_settings_reset"
+                android:textAllCaps="false"
+                android:textColor="?attr/psTextError"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
     </LinearLayout>
 </ScrollView>

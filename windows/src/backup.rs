@@ -1,0 +1,767 @@
+use crate::models::{BackupSnapshot, Commodity, LedgerEntry, LedgerKind, MillingRecord};
+use crate::validation::{self, EPSILON, MAX_BAGS, MAX_KG};
+use chrono::Local;
+use serde_json::{json, Map, Value};
+use sha2::{Digest, Sha256};
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::path::Path;
+
+pub const APP_ID: &str = "PaddyStore";
+pub const FORMAT_VERSION: i64 = 2;
+pub const MAX_BACKUP_BYTES: usize = 16 * 1024 * 1024;
+
+fn fmt_java_double(v: f64) -> String {
+    let r = validation::round_kg(v);
+    if r == 0.0 {
+        "0.0".to_string()
+    } else if r.fract() == 0.0 {
+        format!("{:.1}", r)
+    } else {
+        r.to_string()
+    }
+}
+
+fn escape_field(v: Option<&str>) -> String {
+    match v {
+        None => "~".to_string(),
+        Some(s) => s
+            .replace('\\', "\\\\")
+            .replace('|', "\\p")
+            .replace('\n', "\\n"),
+    }
+}
+
+pub fn compute_checksum(
+    version: i64,
+    millings: &[MillingRecord],
+    ledger: &[LedgerEntry],
+) -> String {
+    let mut sb = String::with_capacity(256 + (millings.len() + ledger.len()) * 64);
+    sb.push_str(&format!(
+        "{}|{}|{}|{}\n",
+        APP_ID,
+        version,
+        millings.len(),
+        ledger.len()
+    ));
+    for m in millings {
+        sb.push_str(&format!(
+            "M|{}|{}|{}|{}|{}|{}|{}|{}\n",
+            m.id,
+            m.date,
+            fmt_java_double(m.paddy_kg),
+            m.paddy_bags,
+            fmt_java_double(m.rice_kg),
+            fmt_java_double(m.broken_kg),
+            m.husk_bags,
+            if m.service_done { 1 } else { 0 }
+        ));
+    }
+    for e in ledger {
+        sb.push_str(&format!(
+            "L|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+            e.id,
+            e.date,
+            e.commodity.db_value(),
+            fmt_java_double(e.delta_kg),
+            e.delta_bags,
+            e.kind.db_value(),
+            escape_field(e.variety.as_deref()),
+            escape_field(e.harvest_date.as_deref()),
+            escape_field(e.destination.as_deref()),
+            escape_field(e.note.as_deref()),
+            e.milling_id
+                .map(|id| id.to_string())
+                .unwrap_or_else(|| "~".to_string())
+        ));
+        if version >= 2 {
+            sb.push('|');
+            sb.push_str(&escape_field(e.donor_name.as_deref()));
+            sb.push('|');
+            sb.push_str(&escape_field(e.donor_phone.as_deref()));
+            sb.push('|');
+            sb.push_str(&escape_field(e.donor_address.as_deref()));
+        }
+        sb.push('\n');
+    }
+    let digest = Sha256::digest(sb.as_bytes());
+    hex::encode(digest)
+}
+
+pub fn encode_snapshot(snapshot: &BackupSnapshot) -> String {
+    let mut sorted_millings = snapshot.millings.clone();
+    sorted_millings.sort_by_key(|m| m.id);
+    let mut sorted_ledger = snapshot.ledger_entries.clone();
+    sorted_ledger.sort_by_key(|e| e.id);
+
+    let checksum = compute_checksum(FORMAT_VERSION, &sorted_millings, &sorted_ledger);
+
+    let milling_arr: Vec<Value> = sorted_millings
+        .iter()
+        .map(|m| {
+            json!({
+                "id": m.id,
+                "date": m.date,
+                "paddy_kg": validation::round_kg(m.paddy_kg),
+                "paddy_bags": m.paddy_bags,
+                "rice_kg": validation::round_kg(m.rice_kg),
+                "broken_kg": validation::round_kg(m.broken_kg),
+                "husk_bags": m.husk_bags,
+                "service_done": if m.service_done { 1 } else { 0 }
+            })
+        })
+        .collect();
+
+    let ledger_arr: Vec<Value> = sorted_ledger
+        .iter()
+        .map(|e| {
+            json!({
+                "id": e.id,
+                "date": e.date,
+                "commodity": e.commodity.db_value(),
+                "delta_kg": validation::round_kg(e.delta_kg),
+                "delta_bags": e.delta_bags,
+                "kind": e.kind.db_value(),
+                "variety": e.variety,
+                "harvest_date": e.harvest_date,
+                "destination": e.destination,
+                "note": e.note,
+                "milling_id": e.milling_id,
+                "donor_name": e.donor_name,
+                "donor_phone": e.donor_phone,
+                "donor_address": e.donor_address
+            })
+        })
+        .collect();
+
+    let root = json!({
+        "app": APP_ID,
+        "version": FORMAT_VERSION,
+        "exported_at": Local::now().format("%Y-%m-%dT%H:%M:%S").to_string(),
+        "checksum_sha256": checksum,
+        "milling": milling_arr,
+        "ledger": ledger_arr,
+    });
+    serde_json::to_string_pretty(&root).unwrap_or_default()
+}
+
+pub fn decode_and_validate(raw_json: &str) -> Result<BackupSnapshot, String> {
+    if raw_json.trim().is_empty() {
+        return Err("Backup file is empty.".to_string());
+    }
+    if raw_json.len() > MAX_BACKUP_BYTES {
+        return Err("Backup file is too large.".to_string());
+    }
+
+    let root_val: Value =
+        serde_json::from_str(raw_json).map_err(|_| "Invalid backup file: not valid JSON.".to_string())?;
+    let root = root_val
+        .as_object()
+        .ok_or_else(|| "Invalid backup file: expected JSON object.".to_string())?;
+
+    if root.get("app").and_then(|v| v.as_str()) != Some(APP_ID) {
+        return Err("Invalid backup file: not a Paddy Store backup.".to_string());
+    }
+    let version = root
+        .get("version")
+        .and_then(|v| v.as_i64())
+        .ok_or_else(|| "Unsupported backup version (-1).".to_string())?;
+    if version != 1 && version != FORMAT_VERSION {
+        return Err(format!("Unsupported backup version ({}).", version));
+    }
+
+    let expected_checksum = root
+        .get("checksum_sha256")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_lowercase();
+    if expected_checksum.len() != 64 {
+        return Err("Backup integrity check failed: missing or invalid checksum.".to_string());
+    }
+
+    let milling_arr = root
+        .get("milling")
+        .and_then(|v| v.as_array())
+        .ok_or_else(|| "Invalid backup file: missing 'milling' table.".to_string())?;
+    let ledger_arr = root
+        .get("ledger")
+        .and_then(|v| v.as_array())
+        .ok_or_else(|| "Invalid backup file: missing 'ledger' table.".to_string())?;
+
+    let mut millings = Vec::with_capacity(milling_arr.len());
+    let mut milling_ids = HashSet::with_capacity(milling_arr.len());
+    for (i, item) in milling_arr.iter().enumerate() {
+        let obj = item
+            .as_object()
+            .ok_or_else(|| format!("Invalid milling record at index {}.", i))?;
+        let rec = parse_milling_obj(obj, i)?;
+        if !milling_ids.insert(rec.id) {
+            return Err(format!("Invalid backup: duplicate milling id {}.", rec.id));
+        }
+        millings.push(rec);
+    }
+
+    let mut ledger_entries = Vec::with_capacity(ledger_arr.len());
+    let mut ledger_ids = HashSet::with_capacity(ledger_arr.len());
+    for (i, item) in ledger_arr.iter().enumerate() {
+        let obj = item
+            .as_object()
+            .ok_or_else(|| format!("Invalid ledger record at index {}.", i))?;
+        let entry = parse_ledger_obj(obj, i, version)?;
+        if !ledger_ids.insert(entry.id) {
+            return Err(format!("Invalid backup: duplicate ledger id {}.", entry.id));
+        }
+        ledger_entries.push(entry);
+    }
+
+    millings.sort_by_key(|m| m.id);
+    ledger_entries.sort_by_key(|e| e.id);
+
+    let actual_checksum = compute_checksum(version, &millings, &ledger_entries);
+    if !constant_time_eq(&expected_checksum, &actual_checksum) {
+        return Err("Backup file has been modified or tampered with (checksum mismatch). Existing data kept untouched.".to_string());
+    }
+
+    validate_semantics(&millings, &ledger_entries)?;
+    Ok(BackupSnapshot {
+        millings,
+        ledger_entries,
+    })
+}
+
+fn opt_strict_i64(obj: &Map<String, Value>, key: &str) -> Option<i64> {
+    let val = obj.get(key)?;
+    if val.is_null() {
+        return None;
+    }
+    if let Some(i) = val.as_i64() {
+        return Some(i);
+    }
+    if let Some(f) = val.as_f64() {
+        if f.is_finite() && f.fract() == 0.0 && f >= i64::MIN as f64 && f <= i64::MAX as f64 {
+            return Some(f as i64);
+        }
+    }
+    None
+}
+
+fn opt_finite_f64(obj: &Map<String, Value>, key: &str) -> Option<f64> {
+    let f = obj.get(key)?.as_f64()?;
+    if f.is_finite() {
+        Some(f)
+    } else {
+        None
+    }
+}
+
+fn opt_nullable_string(obj: &Map<String, Value>, key: &str) -> Option<String> {
+    let v = obj.get(key)?;
+    if v.is_null() {
+        return None;
+    }
+    let s = v.as_str()?.trim();
+    if s.is_empty() {
+        None
+    } else {
+        Some(s.to_string())
+    }
+}
+
+fn parse_milling_obj(obj: &Map<String, Value>, idx: usize) -> Result<MillingRecord, String> {
+    let id = opt_strict_i64(obj, "id").ok_or_else(|| format!("Invalid milling id at row {}.", idx))?;
+    if id <= 0 {
+        return Err(format!("Invalid milling id ({}) at row {}.", id, idx));
+    }
+    let date = obj
+        .get("date")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    if !validation::is_valid_iso_date(&date) {
+        return Err(format!("Invalid milling date at row {}.", idx));
+    }
+    let paddy_kg = opt_finite_f64(obj, "paddy_kg")
+        .ok_or_else(|| format!("Invalid milling paddy_kg at row {}.", idx))?;
+    let paddy_bags = opt_strict_i64(obj, "paddy_bags")
+        .ok_or_else(|| format!("Invalid milling paddy_bags at row {}.", idx))?;
+    let rice_kg = opt_finite_f64(obj, "rice_kg")
+        .ok_or_else(|| format!("Invalid milling rice_kg at row {}.", idx))?;
+    let broken_kg = opt_finite_f64(obj, "broken_kg")
+        .ok_or_else(|| format!("Invalid milling broken_kg at row {}.", idx))?;
+    let husk_bags = opt_strict_i64(obj, "husk_bags")
+        .ok_or_else(|| format!("Invalid milling husk_bags at row {}.", idx))?;
+
+    if paddy_kg <= 0.0 || paddy_kg > MAX_KG {
+        return Err(format!("Out-of-range milling paddy_kg at row {}.", idx));
+    }
+    if paddy_bags <= 0 || paddy_bags > MAX_BAGS {
+        return Err(format!("Out-of-range milling paddy_bags at row {}.", idx));
+    }
+    if rice_kg <= 0.0 || rice_kg > MAX_KG {
+        return Err(format!("Out-of-range milling rice_kg at row {}.", idx));
+    }
+    if broken_kg < 0.0 || broken_kg > MAX_KG {
+        return Err(format!("Out-of-range milling broken_kg at row {}.", idx));
+    }
+    if husk_bags < 0 || husk_bags > MAX_BAGS {
+        return Err(format!("Out-of-range milling husk_bags at row {}.", idx));
+    }
+
+    let svc_val = obj
+        .get("service_done")
+        .ok_or_else(|| format!("Invalid milling service_done at row {}.", idx))?;
+    let service_done = if let Some(b) = svc_val.as_bool() {
+        b
+    } else if let Some(n) = svc_val.as_i64() {
+        match n {
+            0 => false,
+            1 => true,
+            _ => return Err(format!("Invalid milling service_done at row {}.", idx)),
+        }
+    } else {
+        return Err(format!("Invalid milling service_done at row {}.", idx));
+    };
+
+    Ok(MillingRecord {
+        id,
+        date,
+        paddy_kg: validation::round_kg(paddy_kg),
+        paddy_bags,
+        rice_kg: validation::round_kg(rice_kg),
+        broken_kg: validation::round_kg(broken_kg),
+        husk_bags,
+        service_done,
+    })
+}
+
+fn parse_ledger_obj(
+    obj: &Map<String, Value>,
+    idx: usize,
+    version: i64,
+) -> Result<LedgerEntry, String> {
+    let id = opt_strict_i64(obj, "id").ok_or_else(|| format!("Invalid ledger id at row {}.", idx))?;
+    if id <= 0 {
+        return Err(format!("Invalid ledger id ({}) at row {}.", id, idx));
+    }
+    let date = obj
+        .get("date")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    if !validation::is_valid_iso_date(&date) {
+        return Err(format!("Invalid ledger date at row {}.", idx));
+    }
+    let commodity = Commodity::from_db(obj.get("commodity").and_then(|v| v.as_str()).unwrap_or(""))
+        .ok_or_else(|| format!("Unknown commodity in ledger row {}.", idx))?;
+    let kind = LedgerKind::from_db(obj.get("kind").and_then(|v| v.as_str()).unwrap_or(""))
+        .ok_or_else(|| format!("Unknown ledger kind in row {}.", idx))?;
+    let delta_kg = opt_finite_f64(obj, "delta_kg")
+        .ok_or_else(|| format!("Invalid delta_kg in ledger row {}.", idx))?;
+    let delta_bags = opt_strict_i64(obj, "delta_bags")
+        .ok_or_else(|| format!("Invalid delta_bags in ledger row {}.", idx))?;
+
+    if delta_kg.abs() > MAX_KG || delta_bags.abs() > MAX_BAGS {
+        return Err(format!("Out-of-range ledger delta in row {}.", idx));
+    }
+
+    let harvest_date = opt_nullable_string(obj, "harvest_date");
+    if let Some(ref hd) = harvest_date {
+        if !validation::is_valid_iso_date(hd) {
+            return Err(format!("Invalid harvest_date in ledger row {}.", idx));
+        }
+    }
+
+    let milling_id = match obj.get("milling_id") {
+        None => None,
+        Some(v) if v.is_null() => None,
+        Some(_) => Some(
+            opt_strict_i64(obj, "milling_id")
+                .ok_or_else(|| format!("Invalid milling_id in ledger row {}.", idx))?,
+        ),
+    };
+
+    Ok(LedgerEntry {
+        id,
+        date,
+        commodity,
+        delta_kg: validation::round_kg(delta_kg),
+        delta_bags,
+        kind,
+        variety: opt_nullable_string(obj, "variety"),
+        harvest_date,
+        destination: opt_nullable_string(obj, "destination"),
+        note: opt_nullable_string(obj, "note"),
+        milling_id,
+        donor_name: if version >= 2 {
+            opt_nullable_string(obj, "donor_name")
+        } else {
+            None
+        },
+        donor_phone: if version >= 2 {
+            opt_nullable_string(obj, "donor_phone")
+        } else {
+            None
+        },
+        donor_address: if version >= 2 {
+            opt_nullable_string(obj, "donor_address")
+        } else {
+            None
+        },
+    })
+}
+
+fn validate_semantics(
+    millings: &[MillingRecord],
+    ledger: &[LedgerEntry],
+) -> Result<(), String> {
+    let milling_map: HashMap<i64, &MillingRecord> = millings.iter().map(|m| (m.id, m)).collect();
+    let mut by_milling: HashMap<i64, Vec<&LedgerEntry>> = HashMap::new();
+
+    let mut paddy_kg = 0.0;
+    let mut paddy_bags = 0_i64;
+    let mut rice_kg = 0.0;
+    let mut broken_kg = 0.0;
+    let mut husk_bags = 0_i64;
+
+    for e in ledger {
+        match e.kind {
+            LedgerKind::PaddyIn => {
+                if e.commodity != Commodity::Paddy
+                    || e.delta_kg <= 0.0
+                    || e.delta_bags <= 0
+                    || e.milling_id.is_some()
+                {
+                    return Err(format!("Invalid PADDY_IN ledger entry #{}.", e.id));
+                }
+            }
+            LedgerKind::RiceIn => {
+                if e.commodity != Commodity::Rice
+                    || e.delta_kg <= 0.0
+                    || e.delta_bags < 0
+                    || e.milling_id.is_some()
+                {
+                    return Err(format!("Invalid RICE_IN ledger entry #{}.", e.id));
+                }
+            }
+            LedgerKind::RiceOut => {
+                if e.commodity != Commodity::Rice
+                    || e.delta_kg >= 0.0
+                    || e.delta_bags != 0
+                    || e.milling_id.is_some()
+                {
+                    return Err(format!("Invalid RICE_OUT ledger entry #{}.", e.id));
+                }
+            }
+            LedgerKind::BrokenOut => {
+                if e.commodity != Commodity::Broken
+                    || e.delta_kg >= 0.0
+                    || e.delta_bags != 0
+                    || e.milling_id.is_some()
+                {
+                    return Err(format!("Invalid BROKEN_OUT ledger entry #{}.", e.id));
+                }
+            }
+            LedgerKind::HuskOut => {
+                if e.commodity != Commodity::Husk
+                    || e.delta_kg != 0.0
+                    || e.delta_bags >= 0
+                    || e.milling_id.is_some()
+                {
+                    return Err(format!("Invalid HUSK_OUT ledger entry #{}.", e.id));
+                }
+            }
+            LedgerKind::MillingPaddyOut => {
+                if e.commodity != Commodity::Paddy
+                    || e.milling_id.map_or(true, |mid| !milling_map.contains_key(&mid))
+                {
+                    return Err(format!("Orphaned or invalid MILLING_PADDY_OUT entry #{}.", e.id));
+                }
+            }
+            LedgerKind::MillingRiceIn => {
+                if e.commodity != Commodity::Rice
+                    || e.milling_id.map_or(true, |mid| !milling_map.contains_key(&mid))
+                {
+                    return Err(format!("Orphaned or invalid MILLING_RICE_IN entry #{}.", e.id));
+                }
+            }
+            LedgerKind::MillingBrokenIn => {
+                if e.commodity != Commodity::Broken
+                    || e.milling_id.map_or(true, |mid| !milling_map.contains_key(&mid))
+                {
+                    return Err(format!("Orphaned or invalid MILLING_BROKEN_IN entry #{}.", e.id));
+                }
+            }
+            LedgerKind::MillingHuskIn => {
+                if e.commodity != Commodity::Husk
+                    || e.milling_id.map_or(true, |mid| !milling_map.contains_key(&mid))
+                {
+                    return Err(format!("Orphaned or invalid MILLING_HUSK_IN entry #{}.", e.id));
+                }
+            }
+            LedgerKind::Correction => {
+                if e.milling_id.is_some() {
+                    return Err(format!("Invalid CORRECTION entry #{} with milling_id.", e.id));
+                }
+            }
+        }
+        if let Some(mid) = e.milling_id {
+            by_milling.entry(mid).or_default().push(e);
+        }
+        match e.commodity {
+            Commodity::Paddy => {
+                paddy_kg = validation::round_kg(paddy_kg + e.delta_kg);
+                paddy_bags += e.delta_bags;
+            }
+            Commodity::Rice => {
+                rice_kg = validation::round_kg(rice_kg + e.delta_kg);
+            }
+            Commodity::Broken => broken_kg = validation::round_kg(broken_kg + e.delta_kg),
+            Commodity::Husk => husk_bags += e.delta_bags,
+        }
+    }
+
+    for m in millings {
+        let rows = by_milling
+            .get(&m.id)
+            .ok_or_else(|| format!("Milling #{} is missing its ledger entries.", m.id))?;
+        if rows.len() != 4 {
+            return Err(format!(
+                "Milling #{} does not have exactly 4 ledger entries.",
+                m.id
+            ));
+        }
+        let p_out = rows
+            .iter()
+            .copied()
+            .find(|r| r.kind == LedgerKind::MillingPaddyOut)
+            .ok_or_else(|| format!("Milling #{} missing MILLING_PADDY_OUT entry.", m.id))?;
+        let r_in = rows
+            .iter()
+            .copied()
+            .find(|r| r.kind == LedgerKind::MillingRiceIn)
+            .ok_or_else(|| format!("Milling #{} missing MILLING_RICE_IN entry.", m.id))?;
+        let b_in = rows
+            .iter()
+            .copied()
+            .find(|r| r.kind == LedgerKind::MillingBrokenIn)
+            .ok_or_else(|| format!("Milling #{} missing MILLING_BROKEN_IN entry.", m.id))?;
+        let h_in = rows
+            .iter()
+            .copied()
+            .find(|r| r.kind == LedgerKind::MillingHuskIn)
+            .ok_or_else(|| format!("Milling #{} missing MILLING_HUSK_IN entry.", m.id))?;
+
+        if (p_out.delta_kg + m.paddy_kg).abs() > EPSILON
+            || p_out.delta_bags != -m.paddy_bags
+            || (r_in.delta_kg - m.rice_kg).abs() > EPSILON
+            || (b_in.delta_kg - m.broken_kg).abs() > EPSILON
+            || h_in.delta_bags != m.husk_bags
+            || p_out.date != m.date
+            || r_in.date != m.date
+            || b_in.date != m.date
+            || h_in.date != m.date
+        {
+            return Err(format!("Milling #{} totals do not match its ledger entries.", m.id));
+        }
+    }
+
+    if paddy_kg < -EPSILON || paddy_bags < 0 || rice_kg < -EPSILON || broken_kg < -EPSILON || husk_bags < 0 {
+        return Err("Invalid backup: total stock would be negative.".to_string());
+    }
+    Ok(())
+}
+
+fn constant_time_eq(a: &str, b: &str) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0_u8;
+    for (x, y) in a.bytes().zip(b.bytes()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
+pub fn write_atomic_backup_file(path: &Path, snapshot: &BackupSnapshot) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let json = encode_snapshot(snapshot);
+    let tmp = path.with_extension("json.tmp");
+    fs::write(&tmp, json.as_bytes()).map_err(|e| e.to_string())?;
+    if path.exists() {
+        let _ = fs::remove_file(path);
+    }
+    if fs::rename(&tmp, path).is_err() {
+        fs::write(path, json.as_bytes()).map_err(|e| e.to_string())?;
+        let _ = fs::remove_file(&tmp);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::{Commodity, LedgerEntry, LedgerKind, MillingRecord};
+
+    #[test]
+    fn test_checksum_matches_android_kotlin_format_v2_and_rejects_tamper() {
+        let millings = vec![MillingRecord {
+            id: 1,
+            date: "2026-12-02".to_string(),
+            paddy_kg: 500.0,
+            paddy_bags: 10,
+            rice_kg: 325.0,
+            broken_kg: 25.5,
+            husk_bags: 12,
+            service_done: false,
+        }];
+        let entries = vec![
+            LedgerEntry {
+                id: 1,
+                date: "2026-12-01".to_string(),
+                commodity: Commodity::Paddy,
+                delta_kg: 1000.0,
+                delta_bags: 20,
+                kind: LedgerKind::PaddyIn,
+                variety: Some("Samba".to_string()),
+                harvest_date: None,
+                destination: None,
+                note: Some("Donor | Ref".to_string()),
+                milling_id: None,
+                donor_name: Some("A. Silva".to_string()),
+                donor_phone: Some("0770000000".to_string()),
+                donor_address: Some("Kurunegala".to_string()),
+            },
+            LedgerEntry {
+                id: 2,
+                date: "2026-12-02".to_string(),
+                commodity: Commodity::Paddy,
+                delta_kg: -500.0,
+                delta_bags: -10,
+                kind: LedgerKind::MillingPaddyOut,
+                variety: None,
+                harvest_date: None,
+                destination: None,
+                note: None,
+                milling_id: Some(1),
+                donor_name: None,
+                donor_phone: None,
+                donor_address: None,
+            },
+            LedgerEntry {
+                id: 3,
+                date: "2026-12-02".to_string(),
+                commodity: Commodity::Rice,
+                delta_kg: 325.0,
+                delta_bags: 0,
+                kind: LedgerKind::MillingRiceIn,
+                variety: None,
+                harvest_date: None,
+                destination: None,
+                note: None,
+                milling_id: Some(1),
+                donor_name: None,
+                donor_phone: None,
+                donor_address: None,
+            },
+            LedgerEntry {
+                id: 4,
+                date: "2026-12-02".to_string(),
+                commodity: Commodity::Broken,
+                delta_kg: 25.5,
+                delta_bags: 0,
+                kind: LedgerKind::MillingBrokenIn,
+                variety: None,
+                harvest_date: None,
+                destination: None,
+                note: None,
+                milling_id: Some(1),
+                donor_name: None,
+                donor_phone: None,
+                donor_address: None,
+            },
+            LedgerEntry {
+                id: 5,
+                date: "2026-12-02".to_string(),
+                commodity: Commodity::Husk,
+                delta_kg: 0.0,
+                delta_bags: 12,
+                kind: LedgerKind::MillingHuskIn,
+                variety: None,
+                harvest_date: None,
+                destination: None,
+                note: None,
+                milling_id: Some(1),
+                donor_name: None,
+                donor_phone: None,
+                donor_address: None,
+            },
+        ];
+
+        // Whole numbers MUST serialize with `.0` in SHA-256 input to match Java Double.toString().
+        assert_eq!(fmt_java_double(500.0), "500.0");
+        assert_eq!(fmt_java_double(25.5), "25.5");
+
+        let snap = BackupSnapshot {
+            millings,
+            ledger_entries: entries,
+        };
+        let encoded = encode_snapshot(&snap);
+        let decoded = decode_and_validate(&encoded).unwrap();
+        assert_eq!(decoded, snap);
+
+        // Tamper one digit and verify strict SHA-256 rejection.
+        let tampered = encoded.replacen("Kurunegala", "Kandy", 1);
+        assert!(decode_and_validate(&tampered).is_err());
+    }
+
+    #[test]
+    fn test_v1_android_backup_payload_without_donor_fields_validates() {
+        let millings: Vec<MillingRecord> = vec![];
+        let entries = vec![LedgerEntry {
+            id: 1,
+            date: "2026-11-10".to_string(),
+            commodity: Commodity::Paddy,
+            delta_kg: 250.0,
+            delta_bags: 5,
+            kind: LedgerKind::PaddyIn,
+            variety: Some("Nadu".to_string()),
+            harvest_date: None,
+            destination: None,
+            note: None,
+            milling_id: None,
+            donor_name: None,
+            donor_phone: None,
+            donor_address: None,
+        }];
+        let checksum_v1 = compute_checksum(1, &millings, &entries);
+        let raw_v1 = serde_json::json!({
+            "app": "PaddyStore",
+            "version": 1,
+            "exported_at": "2026-11-10T10:00:00",
+            "checksum_sha256": checksum_v1,
+            "milling": [],
+            "ledger": [{
+                "id": 1,
+                "date": "2026-11-10",
+                "commodity": "PADDY",
+                "delta_kg": 250.0,
+                "delta_bags": 5,
+                "kind": "PADDY_IN",
+                "variety": "Nadu",
+                "harvest_date": null,
+                "destination": null,
+                "note": null,
+                "milling_id": null
+            }]
+        })
+        .to_string();
+
+        let parsed = decode_and_validate(&raw_v1).unwrap();
+        assert_eq!(parsed.ledger_entries.len(), 1);
+        assert_eq!(parsed.ledger_entries[0].variety.as_deref(), Some("Nadu"));
+        assert_eq!(parsed.ledger_entries[0].donor_name, None);
+    }
+}

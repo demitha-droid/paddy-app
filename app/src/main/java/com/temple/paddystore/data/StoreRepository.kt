@@ -35,6 +35,10 @@ class StoreRepository(
     private val appContext: Context? = null,
     private val onDataChanged: () -> Unit = {}
 ) {
+    @Volatile
+    internal var isApplyingCloudSnapshot: Boolean = false
+        private set
+
     private fun localizedContext(): Context? = appContext?.let { LocaleHelper.wrap(it) }
 
     private fun currentUnit(): WeightUnit =
@@ -217,6 +221,7 @@ class StoreRepository(
         return result
     }
 
+
     fun addBrokenOut(
         date: String,
         destination: String,
@@ -260,6 +265,7 @@ class StoreRepository(
         return result
     }
 
+
     fun addHuskOut(
         date: String,
         destination: String,
@@ -301,6 +307,7 @@ class StoreRepository(
         if (result is OpResult.Success) onDataChanged()
         return result
     }
+
 
     fun correctStock(
         commodity: Commodity,
@@ -378,6 +385,7 @@ class StoreRepository(
         if (result is OpResult.Success) onDataChanged()
         return result
     }
+
 
     /**
      * Saves one milling row plus its 4 ledger rows in ONE atomic transaction.
@@ -495,6 +503,7 @@ class StoreRepository(
         if (result is OpResult.Success) onDataChanged()
         return result
     }
+
 
     fun getRecentByCommodity(commodity: Commodity, limit: Int = 50): List<LedgerEntry> {
         val db = dbHelper.readableDatabase
@@ -740,6 +749,7 @@ class StoreRepository(
         return result
     }
 
+
     fun deleteMilling(millingId: Long): OpResult<Unit> {
         val db = dbHelper.writableDatabase
         db.beginTransaction()
@@ -751,6 +761,7 @@ class StoreRepository(
         if (result is OpResult.Success) onDataChanged()
         return result
     }
+
 
     private fun deleteMillingInternal(db: SQLiteDatabase, millingId: Long): OpResult<Unit> {
         val linkedRows = ArrayList<LedgerEntry>(4)
@@ -1011,9 +1022,36 @@ class StoreRepository(
      * Replaces all store records with a pre-validated backup snapshot in a single atomic transaction.
      */
     fun applyValidatedBackup(snapshot: BackupSnapshot): OpResult<Unit> {
+        val result = replaceSnapshotInternal(snapshot)
+        if (result is OpResult.Success) onDataChanged()
+        return result
+    }
+
+    /**
+     * Applies an incoming real-time Cloud Firestore snapshot without re-triggering an upload loop.
+     * Returns true if local rows changed.
+     */
+    fun applyCloudSnapshot(snapshot: BackupSnapshot): Boolean {
+        val current = exportSnapshot()
+        if (current == snapshot) return false
+        isApplyingCloudSnapshot = true
+        return try {
+            val res = replaceSnapshotInternal(snapshot)
+            if (res is OpResult.Success) {
+                onDataChanged()
+                true
+            } else {
+                false
+            }
+        } finally {
+            isApplyingCloudSnapshot = false
+        }
+    }
+
+    private fun replaceSnapshotInternal(snapshot: BackupSnapshot): OpResult<Unit> {
         val db = dbHelper.writableDatabase
         db.beginTransaction()
-        val result: OpResult<Unit> = try {
+        return try {
             db.delete("ledger", null, null)
             db.delete("milling", null, null)
 
@@ -1055,6 +1093,30 @@ class StoreRepository(
             OpResult.Success(Unit)
         } catch (ex: Exception) {
             OpResult.Error(tr(R.string.err_restore_db, "Restore failed: database write error."))
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+
+    /**
+     * Erases all ledger entries and milling records in one atomic transaction.
+     */
+    fun clearAllData(): OpResult<Unit> {
+        val db = dbHelper.writableDatabase
+        db.beginTransaction()
+        val result: OpResult<Unit> = try {
+            db.delete("ledger", null, null)
+            db.delete("milling", null, null)
+            try {
+                db.delete("sqlite_sequence", "name IN (?, ?)", arrayOf("ledger", "milling"))
+            } catch (_: Exception) {
+                // sqlite_sequence exists only after the first autoincrement insert.
+            }
+            db.setTransactionSuccessful()
+            OpResult.Success(Unit)
+        } catch (_: Exception) {
+            OpResult.Error(tr(R.string.err_reset_db, "Reset failed: database error."))
         } finally {
             db.endTransaction()
         }
