@@ -4,38 +4,43 @@ A lean, fully offline Android stock-keeping application in Kotlin for managing a
 
 - **Min SDK**: 26 (Android 8.0)
 - **Target SDK**: 34 (Android 14)
-- **APK Size**: ~610 KB (624,806 bytes; minified & resource-shrunk release build)
+- **APK Size**: ~619 KB (634,236 bytes; minified & resource-shrunk release build)
 - **Offline & Private**: Zero permissions requested, no `INTERNET` permission, `android:allowBackup="false"`, only the launcher activity exported.
 
 ---
 
 ## Screens & Navigation
 
-The app opens directly on the **Paddy** section under a **Shadvarna Ceremonial** theme (warm temple sandstone, a 6-band Buddhist Flag ribbon, gold-bordered **Paddy Stock** and royal-blue **Rice Stock** cards, and oversized big-thumb controls). The top header bar displays the **Dharma Wheel & Golden Lotus** emblem alongside an instant **English / සිංහල** pill switcher, and a 4-slot bottom navigation bar (**Paddy**, **Rice**, **Milling**, **More**) opens all 10 sections cleanly:
+The app opens directly on the **Home Dashboard** under a **Shadvarna Ceremonial** theme (soft ivory top bar with a 4dp Buddhist Flag hairline ribbon, warm temple sandstone canvas, a **2x2 color-coded stock bento grid** for Paddy, Rice, Rice Dust, and Husk, an expanded **Recent History** feed, a **15,000 kg machine service meter**, and oversized big-thumb controls). The ivory header displays the **Dharma Wheel & Golden Lotus** emblem alongside a gold-outlined **English / සිංහල** pill switcher, a **floating charcoal bottom capsule** (**Home**, **Milling**, **More**) with vector icons opens all 11 sections cleanly, and pressing Back on any other tab returns to **Home** instead of closing the app:
+
+0. **Home Dashboard**
+   - Shows all 4 live store stocks together (**Paddy**, **Rice**, **Rice Dust**, **Husk**) in Shadvarna-bordered tiles with quick **Correct** stock dialogs and tap-through navigation.
+   - Displays an expanded **Recent History** feed (up to the 30 latest entries in a compact scrollable list) between the stock widgets and the service meter, stretching dynamically to fill the Home viewport cleanly down to the bottom bar.
+   - Displays the **Machine Service Meter** (`X / 15,000 kg`) with a color-changing progress bar (`Gold` normal -> `Orange` approaching at 85% -> `Crimson` alert when `>= 15,000 kg`) and quick **+ Paddy In** / **+ New Milling** buttons.
 
 1. **Paddy**
-   - Displays current **Paddy Stock** in the chosen unit (`kg` or `tons`) and `bags` with a **Correct Stock** control, and a separate **Rice Stock** box directly below it with its own **Correct Stock** control.
-   - **Paddy In** form: date brought in (default today, editable), harvest date (default today, editable), paddy variety (autocomplete from previously used varieties), weight (`kg` or `tons`), and number of bags.
-   - **Correct Stock** control: enter physically counted weight (`kg` or `tons`) and `bags` to record a `CORRECTION` adjustment by the difference.
+   - Displays current **Paddy Stock** in `kg` and `bags` with a **Correct Stock** control, and a separate **Rice Stock** box directly below it in `kg` with its own **Correct Stock** control.
+   - **Paddy In** form: date brought in (default today, editable), harvest date (default today, editable), paddy variety (autocomplete from previously used varieties), weight (`kg`), and number of bags.
+   - **Correct Stock** control: enter physically counted `kg` and `bags` to record a `CORRECTION` adjustment by the difference.
    - Recent Paddy entries list below (tap a milling entry to view milling details; long-press an entry to delete).
 
 2. **Rice**
-   - Displays current **Rice Stock** (`kg` or `tons`).
-   - **Rice In (Offering)** form: date, weight (`kg` or `tons`), optional bags, and optional note.
-   - **Rice Out** form: date, required destination (with autocomplete), and weight (`kg` or `tons`), with a live indicator showing `Rice left after this: X kg` / `X tons` (or insufficient stock warning).
+   - Displays current **Rice Stock** (`kg`).
+   - **Rice In (Offering)** form: date, weight (`kg`), optional bags, and optional note.
+   - **Rice Out** form: date, required destination (with autocomplete), and weight (`kg`), with a live indicator showing `Rice left after this: X kg` (or insufficient stock warning).
    - **Correct Stock** control and recent Rice entries list.
 
 3. **Rice Dust**
-   - Displays current **Rice Dust Stock** (`kg` or `tons`).
-   - **Rice Dust Out** form (date, required destination, weight), **Correct Stock**, and recent entries list.
+   - Displays current **Rice Dust Stock** (`kg`).
+   - **Rice Dust Out** form (date, required destination, weight `kg`), **Correct Stock**, and recent entries list.
 
 4. **Husk**
    - Displays current **Husk Stock** in `bags`.
    - **Husk Out** form (date, required destination, bags), **Correct Stock**, and recent entries list.
 
 5. **Milling**
-   - Displays `"Milled since last machine service"` (`kg` + `tons`, or `tons` when in tons mode) and current available Paddy stock.
-   - **New Milling** form: date, paddy taken out (weight and `bags`), rice produced, rice dust, husk (`bags`), and **"Machine serviced at this milling"** checkbox (resets the service counter after saving).
+   - Displays `"Milled since last machine service: X kg (Y tons)"` and current available Paddy stock.
+   - **New Milling** form: date, paddy taken out (`kg` and `bags`), rice produced (`kg`), rice dust (`kg`), husk (`bags`), and **"Machine serviced at this milling"** checkbox (resets the service counter after saving).
    - List of past millings below; tapping any milling opens **Milling Details** (`MillingDetailActivity`, non-exported) showing inputs, outputs, head rice recovery %, and total milled since the last service.
 
 6. **Summary**
@@ -47,7 +52,7 @@ The app opens directly on the **Paddy** section under a **Shadvarna Ceremonial**
    - Tap a milling to open **Milling Details**; tap a regular entry to inspect full fields; long-press any entry to delete it (with confirmation and negative-stock protection).
 
 8. **Report**
-   - Generates a plain-text report for the current month and current year plus current store stock in the selected language and weight unit.
+   - Generates a plain-text report for the current month and current year plus current store stock in the selected language.
    - **Download Report**: saves a `.txt` file using Android's system file picker (no storage permissions required).
    - **Send on WhatsApp**: opens WhatsApp / WhatsApp Business directly if installed, falling back to the generic Android share chooser.
 
@@ -58,7 +63,6 @@ The app opens directly on the **Paddy** section under a **Shadvarna Ceremonial**
 
 10. **Settings**
     - **Language**: switch instantaneously between **English** and **සිංහල** (Sinhala).
-    - **Weight Unit**: switch between **Kilograms (kg)** and **Metric Tons (tons)** (`1 ton = 1,000 kg`); SQLite always stores underlying weights in `kg`, so switching units converts all existing entries, stock cards, forms, summaries, and reports retroactively.
 
 ---
 

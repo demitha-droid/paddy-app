@@ -165,7 +165,8 @@ class MillingEntryAdapter(
 class HistoryAdapter(
     private val onClick: (HistoryItem) -> Unit,
     private val onLongClick: (HistoryItem) -> Unit,
-    private val onNearEnd: () -> Unit
+    private val onNearEnd: () -> Unit,
+    private val rowLayoutResId: Int = R.layout.item_history_row
 ) : ListAdapter<HistoryItem, HistoryAdapter.HistoryVH>(DIFF) {
 
     class HistoryVH(view: View) : RecyclerView.ViewHolder(view) {
@@ -173,7 +174,7 @@ class HistoryAdapter(
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): HistoryVH {
-        val v = LayoutInflater.from(parent.context).inflate(R.layout.item_history_row, parent, false)
+        val v = LayoutInflater.from(parent.context).inflate(rowLayoutResId, parent, false)
         return HistoryVH(v)
     }
 

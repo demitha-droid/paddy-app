@@ -5,21 +5,21 @@
     android:background="@color/bg_page"
     android:orientation="vertical">
 
-    <!-- Dark Temple Sandstone Header -->
+    <!-- Soft Ivory Header -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="54dp"
-        android:background="@color/bg_header"
+        android:layout_height="52dp"
+        android:background="@color/bg_header_ivory"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="12dp"
         android:paddingEnd="12dp">
 
         <FrameLayout
-            android:layout_width="38dp"
-            android:layout_height="38dp"
-            android:background="@drawable/bg_logo_badge"
-            android:padding="3dp">
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="@drawable/bg_logo_badge_ivory"
+            android:padding="2dp">
 
             <ImageView
                 android:id="@+id/header_app_logo"
@@ -38,7 +38,7 @@
             android:layout_weight="1"
             android:singleLine="true"
             android:text="@string/app_name"
-            android:textColor="@color/text_on_primary"
+            android:textColor="@color/text_primary"
             android:textSize="19sp"
             android:textStyle="bold" />
 
@@ -46,23 +46,23 @@
             android:id="@+id/btn_lang_switch"
             android:layout_width="wrap_content"
             android:layout_height="34dp"
-            android:background="@drawable/bg_lang_pill"
+            android:background="@drawable/bg_lang_pill_ivory"
             android:contentDescription="@string/switch_lang_desc"
             android:minWidth="0dp"
             android:paddingStart="14dp"
             android:paddingEnd="14dp"
             android:text="@string/switch_lang_button"
             android:textAllCaps="false"
-            android:textColor="@color/text_primary"
+            android:textColor="@color/shad_gold_dark"
             android:textSize="12.5sp"
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Ceremonial 6-Band Shadvarna Buddhist Flag Ribbon -->
+    <!-- Thin Shadvarna Flag Hairline Ribbon -->
     <LinearLayout
         android:id="@+id/shadvarna_ribbon"
         android:layout_width="match_parent"
-        android:layout_height="5dp"
+        android:layout_height="4dp"
         android:orientation="horizontal">
 
         <View
@@ -201,16 +201,54 @@
                         android:textStyle="bold" />
                 </LinearLayout>
 
-                <!-- Row 1: Rice Dust & Husk -->
+                <!-- Row 1: Paddy & Rice (moved from bottom nav) -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="horizontal">
 
                     <TextView
+                        android:id="@+id/tab_paddy"
+                        android:layout_width="0dp"
+                        android:layout_height="46dp"
+                        android:layout_marginEnd="5dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_more_tile"
+                        android:gravity="center"
+                        android:paddingStart="8dp"
+                        android:paddingEnd="8dp"
+                        android:text="@string/tab_paddy"
+                        android:textColor="@color/text_primary"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tab_rice"
+                        android:layout_width="0dp"
+                        android:layout_height="46dp"
+                        android:layout_marginStart="5dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_more_tile"
+                        android:gravity="center"
+                        android:paddingStart="8dp"
+                        android:paddingEnd="8dp"
+                        android:text="@string/tab_rice"
+                        android:textColor="@color/text_primary"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <!-- Row 2: Rice Dust & Husk -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="7dp"
+                    android:orientation="horizontal">
+
+                    <TextView
                         android:id="@+id/tab_broken"
                         android:layout_width="0dp"
-                        android:layout_height="52dp"
+                        android:layout_height="46dp"
                         android:layout_marginEnd="5dp"
                         android:layout_weight="1"
                         android:background="@drawable/bg_more_tile"
@@ -225,7 +263,7 @@
                     <TextView
                         android:id="@+id/tab_husk"
                         android:layout_width="0dp"
-                        android:layout_height="52dp"
+                        android:layout_height="46dp"
                         android:layout_marginStart="5dp"
                         android:layout_weight="1"
                         android:background="@drawable/bg_more_tile"
@@ -238,17 +276,17 @@
                         android:textStyle="bold" />
                 </LinearLayout>
 
-                <!-- Row 2: Summary & History -->
+                <!-- Row 3: Summary & History -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
+                    android:layout_marginTop="7dp"
                     android:orientation="horizontal">
 
                     <TextView
                         android:id="@+id/tab_summary"
                         android:layout_width="0dp"
-                        android:layout_height="52dp"
+                        android:layout_height="46dp"
                         android:layout_marginEnd="5dp"
                         android:layout_weight="1"
                         android:background="@drawable/bg_more_tile"
@@ -263,7 +301,7 @@
                     <TextView
                         android:id="@+id/tab_history"
                         android:layout_width="0dp"
-                        android:layout_height="52dp"
+                        android:layout_height="46dp"
                         android:layout_marginStart="5dp"
                         android:layout_weight="1"
                         android:background="@drawable/bg_more_tile"
@@ -276,17 +314,17 @@
                         android:textStyle="bold" />
                 </LinearLayout>
 
-                <!-- Row 3: Report & Backup -->
+                <!-- Row 4: Report & Backup -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
+                    android:layout_marginTop="7dp"
                     android:orientation="horizontal">
 
                     <TextView
                         android:id="@+id/tab_report"
                         android:layout_width="0dp"
-                        android:layout_height="52dp"
+                        android:layout_height="46dp"
                         android:layout_marginEnd="5dp"
                         android:layout_weight="1"
                         android:background="@drawable/bg_more_tile"
@@ -301,7 +339,7 @@
                     <TextView
                         android:id="@+id/tab_backup"
                         android:layout_width="0dp"
-                        android:layout_height="52dp"
+                        android:layout_height="46dp"
                         android:layout_marginStart="5dp"
                         android:layout_weight="1"
                         android:background="@drawable/bg_more_tile"
@@ -314,81 +352,130 @@
                         android:textStyle="bold" />
                 </LinearLayout>
 
-                <!-- Row 4: Settings -->
+                <!-- Row 5: Settings -->
                 <TextView
                     android:id="@+id/tab_settings"
                     android:layout_width="match_parent"
-                    android:layout_height="52dp"
-                    android:layout_marginTop="8dp"
+                    android:layout_height="46dp"
+                    android:layout_marginTop="7dp"
                     android:background="@drawable/bg_more_tile"
                     android:gravity="center"
                     android:text="@string/tab_settings"
                     android:textColor="@color/text_primary"
-                    android:textSize="14.5sp"
+                    android:textSize="14sp"
                     android:textStyle="bold" />
             </LinearLayout>
         </FrameLayout>
     </FrameLayout>
 
-    <View
+    <!-- Detached Floating Charcoal Pill Dock (Home, Milling, More) -->
+    <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="1.5dp"
-        android:background="@color/border_subtle" />
+        android:layout_height="wrap_content"
+        android:background="@color/bg_page"
+        android:paddingStart="12dp"
+        android:paddingTop="4dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="10dp">
 
-    <!-- Big-Thumb 4-Tab Bottom Navigation Bar -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="60dp"
-        android:background="@color/bg_card"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="6dp"
-        android:paddingTop="6dp"
-        android:paddingEnd="6dp"
-        android:paddingBottom="6dp">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:background="@drawable/bg_floating_dock"
+            android:elevation="6dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:padding="5dp">
 
-        <TextView
-            android:id="@+id/tab_paddy"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_margin="2dp"
-            android:layout_weight="1"
-            android:gravity="center"
-            android:text="@string/tab_paddy"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            <LinearLayout
+                android:id="@+id/tab_dashboard"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp">
 
-        <TextView
-            android:id="@+id/tab_rice"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_margin="2dp"
-            android:layout_weight="1"
-            android:gravity="center"
-            android:text="@string/tab_rice"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+                <ImageView
+                    android:id="@+id/icon_tab_dashboard"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:contentDescription="@string/tab_dashboard"
+                    android:src="@drawable/ic_nav_home" />
 
-        <TextView
-            android:id="@+id/tab_milling"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_margin="2dp"
-            android:layout_weight="1"
-            android:gravity="center"
-            android:text="@string/tab_milling"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+                <TextView
+                    android:id="@+id/label_tab_dashboard"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:singleLine="true"
+                    android:text="@string/tab_dashboard"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
 
-        <TextView
-            android:id="@+id/tab_more"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_margin="2dp"
-            android:layout_weight="1"
-            android:gravity="center"
-            android:text="@string/tab_more"
-            android:textSize="13sp"
-            android:textStyle="bold" />
-    </LinearLayout>
+            <LinearLayout
+                android:id="@+id/tab_milling"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp">
+
+                <ImageView
+                    android:id="@+id/icon_tab_milling"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:contentDescription="@string/tab_milling"
+                    android:src="@drawable/ic_nav_milling" />
+
+                <TextView
+                    android:id="@+id/label_tab_milling"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:singleLine="true"
+                    android:text="@string/tab_milling"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/tab_more"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp">
+
+                <ImageView
+                    android:id="@+id/icon_tab_more"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:contentDescription="@string/tab_more"
+                    android:src="@drawable/ic_nav_more" />
+
+                <TextView
+                    android:id="@+id/label_tab_more"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:singleLine="true"
+                    android:text="@string/tab_more"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
 </LinearLayout>

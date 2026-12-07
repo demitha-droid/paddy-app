@@ -617,6 +617,7 @@ class MillingSection(
     private var renderedUnit: WeightUnit? = null
 
     private val serviceMeterText: TextView = header.findViewById(R.id.milling_service_meter)
+    private val serviceTargetText: TextView = header.findViewById(R.id.milling_service_target)
     private val paddyAvailableText: TextView = header.findViewById(R.id.milling_paddy_available)
     private val dateInput: EditText = header.findViewById(R.id.milling_date)
     private val datePickBtn: Button = header.findViewById(R.id.btn_milling_date_pick)
@@ -743,6 +744,20 @@ class MillingSection(
                 R.string.milled_since_service,
                 Formatters.formatKg(sinceKg),
                 Formatters.formatTons(sinceKg)
+            )
+        }
+        val limitKg = StoreRepository.MACHINE_SERVICE_INTERVAL_KG
+        if (sinceKg >= limitKg) {
+            serviceTargetText.setTextColor(ContextCompat.getColor(context, R.color.shad_crimson))
+            serviceTargetText.text = context.getString(
+                R.string.milling_service_due_banner,
+                Formatters.formatKg((sinceKg - limitKg).coerceAtLeast(0.0))
+            )
+        } else {
+            serviceTargetText.setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
+            serviceTargetText.text = context.getString(
+                R.string.milling_service_target_fmt,
+                Formatters.formatKg((limitKg - sinceKg).coerceAtLeast(0.0))
             )
         }
         paddyAvailableText.text = context.getString(

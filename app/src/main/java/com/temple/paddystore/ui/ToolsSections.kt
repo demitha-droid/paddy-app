@@ -203,59 +203,14 @@ class HistorySection(
     private var isLoading = false
 
     private val adapter = HistoryAdapter(
-        onClick = { item ->
-            when (item) {
-                is HistoryItem.MillingItem -> UiHelpers.openMillingDetail(context, item.milling.id)
-                is HistoryItem.LedgerItem -> showLedgerDetailsDialog(item)
-            }
-        },
-        onLongClick = { item ->
-            when (item) {
-                is HistoryItem.MillingItem ->
-                    UiHelpers.confirmDeleteMilling(context, repo, item.milling) { refresh() }
-                is HistoryItem.LedgerItem ->
-                    UiHelpers.confirmDeleteLedgerEntry(context, repo, item.entry) { refresh() }
-            }
-        },
+        onClick = { item -> UiHelpers.handleHistoryItemClick(context, item) },
+        onLongClick = { item -> UiHelpers.handleHistoryItemLongClick(context, repo, item) { refresh() } },
         onNearEnd = { loadNextPage() }
     )
 
     init {
         recycler.layoutManager = LinearLayoutManager(context)
         recycler.adapter = adapter
-    }
-
-    private fun showLedgerDetailsDialog(item: HistoryItem.LedgerItem) {
-        val e = item.entry
-        val lines = ArrayList<String>()
-        lines.add(context.getString(R.string.detail_row_date, e.date))
-        lines.add(context.getString(R.string.detail_row_type, e.kind.label(context)))
-        lines.add(context.getString(R.string.detail_row_commodity, e.commodity.label(context)))
-        lines.add(
-            context.getString(
-                R.string.detail_row_change,
-                LedgerEntryAdapter.formatLedgerDelta(context, e)
-            )
-        )
-        if (e.kind == LedgerKind.PADDY_IN) {
-            if (!e.variety.isNullOrBlank()) {
-                lines.add(context.getString(R.string.detail_row_variety, e.variety))
-            }
-            if (!e.harvestDate.isNullOrBlank()) {
-                lines.add(context.getString(R.string.detail_row_harvest, e.harvestDate))
-            }
-        }
-        if (!e.destination.isNullOrBlank()) {
-            lines.add(context.getString(R.string.detail_row_dest, e.destination))
-        }
-        if (!e.note.isNullOrBlank()) {
-            lines.add(context.getString(R.string.detail_row_note, e.note))
-        }
-        UiHelpers.showInfoDialog(
-            context,
-            context.getString(R.string.history_entry_details_title),
-            lines.joinToString("\n")
-        )
     }
 
     private fun loadNextPage() {
@@ -363,8 +318,7 @@ class BackupSection(
 class SettingsSection(
     private val context: Context,
     parent: ViewGroup,
-    private val onLanguageSelected: (String) -> Unit,
-    private val onUnitSelected: (WeightUnit) -> Unit
+    private val onLanguageSelected: (String) -> Unit
 ) : SectionController {
 
     override val rootView: View =
@@ -372,8 +326,6 @@ class SettingsSection(
 
     private val btnLangEn: TextView = rootView.findViewById(R.id.btn_settings_lang_en)
     private val btnLangSi: TextView = rootView.findViewById(R.id.btn_settings_lang_si)
-    private val btnUnitKg: TextView = rootView.findViewById(R.id.btn_settings_unit_kg)
-    private val btnUnitTons: TextView = rootView.findViewById(R.id.btn_settings_unit_tons)
 
     init {
         btnLangEn.setOnClickListener {
@@ -384,18 +336,6 @@ class SettingsSection(
         btnLangSi.setOnClickListener {
             if (LocaleHelper.getLanguage(context) != LocaleHelper.LANG_SI) {
                 onLanguageSelected(LocaleHelper.LANG_SI)
-            }
-        }
-        btnUnitKg.setOnClickListener {
-            if (LocaleHelper.getWeightUnit(context) != WeightUnit.KG) {
-                onUnitSelected(WeightUnit.KG)
-                refresh()
-            }
-        }
-        btnUnitTons.setOnClickListener {
-            if (LocaleHelper.getWeightUnit(context) != WeightUnit.TONS) {
-                onUnitSelected(WeightUnit.TONS)
-                refresh()
             }
         }
     }
@@ -413,9 +353,5 @@ class SettingsSection(
         val isSi = LocaleHelper.getLanguage(context) == LocaleHelper.LANG_SI
         stylePill(btnLangEn, !isSi)
         stylePill(btnLangSi, isSi)
-
-        val isTons = LocaleHelper.getWeightUnit(context) == WeightUnit.TONS
-        stylePill(btnUnitKg, !isTons)
-        stylePill(btnUnitTons, isTons)
     }
 }

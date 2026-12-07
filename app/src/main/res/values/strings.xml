@@ -5,6 +5,7 @@
     <string name="switch_lang_desc">Switch language</string>
 
     <!-- Navigation Tabs -->
+    <string name="tab_dashboard">Home</string>
     <string name="tab_paddy">Paddy</string>
     <string name="tab_rice">Rice</string>
     <string name="tab_broken">Rice Dust</string>
@@ -58,6 +59,23 @@
     <string name="kind_milling_broken_in">Milling (Rice Dust In)</string>
     <string name="kind_milling_husk_in">Milling (Husk In)</string>
     <string name="kind_correction">Stock Correction</string>
+
+    <!-- Dashboard Section -->
+    <string name="dash_correct_short">Correct</string>
+    <string name="dash_action_open_rice">Add / Issue →</string>
+    <string name="dash_action_open_out">Issue →</string>
+    <string name="dash_service_title">Machine Service Meter</string>
+    <string name="dash_service_ratio_fmt">%1$s / %2$s kg</string>
+    <string name="dash_service_remaining_fmt">%1$s kg left until service (%2$s%%)</string>
+    <string name="dash_service_soon_fmt">Service soon! %1$s kg left (%2$s%%)</string>
+    <string name="dash_service_due_fmt">Service due! 15,000 kg reached (+%1$s kg over)</string>
+    <string name="dash_btn_add_paddy">+ Paddy In</string>
+    <string name="dash_btn_new_milling">+ New Milling</string>
+    <string name="dash_history_title">Recent History</string>
+    <string name="dash_history_view_all">View All →</string>
+    <string name="dash_history_empty">No history entries yet.</string>
+    <string name="milling_service_target_fmt">Service required after 15,000 kg · %1$s kg left</string>
+    <string name="milling_service_due_banner">Service due! 15,000 kg reached (+%1$s kg over)</string>
 
     <!-- Paddy Section -->
     <string name="title_paddy_stock">Paddy Stock</string>
@@ -262,10 +280,6 @@
     <string name="settings_language_desc">Switch between English and Sinhala (සිංහල) across all screens and reports.</string>
     <string name="settings_lang_en">English</string>
     <string name="settings_lang_si">සිංහල</string>
-    <string name="settings_unit_title">Weight Unit</string>
-    <string name="settings_unit_desc">Choose whether weights are entered and displayed in Kilograms (kg) or Metric Tons (1 ton = 1,000 kg). Existing records convert automatically.</string>
-    <string name="settings_unit_kg">Kilograms (kg)</string>
-    <string name="settings_unit_tons">Metric Tons (tons)</string>
 
     <!-- Stock Correction & Delete Dialogs -->
     <string name="label_counted_kg">Counted Weight (kg)</string>

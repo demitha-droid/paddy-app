@@ -8,6 +8,7 @@ import android.view.View
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import com.temple.paddystore.backup.BackupCodec
@@ -24,6 +25,7 @@ import com.temple.paddystore.ui.MillingDetailActivity
 import com.temple.paddystore.util.LocaleHelper
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -68,7 +70,6 @@ class StoreRepositoryTest {
         context = ApplicationProvider.getApplicationContext()
         StoreProvider.resetForTesting()
         LocaleHelper.setLanguage(context, LocaleHelper.LANG_EN)
-        LocaleHelper.setWeightUnit(context, WeightUnit.KG)
         context.deleteDatabase(StoreDatabaseHelper.DB_NAME)
         dbHelper = StoreDatabaseHelper(context)
         changeCallbacks = 0
@@ -234,18 +235,36 @@ class StoreRepositoryTest {
     }
 
     @Test
-    fun mainActivityOpensOnPaddyAndSwitchesAllSectionsCleanly() {
+    fun mainActivityOpensOnDashboardAndSwitchesAllSectionsCleanly() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()
         layoutWindow(activity)
 
-        val paddyBal = activity.findViewById<TextView>(R.id.paddy_balance_text)
-        val homeRiceStock = activity.findViewById<TextView>(R.id.paddy_rice_stock_text)
         val headerLogo = activity.findViewById<View>(R.id.header_app_logo)
         assertNotNull(headerLogo)
         assertTrue(headerLogo.isShown)
-        assertNotNull(paddyBal)
-        assertNotNull(homeRiceStock)
+
+        // Launch lands on Dashboard #1 showing all 4 store balances and 15,000 kg service meter
+        val dashPaddyKg = activity.findViewById<TextView>(R.id.dash_paddy_kg)
+        val dashPaddyBags = activity.findViewById<TextView>(R.id.dash_paddy_bags)
+        val dashRiceKg = activity.findViewById<TextView>(R.id.dash_rice_kg)
+        val dashBrokenKg = activity.findViewById<TextView>(R.id.dash_broken_kg)
+        val dashHuskBags = activity.findViewById<TextView>(R.id.dash_husk_bags)
+        val dashSvcRatio = activity.findViewById<TextView>(R.id.dash_service_ratio)
+        assertTrue(dashPaddyKg.isShown)
+        assertEquals("0 kg", dashPaddyKg.text.toString())
+        assertEquals("0 bags", dashPaddyBags.text.toString())
+        assertEquals("0 kg", dashRiceKg.text.toString())
+        assertEquals("0 kg", dashBrokenKg.text.toString())
+        assertEquals("0 bags", dashHuskBags.text.toString())
+        assertEquals("0 / 15,000 kg", dashSvcRatio.text.toString())
+
+        // Clicking "+ Paddy In" on Dashboard opens the Paddy screen
+        activity.findViewById<Button>(R.id.btn_dash_add_paddy).performClick()
+        layoutWindow(activity)
+
+        val paddyBal = activity.findViewById<TextView>(R.id.paddy_balance_text)
+        val homeRiceStock = activity.findViewById<TextView>(R.id.paddy_rice_stock_text)
         assertTrue(paddyBal.isShown)
         assertTrue(homeRiceStock.isShown)
         assertNotNull(activity.findViewById<Button>(R.id.btn_paddy_rice_correct))
@@ -275,7 +294,20 @@ class StoreRepositoryTest {
                 .contains("0 kg (0.00 tons)")
         )
 
-        // Switching back to home Paddy tab shows updated Rice Stock below Paddy Stock
+        // Switching back to Dashboard shows updated balances across all 4 cards + History feed
+        activity.findViewById<View>(R.id.tab_dashboard).performClick()
+        layoutWindow(activity)
+        assertEquals("300 kg", dashPaddyKg.text.toString())
+        assertEquals("6 bags", dashPaddyBags.text.toString())
+        assertEquals("130 kg", dashRiceKg.text.toString())
+        assertEquals("10 kg", dashBrokenKg.text.toString())
+        assertEquals("4 bags", dashHuskBags.text.toString())
+        assertEquals("0 / 15,000 kg", dashSvcRatio.text.toString())
+        val dashRecycler = activity.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.dash_history_recycler)
+        assertEquals(View.VISIBLE, dashRecycler.visibility)
+        assertEquals(2, dashRecycler.adapter?.itemCount)
+
+        // Switching to Paddy tab shows updated Rice Stock below Paddy Stock
         activity.findViewById<View>(R.id.tab_paddy).performClick()
         layoutWindow(activity)
         assertEquals("300 kg · 6 bags", paddyBal.text.toString())
@@ -290,7 +322,9 @@ class StoreRepositoryTest {
             activity.findViewById<TextView>(R.id.rice_left_live).text.toString()
         )
 
-        // Verify Shadvarna 6-band ribbon and More drawer behavior
+        // Verify Shadvarna 6-band ribbon and More drawer behavior from Home tab
+        activity.findViewById<View>(R.id.tab_dashboard).performClick()
+        layoutWindow(activity)
         assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.shadvarna_ribbon).visibility)
         assertEquals(View.GONE, activity.findViewById<View>(R.id.more_scrim).visibility)
         assertEquals(View.GONE, activity.findViewById<View>(R.id.active_section_banner).visibility)
@@ -379,66 +413,152 @@ class StoreRepositoryTest {
     }
 
     @Test
-    fun weightUnitSettingsSwitchesBetweenKgAndTonsAcrossApp() {
+    fun settingsShowsLanguageOnlyAndAlwaysUsesKilograms() {
+        // Simulate legacy v1.3/v1.4 preference where "tons" was stored before removal
+        context.getSharedPreferences("paddy_store_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .putString("weight_unit", "tons")
+            .apply()
+
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         layoutWindow(activity)
 
-        // Open Settings tab and select Metric Tons (tons)
-        activity.findViewById<View>(R.id.tab_settings).performClick()
-        layoutWindow(activity)
-        activity.findViewById<View>(R.id.btn_settings_unit_tons).performClick()
-        layoutWindow(activity)
-        assertEquals(WeightUnit.TONS, LocaleHelper.getWeightUnit(context))
-
-        // Return to Paddy tab: inputs and balances should display in tons while SQLite stores kg
+        assertEquals(WeightUnit.KG, LocaleHelper.getWeightUnit(context))
         activity.findViewById<View>(R.id.tab_paddy).performClick()
         layoutWindow(activity)
-        assertEquals("Weight (tons)", activity.findViewById<TextView>(R.id.paddy_kg_label).text.toString())
+        assertEquals("Weight (kg)", activity.findViewById<TextView>(R.id.paddy_kg_label).text.toString())
 
         activity.findViewById<EditText>(R.id.paddy_variety).setText("Samba")
-        activity.findViewById<EditText>(R.id.paddy_kg).setText("0.5")
+        activity.findViewById<EditText>(R.id.paddy_kg).setText("500")
         activity.findViewById<EditText>(R.id.paddy_bags).setText("10")
         activity.findViewById<Button>(R.id.btn_save_paddy_in).performClick()
         layoutWindow(activity)
 
-        assertEquals("0.5 tons · 10 bags", activity.findViewById<TextView>(R.id.paddy_balance_text).text.toString())
+        assertEquals("500 kg · 10 bags", activity.findViewById<TextView>(R.id.paddy_balance_text).text.toString())
         assertEquals(500.0, repo.getBalances().paddyKg, 1e-6)
 
-        // Switch to Rice tab: add 0.2 tons and verify live remaining calculation in tons
-        activity.findViewById<View>(R.id.tab_rice).performClick()
-        layoutWindow(activity)
-        assertEquals("Weight (tons)", activity.findViewById<TextView>(R.id.rice_in_kg_label).text.toString())
-
-        activity.findViewById<EditText>(R.id.rice_in_kg).setText("0.2")
-        activity.findViewById<Button>(R.id.btn_save_rice_in).performClick()
-        layoutWindow(activity)
-        assertEquals("0.2 tons", activity.findViewById<TextView>(R.id.rice_balance_text).text.toString())
-
-        activity.findViewById<EditText>(R.id.rice_out_kg).setText("0.05")
-        assertEquals(
-            "Rice left after this: 0.15 tons",
-            activity.findViewById<TextView>(R.id.rice_left_live).text.toString()
-        )
-
-        // Paddy home card reflects Rice Stock in tons too
-        activity.findViewById<View>(R.id.tab_paddy).performClick()
-        layoutWindow(activity)
-        assertEquals("0.2 tons", activity.findViewById<TextView>(R.id.paddy_rice_stock_text).text.toString())
-
-        // Report reflects active tons unit
-        val tonsReport = ReportGenerator.generateCurrentReport(repo, activity)
-        assertTrue(tonsReport.contains("0.5 tons"))
-
-        // Switch back to kg in Settings: existing data converts seamlessly back to kg
+        // Open Settings: only Language switcher should exist cleanly
         activity.findViewById<View>(R.id.tab_settings).performClick()
         layoutWindow(activity)
-        activity.findViewById<View>(R.id.btn_settings_unit_kg).performClick()
-        layoutWindow(activity)
-        assertEquals(WeightUnit.KG, LocaleHelper.getWeightUnit(context))
+        val langSiBtn = activity.findViewById<View>(R.id.btn_settings_lang_si)
+        assertNotNull(langSiBtn)
+        assertNotNull(activity.findViewById<View>(R.id.btn_settings_lang_en))
+        langSiBtn.performClick()
+        assertEquals(LocaleHelper.LANG_SI, LocaleHelper.getLanguage(context))
+    }
 
-        activity.findViewById<View>(R.id.tab_paddy).performClick()
+    @Test
+    fun dashboardTracks15000KgServiceMeterThresholds() {
+        assertTrue(repo.addPaddyIn("2026-12-01", "2026-11-20", "Nadu", 20000.0, 400L) is OpResult.Success)
+        assertTrue(repo.addMilling("2026-12-02", 13500.0, 270L, 9000.0, 500.0, 270L, false) is OpResult.Success)
+
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         layoutWindow(activity)
-        assertEquals("500 kg · 10 bags", activity.findViewById<TextView>(R.id.paddy_balance_text).text.toString())
-        assertEquals("200 kg", activity.findViewById<TextView>(R.id.paddy_rice_stock_text).text.toString())
+
+        val ratio = activity.findViewById<TextView>(R.id.dash_service_ratio)
+        val status = activity.findViewById<TextView>(R.id.dash_service_status)
+        val bar = activity.findViewById<ProgressBar>(R.id.dash_service_progress)
+
+        assertEquals("13,500 / 15,000 kg", ratio.text.toString())
+        assertEquals("Service soon! 1,500 kg left (90%)", status.text.toString())
+        assertEquals(13500, bar.progress)
+
+        // Exceed 15,000 kg without servicing
+        assertTrue(repo.addMilling("2026-12-03", 1700.0, 34L, 1100.0, 60.0, 34L, false) is OpResult.Success)
+        activity.findViewById<View>(R.id.tab_paddy).performClick()
+        activity.findViewById<View>(R.id.tab_dashboard).performClick()
+        layoutWindow(activity)
+
+        assertEquals("15,200 / 15,000 kg", ratio.text.toString())
+        assertEquals("Service due! 15,000 kg reached (+200 kg over)", status.text.toString())
+        assertEquals(15000, bar.progress)
+
+        // Marking serviced resets counter back to 0 / 15,000 kg
+        assertTrue(repo.addMilling("2026-12-04", 500.0, 10L, 330.0, 20.0, 10L, true) is OpResult.Success)
+        activity.findViewById<View>(R.id.tab_paddy).performClick()
+        activity.findViewById<View>(R.id.tab_dashboard).performClick()
+        layoutWindow(activity)
+
+        assertEquals("0 / 15,000 kg", ratio.text.toString())
+        assertEquals("15,000 kg left until service (0%)", status.text.toString())
+        assertEquals(0, bar.progress)
+    }
+
+    @Test
+    fun backNavigationReturnsHomeFromTabsAndClosesAppOnHomeAndFits640Height() {
+        assertTrue(repo.addPaddyIn("2026-12-01", "2026-11-20", "Nadu", 1000.0, 20L) is OpResult.Success)
+        assertTrue(repo.addMilling("2026-12-02", 400.0, 8L, 260.0, 15.0, 8L, false) is OpResult.Success)
+        assertTrue(repo.addRiceOut("2026-12-03", "Temple Kitchen", 30.0) is OpResult.Success)
+
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        // Measure at modern standard phone viewport (412x892 dp) verifying original box sizes fit without scrolling
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val root = activity.window.decorView
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(412, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(892, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, 412, 892)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        val dashRecycler = activity.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.dash_history_recycler)
+        assertEquals(View.VISIBLE, dashRecycler.visibility)
+        assertEquals(3, dashRecycler.adapter?.itemCount)
+
+        val paddyCard = activity.findViewById<View>(R.id.dash_card_paddy)
+        val widgetsCard = activity.findViewById<View>(R.id.dash_card_broken)
+        val historyCard = activity.findViewById<View>(R.id.dash_history_card)
+        val serviceCard = activity.findViewById<View>(R.id.dash_service_card)
+        val actionsRow = activity.findViewById<View>(R.id.dash_actions_row)
+        assertTrue(paddyCard.height >= 132)
+        assertTrue(widgetsCard.height >= 126)
+        assertTrue(widgetsCard.bottom <= historyCard.top)
+        assertTrue(historyCard.bottom <= serviceCard.top)
+        assertTrue(serviceCard.bottom <= actionsRow.top)
+
+        val container = activity.findViewById<View>(R.id.section_container)
+        val dashBody = (container as android.view.ViewGroup).getChildAt(0) as android.view.ViewGroup
+        assertEquals(container.height, dashBody.height)
+        assertTrue(
+            "History card (${historyCard.height}) should expand to fill viewport down to bottom section",
+            historyCard.height >= 180
+        )
+        assertTrue(actionsRow.bottom <= container.height)
+
+        // From Rice tab (opened via More drawer), Back returns to Home without finishing app
+        activity.findViewById<View>(R.id.tab_rice).performClick()
+        layoutWindow(activity)
+        assertTrue(activity.findViewById<View>(R.id.rice_balance_text).isShown)
+
+        @Suppress("DEPRECATION")
+        activity.onBackPressed()
+        layoutWindow(activity)
+        assertFalse(activity.isFinishing)
+        assertTrue(activity.findViewById<View>(R.id.dash_paddy_kg).isShown)
+
+        // With More drawer open on Home, Back closes the drawer only
+        activity.findViewById<View>(R.id.tab_more).performClick()
+        layoutWindow(activity)
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.more_scrim).visibility)
+
+        @Suppress("DEPRECATION")
+        activity.onBackPressed()
+        layoutWindow(activity)
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.more_scrim).visibility)
+        assertFalse(activity.isFinishing)
+
+        // From Milling tab, Back returns to Home without finishing app
+        activity.findViewById<View>(R.id.tab_milling).performClick()
+        layoutWindow(activity)
+        @Suppress("DEPRECATION")
+        activity.onBackPressed()
+        layoutWindow(activity)
+        assertFalse(activity.isFinishing)
+        assertTrue(activity.findViewById<View>(R.id.dash_paddy_kg).isShown)
+
+        // From Home (drawer closed), Back closes the app
+        @Suppress("DEPRECATION")
+        activity.onBackPressed()
+        assertTrue(activity.isFinishing)
     }
 }

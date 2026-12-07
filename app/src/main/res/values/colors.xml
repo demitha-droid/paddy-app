@@ -3,12 +3,18 @@
     <!-- Shadvarna Ceremonial Surfaces -->
     <color name="bg_page">#F8F6F1</color>
     <color name="bg_card">#FFFFFF</color>
-    <color name="bg_header">#2C2623</color>
+    <color name="bg_header">#FBF7EE</color>
+    <color name="bg_header_ivory">#FBF7EE</color>
     <color name="bg_tab_bar">#EDE8DF</color>
     <color name="bg_tab_active">#2C4C9B</color>
     <color name="bg_soft_green">#F0F5FC</color>
     <color name="bg_soft_amber">#FFF5D6</color>
     <color name="border_subtle">#DDD4C7</color>
+
+    <!-- Floating Charcoal Dock -->
+    <color name="dock_charcoal">#2C2623</color>
+    <color name="dock_border">#3E3632</color>
+    <color name="dock_text_inactive">#EDE6DB</color>
 
     <!-- Text Hierarchy -->
     <color name="text_primary">#231F1D</color>

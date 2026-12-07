@@ -3,9 +3,10 @@ package com.temple.paddystore.ui
 import android.view.View
 
 /**
- * Navigation tabs for the 9 app sections. App always opens on PADDY.
+ * Navigation tabs for the 11 app sections. App always opens on DASHBOARD.
  */
 enum class Section {
+    DASHBOARD,
     PADDY,
     RICE,
     BROKEN,

@@ -23,6 +23,16 @@
             android:textStyle="bold" />
 
         <TextView
+            android:id="@+id/milling_service_target"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Service required after 15,000 kg · 15,000 kg left"
+            android:textColor="@color/text_secondary"
+            android:textSize="13.5sp"
+            android:textStyle="bold" />
+
+        <TextView
             android:id="@+id/milling_paddy_available"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

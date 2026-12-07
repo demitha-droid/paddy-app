@@ -1136,4 +1136,8 @@ class StoreRepository(
             serviceDone = c.getInt(7) != 0
         )
     }
+
+    companion object {
+        const val MACHINE_SERVICE_INTERVAL_KG = 15_000.0
+    }
 }

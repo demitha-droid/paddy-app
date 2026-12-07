@@ -6,10 +6,14 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.View
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.ContextCompat
@@ -29,24 +33,27 @@ import java.nio.charset.StandardCharsets
 import java.util.EnumMap
 
 /**
- * Single launcher activity hosting all 10 sections under a Shadvarna Ceremonial theme
+ * Single launcher activity hosting all 11 sections under a Shadvarna Ceremonial theme
  * with a big-thumb bottom navigation bar and expandable More drawer.
- * Opens on Paddy section by default.
+ * Opens on Dashboard section by default.
  */
 class MainActivity : Activity() {
+
+    private data class BottomDockTab(val container: View, val icon: ImageView, val label: TextView)
 
     private lateinit var repo: StoreRepository
     private lateinit var autoBackup: AutoBackupManager
     private lateinit var container: FrameLayout
-    private lateinit var tabMore: TextView
+    private lateinit var dockMore: BottomDockTab
     private lateinit var moreScrim: View
     private lateinit var activeSectionBanner: View
     private lateinit var activeSectionTitle: TextView
 
-    private val primaryBottomSections = setOf(Section.PADDY, Section.RICE, Section.MILLING)
-    private val tabViews = EnumMap<Section, TextView>(Section::class.java)
+    private val dockTabs = EnumMap<Section, BottomDockTab>(Section::class.java)
+    private val moreTileViews = EnumMap<Section, TextView>(Section::class.java)
     private val controllers = EnumMap<Section, SectionController>(Section::class.java)
-    private var activeSection: Section = Section.PADDY
+    private var activeSection: Section = Section.DASHBOARD
+    private var api33BackCallback: Any? = null
 
     private var pendingSaveContent: String? = null
 
@@ -61,7 +68,11 @@ class MainActivity : Activity() {
         repo = StoreProvider.getRepository(this)
         autoBackup = StoreProvider.getAutoBackupManager(this)
         container = findViewById(R.id.section_container)
-        tabMore = findViewById(R.id.tab_more)
+        dockMore = BottomDockTab(
+            findViewById(R.id.tab_more),
+            findViewById(R.id.icon_tab_more),
+            findViewById(R.id.label_tab_more)
+        )
         moreScrim = findViewById(R.id.more_scrim)
         activeSectionBanner = findViewById(R.id.active_section_banner)
         activeSectionTitle = findViewById(R.id.active_section_title)
@@ -81,7 +92,7 @@ class MainActivity : Activity() {
 
         val initialSection = savedInstanceState?.getString(KEY_ACTIVE_SECTION)
             ?.let { name -> Section.entries.firstOrNull { it.name == name } }
-            ?: Section.PADDY
+            ?: Section.DASHBOARD
         switchSection(initialSection)
     }
 
@@ -92,6 +103,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         autoBackup.onBackupWrittenListener = null
+        unregisterBackCallback()
         super.onDestroy()
     }
 
@@ -101,22 +113,35 @@ class MainActivity : Activity() {
     }
 
     private fun bindTabs() {
-        tabViews[Section.PADDY] = findViewById(R.id.tab_paddy)
-        tabViews[Section.RICE] = findViewById(R.id.tab_rice)
-        tabViews[Section.BROKEN] = findViewById(R.id.tab_broken)
-        tabViews[Section.HUSK] = findViewById(R.id.tab_husk)
-        tabViews[Section.MILLING] = findViewById(R.id.tab_milling)
-        tabViews[Section.SUMMARY] = findViewById(R.id.tab_summary)
-        tabViews[Section.HISTORY] = findViewById(R.id.tab_history)
-        tabViews[Section.REPORT] = findViewById(R.id.tab_report)
-        tabViews[Section.BACKUP] = findViewById(R.id.tab_backup)
-        tabViews[Section.SETTINGS] = findViewById(R.id.tab_settings)
+        dockTabs[Section.DASHBOARD] = BottomDockTab(
+            findViewById(R.id.tab_dashboard),
+            findViewById(R.id.icon_tab_dashboard),
+            findViewById(R.id.label_tab_dashboard)
+        )
+        dockTabs[Section.MILLING] = BottomDockTab(
+            findViewById(R.id.tab_milling),
+            findViewById(R.id.icon_tab_milling),
+            findViewById(R.id.label_tab_milling)
+        )
 
-        for ((section, view) in tabViews) {
+        moreTileViews[Section.PADDY] = findViewById(R.id.tab_paddy)
+        moreTileViews[Section.RICE] = findViewById(R.id.tab_rice)
+        moreTileViews[Section.BROKEN] = findViewById(R.id.tab_broken)
+        moreTileViews[Section.HUSK] = findViewById(R.id.tab_husk)
+        moreTileViews[Section.SUMMARY] = findViewById(R.id.tab_summary)
+        moreTileViews[Section.HISTORY] = findViewById(R.id.tab_history)
+        moreTileViews[Section.REPORT] = findViewById(R.id.tab_report)
+        moreTileViews[Section.BACKUP] = findViewById(R.id.tab_backup)
+        moreTileViews[Section.SETTINGS] = findViewById(R.id.tab_settings)
+
+        for ((section, dockTab) in dockTabs) {
+            dockTab.container.setOnClickListener { switchSection(section) }
+        }
+        for ((section, view) in moreTileViews) {
             view.setOnClickListener { switchSection(section) }
         }
 
-        tabMore.setOnClickListener {
+        dockMore.container.setOnClickListener {
             setMoreMenuVisible(moreScrim.visibility != View.VISIBLE)
         }
         moreScrim.setOnClickListener { setMoreMenuVisible(false) }
@@ -126,42 +151,102 @@ class MainActivity : Activity() {
 
     private fun setMoreMenuVisible(visible: Boolean) {
         moreScrim.visibility = if (visible) View.VISIBLE else View.GONE
+        syncBackCallback()
+    }
+
+    private fun handleBackAction(): Boolean {
+        if (moreScrim.visibility == View.VISIBLE) {
+            setMoreMenuVisible(false)
+            return true
+        }
+        if (activeSection != Section.DASHBOARD) {
+            switchSection(Section.DASHBOARD)
+            return true
+        }
+        return false
+    }
+
+    private fun shouldInterceptBack(): Boolean {
+        return moreScrim.visibility == View.VISIBLE || activeSection != Section.DASHBOARD
+    }
+
+    private fun syncBackCallback() {
+        if (Build.VERSION.SDK_INT < 33) return
+        if (shouldInterceptBack()) {
+            if (api33BackCallback == null) {
+                val cb = Api33BackHelper.register(this) { handleBackAction() }
+                api33BackCallback = cb
+            }
+        } else {
+            unregisterBackCallback()
+        }
+    }
+
+    private fun unregisterBackCallback() {
+        if (Build.VERSION.SDK_INT < 33) return
+        api33BackCallback?.let { Api33BackHelper.unregister(this, it) }
+        api33BackCallback = null
     }
 
     @Deprecated("Deprecated in Java")
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
-        if (moreScrim.visibility == View.VISIBLE) {
-            setMoreMenuVisible(false)
-            return
-        }
+        if (handleBackAction()) return
         super.onBackPressed()
+    }
+
+    @android.annotation.TargetApi(33)
+    private object Api33BackHelper {
+        fun register(activity: Activity, onBack: () -> Unit): Any {
+            val cb = OnBackInvokedCallback { onBack() }
+            activity.onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                cb
+            )
+            return cb
+        }
+
+        fun unregister(activity: Activity, callback: Any) {
+            (callback as? OnBackInvokedCallback)?.let {
+                activity.onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)
+            }
+        }
+    }
+
+    private fun styleDockTab(tab: BottomDockTab, active: Boolean) {
+        tab.container.setBackgroundResource(
+            if (active) R.drawable.bg_dock_pill_active else R.drawable.bg_tab_inactive
+        )
+        val fgColor = ContextCompat.getColor(
+            this,
+            if (active) R.color.text_primary else R.color.dock_text_inactive
+        )
+        tab.label.setTextColor(fgColor)
+        tab.icon.setColorFilter(fgColor)
     }
 
     private fun switchSection(target: Section) {
         activeSection = target
         setMoreMenuVisible(false)
 
-        val activeFg = ContextCompat.getColor(this, R.color.text_on_primary)
-        val inactiveFg = ContextCompat.getColor(this, R.color.text_primary)
-        for ((section, view) in tabViews) {
-            val isSelected = section == target
-            val inactiveBg = if (section in primaryBottomSections) {
-                R.drawable.bg_tab_inactive
-            } else {
-                R.drawable.bg_more_tile
-            }
-            view.setBackgroundResource(if (isSelected) R.drawable.bg_tab_active else inactiveBg)
-            view.setTextColor(if (isSelected) activeFg else inactiveFg)
+        for ((section, dockTab) in dockTabs) {
+            styleDockTab(dockTab, section == target)
         }
 
-        val inMoreSection = target !in primaryBottomSections
-        tabMore.setBackgroundResource(if (inMoreSection) R.drawable.bg_tab_active else R.drawable.bg_tab_inactive)
-        tabMore.setTextColor(if (inMoreSection) activeFg else inactiveFg)
+        val activeTileFg = ContextCompat.getColor(this, R.color.text_on_primary)
+        val inactiveTileFg = ContextCompat.getColor(this, R.color.text_primary)
+        for ((section, view) in moreTileViews) {
+            val isSelected = section == target
+            view.setBackgroundResource(if (isSelected) R.drawable.bg_tab_active else R.drawable.bg_more_tile)
+            view.setTextColor(if (isSelected) activeTileFg else inactiveTileFg)
+        }
+
+        val inMoreSection = target !in dockTabs
+        styleDockTab(dockMore, inMoreSection)
 
         if (inMoreSection) {
             activeSectionBanner.visibility = View.VISIBLE
-            activeSectionTitle.text = tabViews[target]?.text ?: ""
+            activeSectionTitle.text = moreTileViews[target]?.text ?: ""
         } else {
             activeSectionBanner.visibility = View.GONE
         }
@@ -179,6 +264,12 @@ class MainActivity : Activity() {
 
     private fun createController(section: Section): SectionController {
         return when (section) {
+            Section.DASHBOARD -> DashboardSection(
+                context = this,
+                parent = container,
+                repo = repo,
+                onNavigate = { target -> switchSection(target) }
+            )
             Section.PADDY -> PaddySection(this, container, repo)
             Section.RICE -> RiceSection(this, container, repo)
             Section.BROKEN -> BrokenRiceSection(this, container, repo)
@@ -207,12 +298,6 @@ class MainActivity : Activity() {
                 onLanguageSelected = { lang ->
                     LocaleHelper.setLanguage(this, lang)
                     recreate()
-                },
-                onUnitSelected = { unit ->
-                    LocaleHelper.setWeightUnit(this, unit)
-                    for ((_, ctrl) in controllers) {
-                        ctrl.refresh()
-                    }
                 }
             )
         }

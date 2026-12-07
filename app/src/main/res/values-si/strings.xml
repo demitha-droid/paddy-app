@@ -5,6 +5,7 @@
     <string name="switch_lang_desc">භාෂාව මාරු කරන්න</string>
 
     <!-- Navigation Tabs -->
+    <string name="tab_dashboard">මුල්</string>
     <string name="tab_paddy">වී</string>
     <string name="tab_rice">සහල්</string>
     <string name="tab_broken">සහල් කුඩු</string>
@@ -58,6 +59,23 @@
     <string name="kind_milling_broken_in">කෙටීම (සහල් කුඩු)</string>
     <string name="kind_milling_husk_in">කෙටීම (දහයියා)</string>
     <string name="kind_correction">තොග නිවැරදි කිරීම</string>
+
+    <!-- Dashboard Section -->
+    <string name="dash_correct_short">නිවැරදි</string>
+    <string name="dash_action_open_rice">ඇතුළත් / නිකුත් →</string>
+    <string name="dash_action_open_out">නිකුත් කරන්න →</string>
+    <string name="dash_service_title">යන්ත්‍ර සේවා මීටරය</string>
+    <string name="dash_service_ratio_fmt">%1$s / %2$s kg</string>
+    <string name="dash_service_remaining_fmt">සේවාවට තව %1$s kg ඉතිරිය (%2$s%%)</string>
+    <string name="dash_service_soon_fmt">සේවාව ළඟයි! තව %1$s kg පමණි (%2$s%%)</string>
+    <string name="dash_service_due_fmt">සේවාව අවශ්‍යයි! 15,000 kg සම්පූර්ණයි (+%1$s kg)</string>
+    <string name="dash_btn_add_paddy">+ වී ඇතුළත්</string>
+    <string name="dash_btn_new_milling">+ නව කෙටීම</string>
+    <string name="dash_history_title">මෑත ඉතිහාසය</string>
+    <string name="dash_history_view_all">සියල්ල →</string>
+    <string name="dash_history_empty">තවමත් සටහන් නොමැත.</string>
+    <string name="milling_service_target_fmt">15,000 kg කට පසු සේවාව අවශ්‍යයි · තව %1$s kg ඉතිරිය</string>
+    <string name="milling_service_due_banner">යන්ත්‍ර සේවාව අවශ්‍යයි! 15,000 kg සම්පූර්ණයි (+%1$s kg)</string>
 
     <!-- Paddy Section -->
     <string name="title_paddy_stock">වී තොගය</string>
@@ -262,10 +280,6 @@
     <string name="settings_language_desc">සියලුම තිර සහ වාර්තා සඳහා English හෝ සිංහල භාෂාව තෝරන්න.</string>
     <string name="settings_lang_en">English</string>
     <string name="settings_lang_si">සිංහල</string>
-    <string name="settings_unit_title">බර ඒකකය</string>
-    <string name="settings_unit_desc">බර ඇතුළත් කිරීම සහ පෙන්වීම කිලෝග්‍රෑම් (kg) හෝ මෙට්‍රික් ටොන් (ටොන් 1 = 1,000 kg) ලෙස තෝරන්න. පවතින සටහන් ස්වයංක්‍රීයව පරිවර්තනය වේ.</string>
-    <string name="settings_unit_kg">කිලෝග්‍රෑම් (kg)</string>
-    <string name="settings_unit_tons">මෙට්‍රික් ටොන් (ටොන්)</string>
 
     <!-- Stock Correction & Delete Dialogs -->
     <string name="label_counted_kg">ගණන් කළ බර (kg)</string>

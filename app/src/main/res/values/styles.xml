@@ -2,8 +2,9 @@
 <resources>
     <style name="Theme.PaddyStore" parent="android:Theme.DeviceDefault.Light.NoActionBar">
         <item name="android:windowBackground">@color/bg_page</item>
-        <item name="android:statusBarColor">@color/bg_header</item>
-        <item name="android:navigationBarColor">@color/bg_card</item>
+        <item name="android:statusBarColor">@color/bg_header_ivory</item>
+        <item name="android:navigationBarColor">@color/bg_page</item>
+        <item name="android:windowLightStatusBar">true</item>
         <item name="android:colorAccent">@color/shad_blue</item>
     </style>
 

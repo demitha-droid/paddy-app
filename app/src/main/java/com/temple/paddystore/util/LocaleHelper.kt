@@ -7,13 +7,12 @@ import com.temple.paddystore.model.WeightUnit
 import java.util.Locale
 
 /**
- * Persists the user's English/Sinhala UI preference and weight display/input unit (kg vs tons),
- * and wraps Activity base contexts without requiring external libraries.
+ * Persists the user's English/Sinhala UI preference and wraps Activity base contexts
+ * without requiring external libraries. App weight input/display stays fixed in kilograms (kg).
  */
 object LocaleHelper {
     private const val PREFS_NAME = "paddy_store_prefs"
     private const val KEY_LANGUAGE = "app_lang"
-    private const val KEY_WEIGHT_UNIT = "weight_unit"
     const val LANG_EN = "en"
     const val LANG_SI = "si"
 
@@ -39,16 +38,8 @@ object LocaleHelper {
         return next
     }
 
-    fun getWeightUnit(context: Context): WeightUnit {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return WeightUnit.fromPref(prefs.getString(KEY_WEIGHT_UNIT, WeightUnit.KG.prefValue))
-    }
-
-    fun setWeightUnit(context: Context, unit: WeightUnit) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_WEIGHT_UNIT, unit.prefValue)
-            .apply()
+    fun getWeightUnit(@Suppress("UNUSED_PARAMETER") context: Context): WeightUnit {
+        return WeightUnit.KG
     }
 
     fun getAppLocale(context: Context): Locale {

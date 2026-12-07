@@ -15,7 +15,9 @@ import android.widget.Toast
 import com.temple.paddystore.R
 import com.temple.paddystore.data.StoreRepository
 import com.temple.paddystore.model.Commodity
+import com.temple.paddystore.model.HistoryItem
 import com.temple.paddystore.model.LedgerEntry
+import com.temple.paddystore.model.LedgerKind
 import com.temple.paddystore.model.MillingRecord
 import com.temple.paddystore.model.OpResult
 import com.temple.paddystore.util.Formatters
@@ -294,5 +296,56 @@ object UiHelpers {
                 }
             }
             .show()
+    }
+
+    fun handleHistoryItemClick(context: Context, item: HistoryItem) {
+        when (item) {
+            is HistoryItem.MillingItem -> openMillingDetail(context, item.milling.id)
+            is HistoryItem.LedgerItem -> showLedgerDetailsDialog(context, item.entry)
+        }
+    }
+
+    fun handleHistoryItemLongClick(
+        context: Context,
+        repo: StoreRepository,
+        item: HistoryItem,
+        onDeleted: () -> Unit
+    ) {
+        when (item) {
+            is HistoryItem.MillingItem -> confirmDeleteMilling(context, repo, item.milling, onDeleted)
+            is HistoryItem.LedgerItem -> confirmDeleteLedgerEntry(context, repo, item.entry, onDeleted)
+        }
+    }
+
+    private fun showLedgerDetailsDialog(context: Context, e: LedgerEntry) {
+        val lines = ArrayList<String>()
+        lines.add(context.getString(R.string.detail_row_date, e.date))
+        lines.add(context.getString(R.string.detail_row_type, e.kind.label(context)))
+        lines.add(context.getString(R.string.detail_row_commodity, e.commodity.label(context)))
+        lines.add(
+            context.getString(
+                R.string.detail_row_change,
+                LedgerEntryAdapter.formatLedgerDelta(context, e)
+            )
+        )
+        if (e.kind == LedgerKind.PADDY_IN) {
+            if (!e.variety.isNullOrBlank()) {
+                lines.add(context.getString(R.string.detail_row_variety, e.variety))
+            }
+            if (!e.harvestDate.isNullOrBlank()) {
+                lines.add(context.getString(R.string.detail_row_harvest, e.harvestDate))
+            }
+        }
+        if (!e.destination.isNullOrBlank()) {
+            lines.add(context.getString(R.string.detail_row_dest, e.destination))
+        }
+        if (!e.note.isNullOrBlank()) {
+            lines.add(context.getString(R.string.detail_row_note, e.note))
+        }
+        showInfoDialog(
+            context,
+            context.getString(R.string.history_entry_details_title),
+            lines.joinToString("\n")
+        )
     }
 }
