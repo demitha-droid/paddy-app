@@ -20,6 +20,8 @@ import com.temple.paddystore.model.HistoryItem
 import com.temple.paddystore.model.OpResult
 import com.temple.paddystore.model.WeightUnit
 import com.temple.paddystore.report.ReportGenerator
+import com.temple.paddystore.ui.HistoryAdapter
+import com.temple.paddystore.ui.LedgerEntryAdapter
 import com.temple.paddystore.ui.MainActivity
 import com.temple.paddystore.ui.MillingDetailActivity
 import com.temple.paddystore.util.LocaleHelper
@@ -643,5 +645,129 @@ class StoreRepositoryTest {
         @Suppress("DEPRECATION")
         activity.onBackPressed()
         assertTrue(activity.isFinishing)
+    }
+
+    @Test
+    fun paddyInSupportsOptionalDonorInfoAndUpgradesV1Schema() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        layoutWindow(activity)
+
+        activity.findViewById<Button>(R.id.btn_dash_add_paddy).performClick()
+        layoutWindow(activity)
+
+        val variety = activity.findViewById<EditText>(R.id.paddy_variety)
+        val kg = activity.findViewById<EditText>(R.id.paddy_kg)
+        val bags = activity.findViewById<EditText>(R.id.paddy_bags)
+        val donorName = activity.findViewById<EditText>(R.id.paddy_donor_name)
+        val donorPhone = activity.findViewById<EditText>(R.id.paddy_donor_phone)
+        val donorAddress = activity.findViewById<EditText>(R.id.paddy_donor_address)
+        val paddyNote = activity.findViewById<EditText>(R.id.paddy_note)
+        val saveBtn = activity.findViewById<Button>(R.id.btn_save_paddy_in)
+
+        // 1. Leave all donor fields & note blank -> saves cleanly because they are optional
+        variety.setText("Nadu")
+        kg.setText("250")
+        bags.setText("5")
+        saveBtn.performClick()
+        layoutWindow(activity)
+
+        var entries = repo.getRecentByCommodity(Commodity.PADDY, 10)
+        assertEquals(1, entries.size)
+        assertEquals(null, entries[0].donorName)
+        assertEquals(null, entries[0].donorPhone)
+        assertEquals(null, entries[0].donorAddress)
+        assertEquals(null, entries[0].note)
+
+        // 2. Fill all donor info fields & note -> persists, clears inputs, and shows in entries/history
+        variety.setText("Samba")
+        kg.setText("400")
+        bags.setText("8")
+        donorName.setText("Nimal Bandara")
+        donorPhone.setText("0719876543")
+        donorAddress.setText("15 Temple St, Kurunegala")
+        paddyNote.setText("Katina ceremony offering")
+        saveBtn.performClick()
+        layoutWindow(activity)
+
+        assertEquals("", donorName.text.toString())
+        assertEquals("", donorPhone.text.toString())
+        assertEquals("", donorAddress.text.toString())
+        assertEquals("", paddyNote.text.toString())
+
+        entries = repo.getRecentByCommodity(Commodity.PADDY, 10)
+        assertEquals(2, entries.size)
+        val latest = entries[0]
+        assertEquals("Nimal Bandara", latest.donorName)
+        assertEquals("0719876543", latest.donorPhone)
+        assertEquals("15 Temple St, Kurunegala", latest.donorAddress)
+        assertEquals("Katina ceremony offering", latest.note)
+        assertEquals(listOf("Nimal Bandara"), repo.getDistinctDonorNames())
+
+        val subtitle = LedgerEntryAdapter.buildLedgerSubtitle(activity, latest)
+        assertTrue(subtitle.contains("Donor: Nimal Bandara"))
+        assertTrue(subtitle.contains("0719876543"))
+        assertTrue(subtitle.contains("15 Temple St, Kurunegala"))
+        assertTrue(subtitle.contains("Katina ceremony offering"))
+
+        val historyLine = HistoryAdapter.formatSingleLine(activity, HistoryItem.LedgerItem(latest))
+        assertTrue(historyLine.contains("Samba · Nimal Bandara · Katina ceremony offering"))
+
+        // 3. Backup export + restore preserves donor info
+        val snap = repo.exportSnapshot()
+        val encoded = BackupCodec.encode(snap)
+        val decoded = BackupCodec.decodeAndValidate(encoded)
+        assertTrue(decoded is OpResult.Success)
+        val restored = (decoded as OpResult.Success).data
+        assertTrue(repo.applyValidatedBackup(restored) is OpResult.Success)
+        val afterRestore = repo.getRecentByCommodity(Commodity.PADDY, 10).first()
+        assertEquals("Nimal Bandara", afterRestore.donorName)
+        assertEquals("0719876543", afterRestore.donorPhone)
+        assertEquals("15 Temple St, Kurunegala", afterRestore.donorAddress)
+
+        // 4. Verify v1 SQLite database upgrades cleanly to v2 without losing rows
+        val memDb = android.database.sqlite.SQLiteDatabase.create(null)
+        memDb.execSQL(
+            """
+            CREATE TABLE milling (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                date TEXT NOT NULL,
+                paddy_kg REAL NOT NULL,
+                paddy_bags INTEGER NOT NULL,
+                rice_kg REAL NOT NULL,
+                broken_kg REAL NOT NULL,
+                husk_bags INTEGER NOT NULL,
+                service_done INTEGER NOT NULL DEFAULT 0
+            )
+            """.trimIndent()
+        )
+        memDb.execSQL(
+            """
+            CREATE TABLE ledger (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                date TEXT NOT NULL,
+                commodity TEXT NOT NULL,
+                delta_kg REAL NOT NULL DEFAULT 0,
+                delta_bags INTEGER NOT NULL DEFAULT 0,
+                kind TEXT NOT NULL,
+                variety TEXT,
+                harvest_date TEXT,
+                destination TEXT,
+                note TEXT,
+                milling_id INTEGER REFERENCES milling(id)
+            )
+            """.trimIndent()
+        )
+        memDb.execSQL(
+            "INSERT INTO ledger (date, commodity, delta_kg, delta_bags, kind, variety, harvest_date) VALUES ('2026-12-01', 'PADDY', 100.0, 2, 'PADDY_IN', 'Nadu', '2026-11-01')"
+        )
+        StoreDatabaseHelper(context).onUpgrade(memDb, 1, StoreDatabaseHelper.DB_VERSION)
+        memDb.rawQuery("SELECT variety, donor_name, donor_phone, donor_address FROM ledger", null).use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("Nadu", c.getString(0))
+            assertTrue(c.isNull(1))
+            assertTrue(c.isNull(2))
+            assertTrue(c.isNull(3))
+        }
+        memDb.close()
     }
 }

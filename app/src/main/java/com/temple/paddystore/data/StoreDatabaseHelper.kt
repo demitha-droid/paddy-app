@@ -46,7 +46,10 @@ class StoreDatabaseHelper(context: Context) : SQLiteOpenHelper(
                 harvest_date TEXT,
                 destination TEXT,
                 note TEXT,
-                milling_id INTEGER REFERENCES milling(id)
+                milling_id INTEGER REFERENCES milling(id),
+                donor_name TEXT,
+                donor_phone TEXT,
+                donor_address TEXT
             )
             """.trimIndent()
         )
@@ -57,11 +60,15 @@ class StoreDatabaseHelper(context: Context) : SQLiteOpenHelper(
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Version 1 schema; future migrations should preserve data cleanly.
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE ledger ADD COLUMN donor_name TEXT")
+            db.execSQL("ALTER TABLE ledger ADD COLUMN donor_phone TEXT")
+            db.execSQL("ALTER TABLE ledger ADD COLUMN donor_address TEXT")
+        }
     }
 
     companion object {
         const val DB_NAME = "paddy_store.db"
-        const val DB_VERSION = 1
+        const val DB_VERSION = 2
     }
 }

@@ -22,7 +22,7 @@ import kotlin.math.abs
  */
 object BackupCodec {
     private const val APP_ID = "PaddyStore"
-    private const val FORMAT_VERSION = 1
+    private const val FORMAT_VERSION = 2
     const val MAX_BACKUP_BYTES = 16 * 1024 * 1024
 
     fun encode(snapshot: BackupSnapshot): String {
@@ -69,6 +69,9 @@ object BackupCodec {
                     put("destination", e.destination ?: JSONObject.NULL)
                     put("note", e.note ?: JSONObject.NULL)
                     put("milling_id", e.millingId ?: JSONObject.NULL)
+                    put("donor_name", e.donorName ?: JSONObject.NULL)
+                    put("donor_phone", e.donorPhone ?: JSONObject.NULL)
+                    put("donor_address", e.donorAddress ?: JSONObject.NULL)
                 }
             )
         }
@@ -95,7 +98,7 @@ object BackupCodec {
             return OpResult.Error("Invalid backup file: not a Paddy Store backup.")
         }
         val version = root.optInt("version", -1)
-        if (version != FORMAT_VERSION) {
+        if (version != 1 && version != FORMAT_VERSION) {
             return OpResult.Error("Unsupported backup version ($version).")
         }
 
@@ -130,7 +133,7 @@ object BackupCodec {
         for (i in 0 until ledgerArr.length()) {
             val obj = ledgerArr.optJSONObject(i)
                 ?: return OpResult.Error("Invalid ledger record at index $i.")
-            val parsed = parseLedgerObj(obj, i)
+            val parsed = parseLedgerObj(obj, i, version)
             if (parsed is OpResult.Error) return parsed
             val entry = (parsed as OpResult.Success).data
             if (!ledgerIds.add(entry.id)) {
@@ -217,7 +220,7 @@ object BackupCodec {
         )
     }
 
-    private fun parseLedgerObj(obj: JSONObject, index: Int): OpResult<LedgerEntry> {
+    private fun parseLedgerObj(obj: JSONObject, index: Int, version: Int): OpResult<LedgerEntry> {
         val id = optStrictLong(obj, "id")
             ?: return OpResult.Error("Invalid ledger id at row $index.")
         if (id <= 0L) return OpResult.Error("Invalid ledger id ($id) at row $index.")
@@ -265,7 +268,10 @@ object BackupCodec {
                 harvestDate = harvestDate,
                 destination = optNullableString(obj, "destination"),
                 note = optNullableString(obj, "note"),
-                millingId = millingId
+                millingId = millingId,
+                donorName = if (version >= 2) optNullableString(obj, "donor_name") else null,
+                donorPhone = if (version >= 2) optNullableString(obj, "donor_phone") else null,
+                donorAddress = if (version >= 2) optNullableString(obj, "donor_address") else null
             )
         )
     }
@@ -421,7 +427,13 @@ object BackupCodec {
                 .append(escapeField(e.harvestDate)).append('|')
                 .append(escapeField(e.destination)).append('|')
                 .append(escapeField(e.note)).append('|')
-                .append(e.millingId?.toString() ?: "~").append('\n')
+                .append(e.millingId?.toString() ?: "~")
+            if (version >= 2) {
+                sb.append('|').append(escapeField(e.donorName))
+                    .append('|').append(escapeField(e.donorPhone))
+                    .append('|').append(escapeField(e.donorAddress))
+            }
+            sb.append('\n')
         }
 
         val digest = md.digest(sb.toString().toByteArray(StandardCharsets.UTF_8))

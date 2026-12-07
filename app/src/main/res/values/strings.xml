@@ -86,6 +86,11 @@
     <string name="label_paddy_variety">Paddy Variety</string>
     <string name="hint_paddy_variety">e.g. Nadu, Samba, Keeri Samba</string>
     <string name="label_num_bags">Number of Bags</string>
+    <string name="label_donor_info_optional">Donor Information (optional)</string>
+    <string name="hint_donor_name">Donor name (optional)</string>
+    <string name="hint_donor_phone">Phone number (optional)</string>
+    <string name="hint_donor_address">Address (optional)</string>
+    <string name="hint_paddy_note">Any extra details (optional)</string>
     <string name="btn_save_paddy_in">Save Paddy In</string>
     <string name="empty_paddy">No paddy entries yet.</string>
     <string name="toast_paddy_in_saved">Paddy In saved.</string>
@@ -214,8 +219,12 @@
     <string name="detail_row_harvest">Harvest Date: %1$s</string>
     <string name="detail_row_dest">Destination: %1$s</string>
     <string name="detail_row_note">Note: %1$s</string>
+    <string name="detail_row_donor_name">Donor Name: %1$s</string>
+    <string name="detail_row_donor_phone">Phone Number: %1$s</string>
+    <string name="detail_row_donor_address">Address: %1$s</string>
     <string name="subtitle_variety">Variety: %1$s</string>
     <string name="subtitle_harvest">Harvest: %1$s</string>
+    <string name="subtitle_donor">Donor: %1$s</string>
     <string name="subtitle_to">To: %1$s</string>
     <string name="subtitle_tap_milling">Tap to view milling</string>
 

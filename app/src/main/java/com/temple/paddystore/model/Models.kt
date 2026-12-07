@@ -81,7 +81,10 @@ data class LedgerEntry(
     val harvestDate: String?,
     val destination: String?,
     val note: String?,
-    val millingId: Long?
+    val millingId: Long?,
+    val donorName: String? = null,
+    val donorPhone: String? = null,
+    val donorAddress: String? = null
 )
 
 /**

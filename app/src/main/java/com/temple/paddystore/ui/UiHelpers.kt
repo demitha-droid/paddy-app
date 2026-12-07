@@ -317,7 +317,7 @@ object UiHelpers {
         }
     }
 
-    private fun showLedgerDetailsDialog(context: Context, e: LedgerEntry) {
+    fun showLedgerDetailsDialog(context: Context, e: LedgerEntry) {
         val lines = ArrayList<String>()
         lines.add(context.getString(R.string.detail_row_date, e.date))
         lines.add(context.getString(R.string.detail_row_type, e.kind.label(context)))
@@ -334,6 +334,15 @@ object UiHelpers {
             }
             if (!e.harvestDate.isNullOrBlank()) {
                 lines.add(context.getString(R.string.detail_row_harvest, e.harvestDate))
+            }
+            if (!e.donorName.isNullOrBlank()) {
+                lines.add(context.getString(R.string.detail_row_donor_name, e.donorName))
+            }
+            if (!e.donorPhone.isNullOrBlank()) {
+                lines.add(context.getString(R.string.detail_row_donor_phone, e.donorPhone))
+            }
+            if (!e.donorAddress.isNullOrBlank()) {
+                lines.add(context.getString(R.string.detail_row_donor_address, e.donorAddress))
             }
         }
         if (!e.destination.isNullOrBlank()) {

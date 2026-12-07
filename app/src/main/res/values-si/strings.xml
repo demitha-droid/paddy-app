@@ -86,6 +86,11 @@
     <string name="label_paddy_variety">වී වර්ගය</string>
     <string name="hint_paddy_variety">උදා: නාඩු, සම්බා, කීරි සම්බා</string>
     <string name="label_num_bags">මලු ගණන</string>
+    <string name="label_donor_info_optional">දායක තොරතුරු (විකල්ප)</string>
+    <string name="hint_donor_name">දායකයාගේ නම (විකල්ප)</string>
+    <string name="hint_donor_phone">දුරකථන අංකය (විකල්ප)</string>
+    <string name="hint_donor_address">ලිපිනය (විකල්ප)</string>
+    <string name="hint_paddy_note">අමතර විස්තර (විකල්ප)</string>
     <string name="btn_save_paddy_in">වී ලැබීම සුරකින්න</string>
     <string name="empty_paddy">තවම වී සටහන් නැත.</string>
     <string name="toast_paddy_in_saved">වී ලැබීම සුරකින ලදී.</string>
@@ -214,8 +219,12 @@
     <string name="detail_row_harvest">අස්වනු දිනය: %1$s</string>
     <string name="detail_row_dest">ස්ථානය: %1$s</string>
     <string name="detail_row_note">සටහන: %1$s</string>
+    <string name="detail_row_donor_name">දායක නම: %1$s</string>
+    <string name="detail_row_donor_phone">දුරකථන අංකය: %1$s</string>
+    <string name="detail_row_donor_address">ලිපිනය: %1$s</string>
     <string name="subtitle_variety">වර්ගය: %1$s</string>
     <string name="subtitle_harvest">අස්වැන්න: %1$s</string>
+    <string name="subtitle_donor">දායකයා: %1$s</string>
     <string name="subtitle_to">වෙත: %1$s</string>
     <string name="subtitle_tap_milling">විස්තර බැලීමට ඔබන්න</string>
 

@@ -51,6 +51,8 @@ private fun makeLedgerEntriesAdapter(
         onClick = { entry ->
             if (entry.millingId != null) {
                 UiHelpers.openMillingDetail(context, entry.millingId)
+            } else {
+                UiHelpers.showLedgerDetailsDialog(context, entry)
             }
         },
         onLongClick = { entry ->
@@ -83,6 +85,10 @@ class PaddySection(
     private val kgLabel: TextView = header.findViewById(R.id.paddy_kg_label)
     private val kgInput: EditText = header.findViewById(R.id.paddy_kg)
     private val bagsInput: EditText = header.findViewById(R.id.paddy_bags)
+    private val donorNameInput: AutoCompleteTextView = header.findViewById(R.id.paddy_donor_name)
+    private val donorPhoneInput: EditText = header.findViewById(R.id.paddy_donor_phone)
+    private val donorAddressInput: EditText = header.findViewById(R.id.paddy_donor_address)
+    private val noteInput: EditText = header.findViewById(R.id.paddy_note)
     private val errorText: TextView = header.findViewById(R.id.paddy_error)
     private val saveBtn: Button = header.findViewById(R.id.btn_save_paddy_in)
     private val emptyHint: TextView = header.findViewById(R.id.paddy_empty_hint)
@@ -158,7 +164,11 @@ class PaddySection(
             harvestDate = (harvestRes as ParseResult.Ok).value,
             variety = (varietyRes as ParseResult.Ok).value,
             weightKg = (kgRes as ParseResult.Ok).value,
-            bags = (bagsRes as ParseResult.Ok).value
+            bags = (bagsRes as ParseResult.Ok).value,
+            donorName = Validation.parseOptionalText(donorNameInput.text.toString(), 120),
+            donorPhone = Validation.parseOptionalText(donorPhoneInput.text.toString(), 40),
+            donorAddress = Validation.parseOptionalText(donorAddressInput.text.toString(), 200),
+            note = Validation.parseOptionalText(noteInput.text.toString())
         )
 
         when (res) {
@@ -166,6 +176,10 @@ class PaddySection(
                 varietyInput.setText("")
                 kgInput.setText("")
                 bagsInput.setText("")
+                donorNameInput.setText("")
+                donorPhoneInput.setText("")
+                donorAddressInput.setText("")
+                noteInput.setText("")
                 Toast.makeText(context, R.string.toast_paddy_in_saved, Toast.LENGTH_SHORT).show()
                 refresh()
             }
@@ -189,6 +203,7 @@ class PaddySection(
             Formatters.formatWeightWithUnit(balances.riceKg, unit, context)
         )
         UiHelpers.updateAutoComplete(context, varietyInput, repo.getDistinctVarieties())
+        UiHelpers.updateAutoComplete(context, donorNameInput, repo.getDistinctDonorNames())
 
         val recent = repo.getRecentByCommodity(Commodity.PADDY, RECENT_LIMIT)
         entriesAdapter.submitList(recent)

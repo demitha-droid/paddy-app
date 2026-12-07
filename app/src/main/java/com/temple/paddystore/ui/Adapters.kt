@@ -100,9 +100,12 @@ class LedgerEntryAdapter(
         }
 
         fun buildLedgerSubtitle(ctx: Context, e: LedgerEntry): String {
-            val parts = ArrayList<String>(3)
+            val parts = ArrayList<String>(6)
             if (!e.variety.isNullOrBlank()) parts.add(ctx.getString(R.string.subtitle_variety, e.variety))
             if (!e.harvestDate.isNullOrBlank()) parts.add(ctx.getString(R.string.subtitle_harvest, e.harvestDate))
+            if (!e.donorName.isNullOrBlank()) parts.add(ctx.getString(R.string.subtitle_donor, e.donorName))
+            if (!e.donorPhone.isNullOrBlank()) parts.add(e.donorPhone)
+            if (!e.donorAddress.isNullOrBlank()) parts.add(e.donorAddress)
             if (!e.destination.isNullOrBlank()) parts.add(ctx.getString(R.string.subtitle_to, e.destination))
             if (!e.note.isNullOrBlank()) parts.add(e.note)
             if (e.millingId != null) parts.add(ctx.getString(R.string.subtitle_tap_milling))
@@ -227,7 +230,7 @@ class HistoryAdapter(
                     val e = item.entry
                     val delta = LedgerEntryAdapter.formatLedgerDelta(ctx, e)
                     val detail = when (e.kind) {
-                        LedgerKind.PADDY_IN -> e.variety ?: ""
+                        LedgerKind.PADDY_IN -> listOfNotNull(e.variety, e.donorName, e.note).joinToString(" · ")
                         LedgerKind.RICE_IN -> e.note ?: ""
                         LedgerKind.RICE_OUT, LedgerKind.BROKEN_OUT, LedgerKind.HUSK_OUT -> e.destination ?: ""
                         LedgerKind.CORRECTION -> "${e.commodity.label(ctx)}: ${e.note ?: ""}"

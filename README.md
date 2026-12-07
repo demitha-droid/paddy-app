@@ -4,7 +4,7 @@ A lean, fully offline Android stock-keeping application in Kotlin for managing a
 
 - **Min SDK**: 26 (Android 8.0)
 - **Target SDK**: 34 (Android 14)
-- **APK Size**: ~577 KB (590,366 bytes; minified & resource-shrunk release build)
+- **APK Size**: ~579 KB (593,061 bytes; minified & resource-shrunk release build)
 - **Offline & Private**: Zero permissions requested, no `INTERNET` permission, `android:allowBackup="false"`, only the launcher activity exported.
 
 ---
@@ -20,7 +20,7 @@ The app opens directly on the **Home Dashboard** under a **Shadvarna Ceremonial*
 
 1. **Paddy**
    - Displays current **Paddy Stock** in `kg` and `bags` with a **Correct Stock** control, and a separate **Rice Stock** box directly below it in `kg` with its own **Correct Stock** control.
-   - **Paddy In** form: date brought in (default today, editable), harvest date (default today, editable), paddy variety (autocomplete from previously used varieties), weight (`kg`), and number of bags.
+   - **Paddy In** form: date brought in (default today, editable), harvest date (default today, editable), paddy variety (autocomplete from previously used varieties), weight (`kg`), number of bags, optional **Donor Information** (donor name with autocomplete, phone number, and address), and an optional note.
    - **Correct Stock** control: enter physically counted `kg` and `bags` to record a `CORRECTION` adjustment by the difference.
    - Recent Paddy entries list below (tap a milling entry to view milling details; long-press an entry to delete).
 
@@ -69,7 +69,7 @@ The app opens directly on the **Home Dashboard** under a **Shadvarna Ceremonial*
 
 ## Data Model
 
-All stock state is stored in SQLite (`paddy_store.db`, version 1) using two tables and bound-parameter queries:
+All stock state is stored in SQLite (`paddy_store.db`, version 2) using two tables and bound-parameter queries:
 
 ### `ledger` table (single source of truth)
 | Column | Type | Notes |
@@ -85,6 +85,9 @@ All stock state is stored in SQLite (`paddy_store.db`, version 1) using two tabl
 | `destination` | `TEXT` | Issue destination (`*_OUT`) |
 | `note` | `TEXT` | Optional offering/correction note |
 | `milling_id` | `INTEGER REFERENCES milling(id)` | Links the 4 rows of a milling |
+| `donor_name` | `TEXT` | Optional donor name (`PADDY_IN`) |
+| `donor_phone` | `TEXT` | Optional donor phone number (`PADDY_IN`) |
+| `donor_address` | `TEXT` | Optional donor address (`PADDY_IN`) |
 
 Indexes are created on `ledger(date)`, `ledger(commodity)`, `ledger(milling_id)`, and `milling(date)`.
 
@@ -108,7 +111,7 @@ Indexes are created on `ledger(date)`, `ledger(commodity)`, `ledger(milling_id)`
 
 ## Backup & Restore
 
-- **JSON Format & Tamper Detection**: Every backup JSON includes `app` (`"PaddyStore"`), `version` (`1`), `exported_at`, a deterministic `checksum_sha256` computed over all `milling` and `ledger` rows, and the full `milling` and `ledger` arrays.
+- **JSON Format & Tamper Detection**: Every backup JSON includes `app` (`"PaddyStore"`), `version` (`2`, with backward-compatible restore for `version` `1`), `exported_at`, a deterministic `checksum_sha256` computed over all `milling` and `ledger` rows, and the full `milling` and `ledger` arrays.
 - **Automatic Local Backup**: After every data change (add, milling, correction, delete, or restore), the app silently writes an atomic backup (`write .tmp -> rename`) to its private external files folder (`<app-external-files>/auto-backup/paddy-store-auto-backup.json`) without requesting any storage permissions, and displays `Last auto backup: <time>` on the Backup screen.
 - **Validation Before Restore**: Before opening a write transaction, restore verifies JSON structure, app identifier, format version, SHA-256 checksum, strict `yyyy-MM-dd` dates, numeric bounds (`0..1,000,000 kg`, `0..100,000 bags`), valid commodity/kind pairing, 1-to-4 milling-to-ledger consistency, and non-negative final stock totals. Invalid or tampered files are refused with existing data untouched.
 - **Atomic Application**: Validated backups replace existing rows inside a single SQLite transaction.

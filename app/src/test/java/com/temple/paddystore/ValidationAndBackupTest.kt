@@ -105,7 +105,10 @@ class ValidationAndBackupTest {
                     harvestDate = "2026-11-15",
                     destination = null,
                     note = null,
-                    millingId = null
+                    millingId = null,
+                    donorName = "Kamal Perera",
+                    donorPhone = "0771234567",
+                    donorAddress = "Kandy Road, Peradeniya"
                 ),
                 LedgerEntry(
                     id = 2L,
@@ -173,6 +176,44 @@ class ValidationAndBackupTest {
         val tampered = json.replace("320.0", "920.0").replace("320", "920")
         val tamperResult = BackupCodec.decodeAndValidate(tampered)
         assertTrue(tamperResult is OpResult.Error)
+
+        // Tamper donor name in JSON
+        val donorTampered = json.replace("Kamal Perera", "Other Donor")
+        assertTrue(BackupCodec.decodeAndValidate(donorTampered) is OpResult.Error)
+
+        // Legacy version 1 backup without donor fields still restores cleanly
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        val v1Payload = "PaddyStore|1|0|1\nL|1|2026-12-01|PADDY|500.0|10|PADDY_IN|Nadu|2026-11-15|~|~|~\n"
+        val v1Checksum = md.digest(v1Payload.toByteArray()).joinToString("") { "%02x".format(it) }
+        val legacyV1Json = """
+            {
+              "app": "PaddyStore",
+              "version": 1,
+              "exported_at": "2026-12-06T12:00:00",
+              "checksum_sha256": "$v1Checksum",
+              "milling": [],
+              "ledger": [
+                {
+                  "id": 1,
+                  "date": "2026-12-01",
+                  "commodity": "PADDY",
+                  "delta_kg": 500.0,
+                  "delta_bags": 10,
+                  "kind": "PADDY_IN",
+                  "variety": "Nadu",
+                  "harvest_date": "2026-11-15",
+                  "destination": null,
+                  "note": null,
+                  "milling_id": null
+                }
+              ]
+            }
+        """.trimIndent()
+        val legacyDecoded = BackupCodec.decodeAndValidate(legacyV1Json)
+        assertTrue(legacyDecoded is OpResult.Success)
+        val legacyEntry = (legacyDecoded as OpResult.Success).data.ledgerEntries.single()
+        assertEquals("Nadu", legacyEntry.variety)
+        assertEquals(null, legacyEntry.donorName)
 
         // Wrong JSON / missing fields
         assertTrue(BackupCodec.decodeAndValidate("{}") is OpResult.Error)

@@ -208,6 +208,41 @@
         </LinearLayout>
 
         <TextView
+            style="@style/FieldLabel"
+            android:text="@string/label_donor_info_optional" />
+
+        <AutoCompleteTextView
+            android:id="@+id/paddy_donor_name"
+            style="@style/InputBox"
+            android:completionThreshold="1"
+            android:hint="@string/hint_donor_name"
+            android:inputType="textPersonName|textCapWords" />
+
+        <EditText
+            android:id="@+id/paddy_donor_phone"
+            style="@style/InputBox"
+            android:layout_marginTop="8dp"
+            android:hint="@string/hint_donor_phone"
+            android:inputType="phone" />
+
+        <EditText
+            android:id="@+id/paddy_donor_address"
+            style="@style/InputBox"
+            android:layout_marginTop="8dp"
+            android:hint="@string/hint_donor_address"
+            android:inputType="textPostalAddress|textCapSentences" />
+
+        <TextView
+            style="@style/FieldLabel"
+            android:text="@string/label_note_optional" />
+
+        <EditText
+            android:id="@+id/paddy_note"
+            style="@style/InputBox"
+            android:hint="@string/hint_paddy_note"
+            android:inputType="textCapSentences" />
+
+        <TextView
             android:id="@+id/paddy_error"
             style="@style/ErrorText" />
 

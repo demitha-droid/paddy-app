@@ -86,13 +86,35 @@ class StoreRepository(
         return list
     }
 
+    fun getDistinctDonorNames(): List<String> {
+        val db = dbHelper.readableDatabase
+        val list = ArrayList<String>()
+        db.rawQuery(
+            "SELECT DISTINCT donor_name FROM ledger WHERE donor_name IS NOT NULL AND TRIM(donor_name) != '' ORDER BY donor_name COLLATE NOCASE",
+            null
+        ).use { c ->
+            while (c.moveToNext()) {
+                list.add(c.getString(0))
+            }
+        }
+        return list
+    }
+
     fun addPaddyIn(
         date: String,
         harvestDate: String,
         variety: String,
         weightKg: Double,
-        bags: Long
+        bags: Long,
+        donorName: String? = null,
+        donorPhone: String? = null,
+        donorAddress: String? = null,
+        note: String? = null
     ): OpResult<Long> {
+        val cleanDonorName = donorName?.let { Validation.parseOptionalText(it, 120) }
+        val cleanDonorPhone = donorPhone?.let { Validation.parseOptionalText(it, 40) }
+        val cleanDonorAddress = donorAddress?.let { Validation.parseOptionalText(it, 200) }
+        val cleanNote = note?.let { Validation.parseOptionalText(it) }
         val db = dbHelper.writableDatabase
         db.beginTransaction()
         return try {
@@ -106,8 +128,11 @@ class StoreRepository(
                 variety = variety,
                 harvestDate = harvestDate,
                 destination = null,
-                note = null,
-                millingId = null
+                note = cleanNote,
+                millingId = null,
+                donorName = cleanDonorName,
+                donorPhone = cleanDonorPhone,
+                donorAddress = cleanDonorAddress
             )
             db.setTransactionSuccessful()
             OpResult.Success(id)
@@ -476,7 +501,7 @@ class StoreRepository(
         val entries = ArrayList<LedgerEntry>()
         db.rawQuery(
             """
-            SELECT id, date, commodity, delta_kg, delta_bags, kind, variety, harvest_date, destination, note, milling_id
+            SELECT $LEDGER_COLUMNS
             FROM ledger
             WHERE commodity = ?
             ORDER BY date DESC, id DESC
@@ -600,6 +625,9 @@ class StoreRepository(
                    destination,
                    note,
                    milling_id,
+                   donor_name,
+                   donor_phone,
+                   donor_address,
                    0.0 AS m_paddy_kg,
                    0 AS m_paddy_bags,
                    0.0 AS m_rice_kg,
@@ -622,6 +650,9 @@ class StoreRepository(
                    NULL AS destination,
                    NULL AS note,
                    m.id AS milling_id,
+                   NULL AS donor_name,
+                   NULL AS donor_phone,
+                   NULL AS donor_address,
                    m.paddy_kg AS m_paddy_kg,
                    m.paddy_bags AS m_paddy_bags,
                    m.rice_kg AS m_rice_kg,
@@ -640,12 +671,12 @@ class StoreRepository(
                     val milling = MillingRecord(
                         id = c.getLong(1),
                         date = c.getString(3),
-                        paddyKg = Validation.roundKg(c.getDouble(13)),
-                        paddyBags = c.getLong(14),
-                        riceKg = Validation.roundKg(c.getDouble(15)),
-                        brokenKg = Validation.roundKg(c.getDouble(16)),
-                        huskBags = c.getLong(17),
-                        serviceDone = c.getInt(18) != 0
+                        paddyKg = Validation.roundKg(c.getDouble(16)),
+                        paddyBags = c.getLong(17),
+                        riceKg = Validation.roundKg(c.getDouble(18)),
+                        brokenKg = Validation.roundKg(c.getDouble(19)),
+                        huskBags = c.getLong(20),
+                        serviceDone = c.getInt(21) != 0
                     )
                     items.add(HistoryItem.MillingItem(milling, c.getLong(2)))
                 } else {
@@ -660,7 +691,10 @@ class StoreRepository(
                         harvestDate = c.getString(9),
                         destination = c.getString(10),
                         note = c.getString(11),
-                        millingId = if (c.isNull(12)) null else c.getLong(12)
+                        millingId = if (c.isNull(12)) null else c.getLong(12),
+                        donorName = if (c.isNull(13)) null else c.getString(13),
+                        donorPhone = if (c.isNull(14)) null else c.getString(14),
+                        donorAddress = if (c.isNull(15)) null else c.getString(15)
                     )
                     items.add(HistoryItem.LedgerItem(entry))
                 }
@@ -675,7 +709,7 @@ class StoreRepository(
         val result: OpResult<Unit> = try {
             val target = db.rawQuery(
                 """
-                SELECT id, date, commodity, delta_kg, delta_bags, kind, variety, harvest_date, destination, note, milling_id
+                SELECT $LEDGER_COLUMNS
                 FROM ledger
                 WHERE id = ?
                 """.trimIndent(),
@@ -722,7 +756,7 @@ class StoreRepository(
         val linkedRows = ArrayList<LedgerEntry>(4)
         db.rawQuery(
             """
-            SELECT id, date, commodity, delta_kg, delta_bags, kind, variety, harvest_date, destination, note, milling_id
+            SELECT $LEDGER_COLUMNS
             FROM ledger
             WHERE milling_id = ?
             """.trimIndent(),
@@ -958,7 +992,7 @@ class StoreRepository(
 
             val ledger = ArrayList<LedgerEntry>()
             db.rawQuery(
-                "SELECT id, date, commodity, delta_kg, delta_bags, kind, variety, harvest_date, destination, note, milling_id FROM ledger ORDER BY id ASC",
+                "SELECT $LEDGER_COLUMNS FROM ledger ORDER BY id ASC",
                 null
             ).use { c ->
                 while (c.moveToNext()) {
@@ -1010,6 +1044,9 @@ class StoreRepository(
                     putNullableString(this, "destination", e.destination)
                     putNullableString(this, "note", e.note)
                     if (e.millingId != null) put("milling_id", e.millingId) else putNull("milling_id")
+                    putNullableString(this, "donor_name", e.donorName)
+                    putNullableString(this, "donor_phone", e.donorPhone)
+                    putNullableString(this, "donor_address", e.donorAddress)
                 }
                 db.insertOrThrow("ledger", null, cv)
             }
@@ -1087,7 +1124,10 @@ class StoreRepository(
         harvestDate: String?,
         destination: String?,
         note: String?,
-        millingId: Long?
+        millingId: Long?,
+        donorName: String? = null,
+        donorPhone: String? = null,
+        donorAddress: String? = null
     ): Long {
         val cv = ContentValues().apply {
             put("date", date)
@@ -1100,6 +1140,9 @@ class StoreRepository(
             putNullableString(this, "destination", destination)
             putNullableString(this, "note", note)
             if (millingId != null) put("milling_id", millingId) else putNull("milling_id")
+            putNullableString(this, "donor_name", donorName)
+            putNullableString(this, "donor_phone", donorPhone)
+            putNullableString(this, "donor_address", donorAddress)
         }
         return db.insertOrThrow("ledger", null, cv)
     }
@@ -1120,7 +1163,10 @@ class StoreRepository(
             harvestDate = if (c.isNull(7)) null else c.getString(7),
             destination = if (c.isNull(8)) null else c.getString(8),
             note = if (c.isNull(9)) null else c.getString(9),
-            millingId = if (c.isNull(10)) null else c.getLong(10)
+            millingId = if (c.isNull(10)) null else c.getLong(10),
+            donorName = if (c.isNull(11)) null else c.getString(11),
+            donorPhone = if (c.isNull(12)) null else c.getString(12),
+            donorAddress = if (c.isNull(13)) null else c.getString(13)
         )
     }
 
@@ -1139,5 +1185,7 @@ class StoreRepository(
 
     companion object {
         const val MACHINE_SERVICE_INTERVAL_KG = 15_000.0
+        private const val LEDGER_COLUMNS =
+            "id, date, commodity, delta_kg, delta_bags, kind, variety, harvest_date, destination, note, milling_id, donor_name, donor_phone, donor_address"
     }
 }
