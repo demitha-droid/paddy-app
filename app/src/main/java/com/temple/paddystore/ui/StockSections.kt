@@ -12,7 +12,6 @@ import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.TextView
 import android.widget.Toast
-import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -24,6 +23,7 @@ import com.temple.paddystore.model.WeightUnit
 import com.temple.paddystore.util.Formatters
 import com.temple.paddystore.util.LocaleHelper
 import com.temple.paddystore.util.ParseResult
+import com.temple.paddystore.util.ThemeHelper
 import com.temple.paddystore.util.Validation
 
 private const val RECENT_LIMIT = 50
@@ -266,7 +266,7 @@ class RiceSection(
                 R.string.rice_left_after,
                 Formatters.formatWeightWithUnit(currentRiceKg, unit, context)
             )
-            liveLeftText.setTextColor(ContextCompat.getColor(context, R.color.accent_green_dark))
+            liveLeftText.setTextColor(ThemeHelper.resolveColor(context, R.attr.psTextBlue))
             return
         }
         val enteredKg = if (unit == WeightUnit.TONS) entered * 1000.0 else entered
@@ -276,13 +276,13 @@ class RiceSection(
                 R.string.rice_left_insufficient,
                 Formatters.formatWeightWithUnit(currentRiceKg, unit, context)
             )
-            liveLeftText.setTextColor(ContextCompat.getColor(context, R.color.error_red))
+            liveLeftText.setTextColor(ThemeHelper.resolveColor(context, R.attr.psTextError))
         } else {
             liveLeftText.text = context.getString(
                 R.string.rice_left_after,
                 Formatters.formatWeightWithUnit(remaining, unit, context)
             )
-            liveLeftText.setTextColor(ContextCompat.getColor(context, R.color.accent_green_dark))
+            liveLeftText.setTextColor(ThemeHelper.resolveColor(context, R.attr.psTextBlue))
         }
     }
 
@@ -748,13 +748,13 @@ class MillingSection(
         }
         val limitKg = StoreRepository.MACHINE_SERVICE_INTERVAL_KG
         if (sinceKg >= limitKg) {
-            serviceTargetText.setTextColor(ContextCompat.getColor(context, R.color.shad_crimson))
+            serviceTargetText.setTextColor(ThemeHelper.resolveColor(context, R.attr.psTextError))
             serviceTargetText.text = context.getString(
                 R.string.milling_service_due_banner,
                 Formatters.formatKg((sinceKg - limitKg).coerceAtLeast(0.0))
             )
         } else {
-            serviceTargetText.setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
+            serviceTargetText.setTextColor(ThemeHelper.resolveColor(context, R.attr.psTextSecondary))
             serviceTargetText.text = context.getString(
                 R.string.milling_service_target_fmt,
                 Formatters.formatKg((limitKg - sinceKg).coerceAtLeast(0.0))

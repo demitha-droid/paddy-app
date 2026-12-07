@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Page & Surface Hierarchy -->
+    <attr name="psBgPage" format="color" />
+    <attr name="psBgCard" format="color" />
+    <attr name="psBgHeader" format="color" />
+    <attr name="psBgTabBar" format="color" />
+    <attr name="psBgTile" format="color" />
+    <attr name="psBgInput" format="color" />
+    <attr name="psBgBtnSecondary" format="color" />
+    <attr name="psBgSoftAmber" format="color" />
+    <attr name="psBgErrorSoft" format="color" />
+    <attr name="psScrim" format="color" />
+
+    <!-- Borders & Dividers -->
+    <attr name="psBorderSubtle" format="color" />
+    <attr name="psBorderInput" format="color" />
+    <attr name="psBorderHeaderDivider" format="color" />
+    <attr name="psBorderBtnSecondary" format="color" />
+    <attr name="psBorderGold" format="color" />
+
+    <!-- Floating Bottom Pill Dock -->
+    <attr name="psDockSurface" format="color" />
+    <attr name="psDockBorder" format="color" />
+    <attr name="psDockTextInactive" format="color" />
+
+    <!-- Text Colors -->
+    <attr name="psTextPrimary" format="color" />
+    <attr name="psTextSecondary" format="color" />
+    <attr name="psTextOnPrimary" format="color" />
+    <attr name="psTextOnGold" format="color" />
+
+    <!-- Commodity Card Fills -->
+    <attr name="psCardPaddyBg" format="color" />
+    <attr name="psCardRiceBg" format="color" />
+    <attr name="psCardBrokenBg" format="color" />
+    <attr name="psCardHuskBg" format="color" />
+    <attr name="psCardMillingBg" format="color" />
+
+    <!-- Semantic & Brand Accents -->
+    <attr name="psAccentGold" format="color" />
+    <attr name="psTextGold" format="color" />
+    <attr name="psAccentBlue" format="color" />
+    <attr name="psBtnBlueBg" format="color" />
+    <attr name="psTextBlue" format="color" />
+    <attr name="psAccentOrange" format="color" />
+    <attr name="psTextOrange" format="color" />
+    <attr name="psAccentTimber" format="color" />
+    <attr name="psTextTimber" format="color" />
+    <attr name="psAccentCrimson" format="color" />
+    <attr name="psBtnCrimsonBg" format="color" />
+    <attr name="psTextError" format="color" />
+    <attr name="psDeltaPositive" format="color" />
+    <attr name="psDeltaNegative" format="color" />
+</resources>

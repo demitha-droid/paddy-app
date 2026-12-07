@@ -16,7 +16,6 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
-import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.temple.paddystore.R
 import com.temple.paddystore.backup.AutoBackupManager
@@ -27,6 +26,7 @@ import com.temple.paddystore.data.StoreRepository
 import com.temple.paddystore.model.OpResult
 import com.temple.paddystore.util.Formatters
 import com.temple.paddystore.util.LocaleHelper
+import com.temple.paddystore.util.ThemeHelper
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.charset.StandardCharsets
@@ -64,6 +64,7 @@ class MainActivity : Activity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        ThemeHelper.apply(this)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
@@ -226,9 +227,9 @@ class MainActivity : Activity() {
         tab.container.setBackgroundResource(
             if (active) R.drawable.bg_dock_pill_active else R.drawable.bg_tab_inactive
         )
-        val fgColor = ContextCompat.getColor(
+        val fgColor = ThemeHelper.resolveColor(
             this,
-            if (active) R.color.text_primary else R.color.dock_text_inactive
+            if (active) R.attr.psTextOnGold else R.attr.psDockTextInactive
         )
         tab.label.setTextColor(fgColor)
         tab.icon.setColorFilter(fgColor)
@@ -242,8 +243,8 @@ class MainActivity : Activity() {
             styleDockTab(dockTab, section == target)
         }
 
-        val activeTileFg = ContextCompat.getColor(this, R.color.text_on_primary)
-        val inactiveTileFg = ContextCompat.getColor(this, R.color.text_primary)
+        val activeTileFg = ThemeHelper.resolveColor(this, R.attr.psTextOnPrimary)
+        val inactiveTileFg = ThemeHelper.resolveColor(this, R.attr.psTextPrimary)
         for ((section, view) in moreTileViews) {
             val isSelected = section == target
             view.setBackgroundResource(if (isSelected) R.drawable.bg_tab_active else R.drawable.bg_more_tile)
@@ -276,9 +277,9 @@ class MainActivity : Activity() {
             if (active) R.drawable.bg_header_icon_circle_active else R.drawable.bg_header_icon_circle
         )
         iconHeaderSettings.setColorFilter(
-            ContextCompat.getColor(
+            ThemeHelper.resolveColor(
                 this,
-                if (active) R.color.shad_gold_dark else R.color.text_secondary
+                if (active) R.attr.psTextGold else R.attr.psTextSecondary
             )
         )
     }
@@ -334,6 +335,10 @@ class MainActivity : Activity() {
                 parent = container,
                 onLanguageSelected = { lang ->
                     LocaleHelper.setLanguage(this, lang)
+                    recreate()
+                },
+                onThemeSelected = { theme ->
+                    ThemeHelper.setTheme(this, theme)
                     recreate()
                 }
             )

@@ -281,6 +281,11 @@
     <string name="settings_language_desc">සියලුම තිර සහ වාර්තා සඳහා English හෝ සිංහල භාෂාව තෝරන්න.</string>
     <string name="settings_lang_en">English</string>
     <string name="settings_lang_si">සිංහල</string>
+    <string name="settings_theme_title">තේමාව</string>
+    <string name="settings_theme_desc">පෙරනිමි ෂඩ්වර්ණ, ආලෝකමත් (Light), හෝ තද කළු Dark AMOLED තේමාවක් තෝරන්න.</string>
+    <string name="settings_theme_default">පෙරනිමි</string>
+    <string name="settings_theme_light">ආලෝක</string>
+    <string name="settings_theme_amoled">AMOLED කළු</string>
 
     <!-- Stock Correction & Delete Dialogs -->
     <string name="label_counted_kg">ගණන් කළ බර (kg)</string>

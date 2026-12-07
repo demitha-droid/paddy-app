@@ -2,7 +2,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@color/bg_card"
+    android:background="?attr/psBgCard"
     android:orientation="vertical">
 
     <TextView
@@ -17,11 +17,11 @@
         android:paddingEnd="14dp"
         android:paddingBottom="10dp"
         android:singleLine="true"
-        android:textColor="@color/text_primary"
+        android:textColor="?attr/psTextPrimary"
         android:textSize="14sp" />
 
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="@color/border_subtle" />
+        android:background="?attr/psBorderSubtle" />
 </LinearLayout>

@@ -9,7 +9,6 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.ProgressBar
 import android.widget.TextView
-import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.temple.paddystore.R
@@ -17,6 +16,7 @@ import com.temple.paddystore.data.StoreRepository
 import com.temple.paddystore.model.Commodity
 import com.temple.paddystore.util.Formatters
 import com.temple.paddystore.util.LocaleHelper
+import com.temple.paddystore.util.ThemeHelper
 import kotlin.math.roundToInt
 
 /**
@@ -126,28 +126,30 @@ class DashboardSection(
         }
         serviceCard.setBackgroundResource(cardBg)
 
-        val barColorRes = when {
-            isDue -> R.color.shad_crimson
-            isSoon -> R.color.shad_orange
-            else -> R.color.shad_gold
+        val barColorAttr = when {
+            isDue -> R.attr.psAccentCrimson
+            isSoon -> R.attr.psAccentOrange
+            else -> R.attr.psAccentGold
         }
-        tintProgressBar(ContextCompat.getColor(context, barColorRes))
+        tintProgressBar(ThemeHelper.resolveColor(context, barColorAttr))
 
         when {
             isDue -> {
                 val overKg = (sinceKg - limitKg).coerceAtLeast(0.0)
-                serviceTitle.setTextColor(ContextCompat.getColor(context, R.color.shad_crimson))
-                serviceRatioText.setTextColor(ContextCompat.getColor(context, R.color.shad_crimson))
-                serviceStatusText.setTextColor(ContextCompat.getColor(context, R.color.shad_crimson))
+                val dueColor = ThemeHelper.resolveColor(context, R.attr.psTextError)
+                serviceTitle.setTextColor(dueColor)
+                serviceRatioText.setTextColor(dueColor)
+                serviceStatusText.setTextColor(dueColor)
                 serviceStatusText.text = context.getString(
                     R.string.dash_service_due_fmt,
                     Formatters.formatKg(overKg)
                 )
             }
             isSoon -> {
-                serviceTitle.setTextColor(ContextCompat.getColor(context, R.color.shad_orange_dark))
-                serviceRatioText.setTextColor(ContextCompat.getColor(context, R.color.shad_orange_dark))
-                serviceStatusText.setTextColor(ContextCompat.getColor(context, R.color.shad_orange_dark))
+                val soonColor = ThemeHelper.resolveColor(context, R.attr.psTextOrange)
+                serviceTitle.setTextColor(soonColor)
+                serviceRatioText.setTextColor(soonColor)
+                serviceStatusText.setTextColor(soonColor)
                 serviceStatusText.text = context.getString(
                     R.string.dash_service_soon_fmt,
                     Formatters.formatKg(remainingKg),
@@ -155,9 +157,9 @@ class DashboardSection(
                 )
             }
             else -> {
-                serviceTitle.setTextColor(ContextCompat.getColor(context, R.color.text_primary))
-                serviceRatioText.setTextColor(ContextCompat.getColor(context, R.color.shad_gold_dark))
-                serviceStatusText.setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
+                serviceTitle.setTextColor(ThemeHelper.resolveColor(context, R.attr.psTextPrimary))
+                serviceRatioText.setTextColor(ThemeHelper.resolveColor(context, R.attr.psTextGold))
+                serviceStatusText.setTextColor(ThemeHelper.resolveColor(context, R.attr.psTextSecondary))
                 serviceStatusText.text = context.getString(
                     R.string.dash_service_remaining_fmt,
                     Formatters.formatKg(remainingKg),

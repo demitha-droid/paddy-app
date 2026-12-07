@@ -40,7 +40,7 @@
                     android:layout_weight="1"
                     android:singleLine="true"
                     android:text="@string/commodity_paddy"
-                    android:textColor="@color/shad_gold_dark"
+                    android:textColor="?attr/psTextGold"
                     android:textSize="13.5sp"
                     android:textStyle="bold" />
 
@@ -55,7 +55,7 @@
                     android:paddingStart="10dp"
                     android:paddingEnd="10dp"
                     android:text="@string/dash_correct_short"
-                    android:textColor="@color/text_primary"
+                    android:textColor="?attr/psTextPrimary"
                     android:textSize="12sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -66,7 +66,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
                 android:text="0 kg"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/psTextPrimary"
                 android:textSize="21sp"
                 android:textStyle="bold" />
 
@@ -76,7 +76,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:text="0 bags"
-                android:textColor="@color/text_secondary"
+                android:textColor="?attr/psTextSecondary"
                 android:textSize="13.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -106,7 +106,7 @@
                     android:layout_weight="1"
                     android:singleLine="true"
                     android:text="@string/commodity_rice"
-                    android:textColor="@color/shad_blue"
+                    android:textColor="?attr/psTextBlue"
                     android:textSize="13.5sp"
                     android:textStyle="bold" />
 
@@ -121,7 +121,7 @@
                     android:paddingStart="10dp"
                     android:paddingEnd="10dp"
                     android:text="@string/dash_correct_short"
-                    android:textColor="@color/text_primary"
+                    android:textColor="?attr/psTextPrimary"
                     android:textSize="12sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -132,7 +132,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
                 android:text="0 kg"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/psTextPrimary"
                 android:textSize="21sp"
                 android:textStyle="bold" />
 
@@ -141,7 +141,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:text="@string/dash_action_open_rice"
-                android:textColor="@color/shad_blue"
+                android:textColor="?attr/psTextBlue"
                 android:textSize="12.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -180,7 +180,7 @@
                     android:layout_weight="1"
                     android:singleLine="true"
                     android:text="@string/commodity_broken"
-                    android:textColor="@color/shad_orange_dark"
+                    android:textColor="?attr/psTextOrange"
                     android:textSize="13.5sp"
                     android:textStyle="bold" />
 
@@ -195,7 +195,7 @@
                     android:paddingStart="10dp"
                     android:paddingEnd="10dp"
                     android:text="@string/dash_correct_short"
-                    android:textColor="@color/text_primary"
+                    android:textColor="?attr/psTextPrimary"
                     android:textSize="12sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -206,7 +206,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
                 android:text="0 kg"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/psTextPrimary"
                 android:textSize="21sp"
                 android:textStyle="bold" />
 
@@ -215,7 +215,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:text="@string/dash_action_open_out"
-                android:textColor="@color/shad_orange_dark"
+                android:textColor="?attr/psTextOrange"
                 android:textSize="12.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -245,7 +245,7 @@
                     android:layout_weight="1"
                     android:singleLine="true"
                     android:text="@string/commodity_husk"
-                    android:textColor="@color/shad_timber"
+                    android:textColor="?attr/psTextTimber"
                     android:textSize="13.5sp"
                     android:textStyle="bold" />
 
@@ -260,7 +260,7 @@
                     android:paddingStart="10dp"
                     android:paddingEnd="10dp"
                     android:text="@string/dash_correct_short"
-                    android:textColor="@color/text_primary"
+                    android:textColor="?attr/psTextPrimary"
                     android:textSize="12sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -271,7 +271,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
                 android:text="0 bags"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/psTextPrimary"
                 android:textSize="21sp"
                 android:textStyle="bold" />
 
@@ -280,7 +280,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:text="@string/dash_action_open_out"
-                android:textColor="@color/shad_timber"
+                android:textColor="?attr/psTextTimber"
                 android:textSize="12.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -314,7 +314,7 @@
                 android:includeFontPadding="false"
                 android:singleLine="true"
                 android:text="@string/dash_history_title"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/psTextPrimary"
                 android:textSize="13.5sp"
                 android:textStyle="bold" />
 
@@ -330,7 +330,7 @@
                 android:paddingEnd="2dp"
                 android:paddingBottom="2dp"
                 android:text="@string/dash_history_view_all"
-                android:textColor="@color/shad_blue"
+                android:textColor="?attr/psTextBlue"
                 android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -338,7 +338,7 @@
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"
-            android:background="@color/border_subtle" />
+            android:background="?attr/psBorderSubtle" />
 
         <TextView
             android:id="@+id/dash_history_empty"
@@ -348,7 +348,7 @@
             android:gravity="center"
             android:padding="12dp"
             android:text="@string/dash_history_empty"
-            android:textColor="@color/text_secondary"
+            android:textColor="?attr/psTextSecondary"
             android:textSize="12.5sp"
             android:visibility="gone" />
 
@@ -388,7 +388,7 @@
                 android:includeFontPadding="false"
                 android:singleLine="true"
                 android:text="@string/dash_service_title"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/psTextPrimary"
                 android:textSize="13.5sp"
                 android:textStyle="bold" />
 
@@ -399,7 +399,7 @@
                 android:includeFontPadding="false"
                 android:singleLine="true"
                 android:text="0 / 15,000 kg"
-                android:textColor="@color/shad_gold_dark"
+                android:textColor="?attr/psTextGold"
                 android:textSize="13.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -424,7 +424,7 @@
             android:includeFontPadding="false"
             android:singleLine="true"
             android:text="15,000 kg left until service (0%)"
-            android:textColor="@color/text_secondary"
+            android:textColor="?attr/psTextSecondary"
             android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>

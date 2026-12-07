@@ -7,19 +7,19 @@
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/bg_page"
+        android:background="?attr/psBgPage"
         android:paddingStart="14dp"
         android:paddingTop="10dp"
         android:paddingEnd="14dp"
         android:paddingBottom="8dp"
         android:text="@string/history_hint"
-        android:textColor="@color/text_secondary"
+        android:textColor="?attr/psTextSecondary"
         android:textSize="12sp" />
 
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="@color/border_subtle" />
+        android:background="?attr/psBorderSubtle" />
 
     <TextView
         android:id="@+id/history_empty_hint"
@@ -28,7 +28,7 @@
         android:gravity="center"
         android:padding="32dp"
         android:text="@string/history_empty"
-        android:textColor="@color/text_secondary"
+        android:textColor="?attr/psTextSecondary"
         android:textSize="15sp"
         android:visibility="gone" />
 

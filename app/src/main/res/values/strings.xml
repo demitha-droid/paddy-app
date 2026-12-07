@@ -281,6 +281,11 @@
     <string name="settings_language_desc">Switch between English and Sinhala (සිංහල) across all screens and reports.</string>
     <string name="settings_lang_en">English</string>
     <string name="settings_lang_si">සිංහල</string>
+    <string name="settings_theme_title">Theme</string>
+    <string name="settings_theme_desc">Choose Default warm Shadvarna, crisp Light, or pitch-black Dark AMOLED.</string>
+    <string name="settings_theme_default">Default</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_amoled">Dark AMOLED</string>
 
     <!-- Stock Correction & Delete Dialogs -->
     <string name="label_counted_kg">Counted Weight (kg)</string>

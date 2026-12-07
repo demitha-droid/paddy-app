@@ -4,7 +4,7 @@ A lean, fully offline Android stock-keeping application in Kotlin for managing a
 
 - **Min SDK**: 26 (Android 8.0)
 - **Target SDK**: 34 (Android 14)
-- **APK Size**: ~566 KB (579,869 bytes; minified & resource-shrunk release build)
+- **APK Size**: ~577 KB (590,366 bytes; minified & resource-shrunk release build)
 - **Offline & Private**: Zero permissions requested, no `INTERNET` permission, `android:allowBackup="false"`, only the launcher activity exported.
 
 ---
@@ -63,6 +63,7 @@ The app opens directly on the **Home Dashboard** under a **Shadvarna Ceremonial*
 
 10. **Settings**
     - **Language**: switch instantaneously between **English** and **සිංහල** (Sinhala).
+    - **Theme**: switch between **Default** (warm Shadvarna Ceremonial), **Light** (crisp Daylight), and **Dark AMOLED** (true pitch-black `#000000`), keeping **Default** active on fresh install.
 
 ---
 

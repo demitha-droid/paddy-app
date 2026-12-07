@@ -2,7 +2,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg_page"
+    android:background="?attr/psBgPage"
     android:orientation="vertical">
 
     <!-- Design #3: Serene Lotus Divider + Context Title & Date + Settings Gear & Language Pill -->
@@ -10,7 +10,7 @@
         android:id="@+id/top_header_bar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/bg_header_ivory"
+        android:background="?attr/psBgHeader"
         android:gravity="center_vertical"
         android:minHeight="54dp"
         android:orientation="horizontal"
@@ -42,7 +42,7 @@
                 android:includeFontPadding="false"
                 android:singleLine="true"
                 android:text="@string/header_overview"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/psTextPrimary"
                 android:textSize="17sp"
                 android:textStyle="bold" />
 
@@ -54,7 +54,7 @@
                 android:ellipsize="end"
                 android:includeFontPadding="false"
                 android:singleLine="true"
-                android:textColor="@color/text_secondary"
+                android:textColor="?attr/psTextSecondary"
                 android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -89,7 +89,7 @@
             android:paddingEnd="14dp"
             android:text="@string/switch_lang_button"
             android:textAllCaps="false"
-            android:textColor="@color/shad_gold_dark"
+            android:textColor="?attr/psTextGold"
             android:textSize="12.5sp"
             android:textStyle="bold" />
     </LinearLayout>
@@ -99,7 +99,7 @@
         android:id="@+id/header_divider"
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="@color/border_header_divider" />
+        android:background="?attr/psBorderHeaderDivider" />
 
     <!-- Section Host + Big-Thumb More Menu Sheet -->
     <FrameLayout
@@ -116,7 +116,7 @@
             android:id="@+id/more_scrim"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:background="@color/shad_scrim"
+            android:background="?attr/psScrim"
             android:clickable="true"
             android:focusable="true"
             android:visibility="gone">
@@ -126,7 +126,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_gravity="bottom"
-                android:background="@color/bg_card"
+                android:background="?attr/psBgCard"
                 android:clickable="true"
                 android:focusable="true"
                 android:orientation="vertical"
@@ -144,7 +144,7 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:text="@string/more_menu_title"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/psTextPrimary"
                         android:textSize="16sp"
                         android:textStyle="bold" />
 
@@ -157,7 +157,7 @@
                         android:paddingStart="14dp"
                         android:paddingEnd="14dp"
                         android:text="@string/more_menu_close"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/psTextPrimary"
                         android:textSize="13sp"
                         android:textStyle="bold" />
                 </LinearLayout>
@@ -179,7 +179,7 @@
                         android:paddingStart="8dp"
                         android:paddingEnd="8dp"
                         android:text="@string/tab_paddy"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/psTextPrimary"
                         android:textSize="14sp"
                         android:textStyle="bold" />
 
@@ -194,7 +194,7 @@
                         android:paddingStart="8dp"
                         android:paddingEnd="8dp"
                         android:text="@string/tab_rice"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/psTextPrimary"
                         android:textSize="14sp"
                         android:textStyle="bold" />
                 </LinearLayout>
@@ -217,7 +217,7 @@
                         android:paddingStart="8dp"
                         android:paddingEnd="8dp"
                         android:text="@string/tab_broken"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/psTextPrimary"
                         android:textSize="14sp"
                         android:textStyle="bold" />
 
@@ -232,7 +232,7 @@
                         android:paddingStart="8dp"
                         android:paddingEnd="8dp"
                         android:text="@string/tab_husk"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/psTextPrimary"
                         android:textSize="14sp"
                         android:textStyle="bold" />
                 </LinearLayout>
@@ -255,7 +255,7 @@
                         android:paddingStart="8dp"
                         android:paddingEnd="8dp"
                         android:text="@string/tab_summary"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/psTextPrimary"
                         android:textSize="14sp"
                         android:textStyle="bold" />
 
@@ -270,7 +270,7 @@
                         android:paddingStart="8dp"
                         android:paddingEnd="8dp"
                         android:text="@string/tab_history"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/psTextPrimary"
                         android:textSize="14sp"
                         android:textStyle="bold" />
                 </LinearLayout>
@@ -293,7 +293,7 @@
                         android:paddingStart="8dp"
                         android:paddingEnd="8dp"
                         android:text="@string/tab_report"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/psTextPrimary"
                         android:textSize="14sp"
                         android:textStyle="bold" />
 
@@ -308,7 +308,7 @@
                         android:paddingStart="8dp"
                         android:paddingEnd="8dp"
                         android:text="@string/tab_backup"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/psTextPrimary"
                         android:textSize="14sp"
                         android:textStyle="bold" />
                 </LinearLayout>
@@ -322,7 +322,7 @@
                     android:background="@drawable/bg_more_tile"
                     android:gravity="center"
                     android:text="@string/tab_settings"
-                    android:textColor="@color/text_primary"
+                    android:textColor="?attr/psTextPrimary"
                     android:textSize="14sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -333,7 +333,7 @@
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/bg_page"
+        android:background="?attr/psBgPage"
         android:paddingStart="12dp"
         android:paddingTop="4dp"
         android:paddingEnd="12dp"

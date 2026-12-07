@@ -14,7 +14,7 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="40dp"
-            android:background="@color/bg_tab_bar"
+            android:background="?attr/psBgTabBar"
             android:orientation="horizontal"
             android:padding="3dp">
 
@@ -60,7 +60,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:gravity="center"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/psTextPrimary"
                 android:textSize="17sp"
                 android:textStyle="bold" />
 
@@ -83,7 +83,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/summary_period_totals"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/psTextPrimary"
                 android:textSize="16sp"
                 android:textStyle="bold" />
 
@@ -92,7 +92,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/psTextPrimary"
                 android:textSize="14sp" />
 
             <TextView
@@ -100,7 +100,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/psTextPrimary"
                 android:textSize="14sp" />
 
             <TextView
@@ -108,7 +108,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/psTextPrimary"
                 android:textSize="14sp" />
 
             <TextView
@@ -116,7 +116,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/psTextPrimary"
                 android:textSize="14sp" />
 
             <TextView
@@ -124,7 +124,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/psTextPrimary"
                 android:textSize="14sp" />
         </LinearLayout>
 
@@ -140,7 +140,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/summary_milling_totals"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/psTextPrimary"
                 android:textSize="16sp"
                 android:textStyle="bold" />
 
@@ -149,7 +149,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/psTextPrimary"
                 android:textSize="14sp" />
 
             <TextView
@@ -157,7 +157,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/psTextPrimary"
                 android:textSize="14sp" />
 
             <TextView
@@ -165,7 +165,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/psTextPrimary"
                 android:textSize="14sp" />
         </LinearLayout>
 
@@ -182,7 +182,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/summary_current_stock"
-                android:textColor="@color/shad_gold_dark"
+                android:textColor="?attr/psTextGold"
                 android:textSize="16sp"
                 android:textStyle="bold" />
 
@@ -191,7 +191,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/psTextPrimary"
                 android:textSize="14sp"
                 android:textStyle="bold" />
 
@@ -200,7 +200,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="5dp"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/psTextPrimary"
                 android:textSize="14sp"
                 android:textStyle="bold" />
 
@@ -209,7 +209,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="5dp"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/psTextPrimary"
                 android:textSize="14sp"
                 android:textStyle="bold" />
 
@@ -218,7 +218,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="5dp"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/psTextPrimary"
                 android:textSize="14sp"
                 android:textStyle="bold" />
 
@@ -227,7 +227,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:textColor="@color/text_secondary"
+                android:textColor="?attr/psTextSecondary"
                 android:textSize="13sp" />
         </LinearLayout>
     </LinearLayout>

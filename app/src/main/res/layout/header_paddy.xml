@@ -24,7 +24,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/title_paddy_stock"
-                android:textColor="@color/shad_gold_dark"
+                android:textColor="?attr/psTextGold"
                 android:textSize="13.5sp"
                 android:textStyle="bold" />
 
@@ -34,7 +34,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:text="0 kg · 0 bags"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/psTextPrimary"
                 android:textSize="23sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -65,7 +65,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/title_rice_stock"
-                android:textColor="@color/shad_blue"
+                android:textColor="?attr/psTextBlue"
                 android:textSize="13.5sp"
                 android:textStyle="bold" />
 
@@ -75,7 +75,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:text="0 kg"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/psTextPrimary"
                 android:textSize="23sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -98,7 +98,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/title_paddy_in"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/psTextPrimary"
             android:textSize="17sp"
             android:textStyle="bold" />
 
@@ -223,7 +223,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
         android:text="@string/label_recent_entries"
-        android:textColor="@color/text_primary"
+        android:textColor="?attr/psTextPrimary"
         android:textSize="16sp"
         android:textStyle="bold" />
 
@@ -233,7 +233,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
         android:text="@string/empty_paddy"
-        android:textColor="@color/text_secondary"
+        android:textColor="?attr/psTextSecondary"
         android:textSize="14sp"
         android:visibility="gone" />
 </LinearLayout>

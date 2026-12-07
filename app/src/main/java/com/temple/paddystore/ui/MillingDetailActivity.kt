@@ -10,6 +10,7 @@ import com.temple.paddystore.data.StoreProvider
 import com.temple.paddystore.model.WeightUnit
 import com.temple.paddystore.util.Formatters
 import com.temple.paddystore.util.LocaleHelper
+import com.temple.paddystore.util.ThemeHelper
 import java.util.Locale
 
 /**
@@ -22,6 +23,7 @@ class MillingDetailActivity : Activity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        ThemeHelper.apply(this)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_milling_detail)
 

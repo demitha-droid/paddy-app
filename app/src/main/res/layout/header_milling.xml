@@ -18,7 +18,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="Milled since last machine service: 0 kg (0.00 tons)"
-            android:textColor="@color/shad_crimson"
+            android:textColor="?attr/psTextError"
             android:textSize="15.5sp"
             android:textStyle="bold" />
 
@@ -28,7 +28,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:text="Service required after 15,000 kg · 15,000 kg left"
-            android:textColor="@color/text_secondary"
+            android:textColor="?attr/psTextSecondary"
             android:textSize="13.5sp"
             android:textStyle="bold" />
 
@@ -38,7 +38,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
             android:text="Available Paddy: 0 kg · 0 bags"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/psTextPrimary"
             android:textSize="14.5sp"
             android:textStyle="bold" />
     </LinearLayout>
@@ -55,7 +55,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/title_new_milling"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/psTextPrimary"
             android:textSize="17sp"
             android:textStyle="bold" />
 
@@ -189,7 +189,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
             android:text="@string/check_service_done"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/psTextPrimary"
             android:textSize="14sp" />
 
         <TextView
@@ -207,7 +207,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
         android:text="@string/label_past_millings"
-        android:textColor="@color/text_primary"
+        android:textColor="?attr/psTextPrimary"
         android:textSize="16sp"
         android:textStyle="bold" />
 
@@ -217,7 +217,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
         android:text="@string/empty_milling"
-        android:textColor="@color/text_secondary"
+        android:textColor="?attr/psTextSecondary"
         android:textSize="14sp"
         android:visibility="gone" />
 </LinearLayout>

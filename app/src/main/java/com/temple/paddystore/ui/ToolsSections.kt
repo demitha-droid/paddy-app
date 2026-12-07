@@ -6,7 +6,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.TextView
-import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.temple.paddystore.R
@@ -18,6 +17,7 @@ import com.temple.paddystore.model.WeightUnit
 import com.temple.paddystore.report.ReportGenerator
 import com.temple.paddystore.util.Formatters
 import com.temple.paddystore.util.LocaleHelper
+import com.temple.paddystore.util.ThemeHelper
 import java.time.Year
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -92,8 +92,8 @@ class SummarySection(
     private fun updateToggleStyle() {
         val activeBg = R.drawable.bg_tab_active
         val inactiveBg = R.drawable.bg_tab_inactive
-        val activeFg = ContextCompat.getColor(context, R.color.text_on_primary)
-        val inactiveFg = ContextCompat.getColor(context, R.color.text_primary)
+        val activeFg = ThemeHelper.resolveColor(context, R.attr.psTextOnPrimary)
+        val inactiveFg = ThemeHelper.resolveColor(context, R.attr.psTextPrimary)
 
         btnMonthly.setBackgroundResource(if (!isYearly) activeBg else inactiveBg)
         btnMonthly.setTextColor(if (!isYearly) activeFg else inactiveFg)
@@ -318,7 +318,8 @@ class BackupSection(
 class SettingsSection(
     private val context: Context,
     parent: ViewGroup,
-    private val onLanguageSelected: (String) -> Unit
+    private val onLanguageSelected: (String) -> Unit,
+    private val onThemeSelected: (String) -> Unit
 ) : SectionController {
 
     override val rootView: View =
@@ -326,6 +327,9 @@ class SettingsSection(
 
     private val btnLangEn: TextView = rootView.findViewById(R.id.btn_settings_lang_en)
     private val btnLangSi: TextView = rootView.findViewById(R.id.btn_settings_lang_si)
+    private val btnThemeDefault: TextView = rootView.findViewById(R.id.btn_settings_theme_default)
+    private val btnThemeLight: TextView = rootView.findViewById(R.id.btn_settings_theme_light)
+    private val btnThemeAmoled: TextView = rootView.findViewById(R.id.btn_settings_theme_amoled)
 
     init {
         btnLangEn.setOnClickListener {
@@ -338,13 +342,28 @@ class SettingsSection(
                 onLanguageSelected(LocaleHelper.LANG_SI)
             }
         }
+        btnThemeDefault.setOnClickListener {
+            if (ThemeHelper.getTheme(context) != ThemeHelper.THEME_DEFAULT) {
+                onThemeSelected(ThemeHelper.THEME_DEFAULT)
+            }
+        }
+        btnThemeLight.setOnClickListener {
+            if (ThemeHelper.getTheme(context) != ThemeHelper.THEME_LIGHT) {
+                onThemeSelected(ThemeHelper.THEME_LIGHT)
+            }
+        }
+        btnThemeAmoled.setOnClickListener {
+            if (ThemeHelper.getTheme(context) != ThemeHelper.THEME_AMOLED) {
+                onThemeSelected(ThemeHelper.THEME_AMOLED)
+            }
+        }
     }
 
     private fun stylePill(view: TextView, active: Boolean) {
         val activeBg = R.drawable.bg_tab_active
         val inactiveBg = R.drawable.bg_tab_inactive
-        val activeFg = ContextCompat.getColor(context, R.color.text_on_primary)
-        val inactiveFg = ContextCompat.getColor(context, R.color.text_primary)
+        val activeFg = ThemeHelper.resolveColor(context, R.attr.psTextOnPrimary)
+        val inactiveFg = ThemeHelper.resolveColor(context, R.attr.psTextPrimary)
         view.setBackgroundResource(if (active) activeBg else inactiveBg)
         view.setTextColor(if (active) activeFg else inactiveFg)
     }
@@ -353,5 +372,10 @@ class SettingsSection(
         val isSi = LocaleHelper.getLanguage(context) == LocaleHelper.LANG_SI
         stylePill(btnLangEn, !isSi)
         stylePill(btnLangSi, isSi)
+
+        val currentTheme = ThemeHelper.getTheme(context)
+        stylePill(btnThemeDefault, currentTheme == ThemeHelper.THEME_DEFAULT)
+        stylePill(btnThemeLight, currentTheme == ThemeHelper.THEME_LIGHT)
+        stylePill(btnThemeAmoled, currentTheme == ThemeHelper.THEME_AMOLED)
     }
 }

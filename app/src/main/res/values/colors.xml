@@ -1,32 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Shadvarna Ceremonial Surfaces -->
+    <!-- Default Theme: Shadvarna Ceremonial (Warm Ivory & Sandstone) -->
     <color name="bg_page">#F8F6F1</color>
     <color name="bg_card">#FFFFFF</color>
     <color name="bg_header">#FBF7EE</color>
     <color name="bg_header_ivory">#FBF7EE</color>
     <color name="bg_tab_bar">#EDE8DF</color>
     <color name="bg_tab_active">#2C4C9B</color>
+    <color name="bg_tile_default">#FAF7F2</color>
+    <color name="bg_input_default">#FCFBF8</color>
+    <color name="border_input_default">#CFC5B6</color>
     <color name="bg_soft_green">#F0F5FC</color>
     <color name="bg_soft_amber">#FFF5D6</color>
     <color name="border_subtle">#DDD4C7</color>
     <color name="border_header_divider">#E2D7C5</color>
 
-    <!-- Floating Charcoal Dock -->
     <color name="dock_charcoal">#2C2623</color>
     <color name="dock_border">#3E3632</color>
     <color name="dock_text_inactive">#EDE6DB</color>
 
-    <!-- Text Hierarchy -->
     <color name="text_primary">#231F1D</color>
     <color name="text_secondary">#655D57</color>
     <color name="text_on_primary">#FFFFFF</color>
+    <color name="text_on_gold">#231F1D</color>
 
-    <!-- Shadvarna Flag Band Colors -->
     <color name="shad_blue">#2C4C9B</color>
     <color name="shad_blue_soft">#F0F5FC</color>
     <color name="shad_gold">#E2B024</color>
     <color name="shad_gold_dark">#8F6804</color>
+    <color name="shad_gold_border">#C88A1E</color>
     <color name="shad_gold_soft">#FFFBF0</color>
     <color name="shad_crimson">#B83B2B</color>
     <color name="shad_crimson_soft">#FDF3F1</color>
@@ -38,7 +40,6 @@
     <color name="shad_timber_soft">#F5EFE8</color>
     <color name="shad_scrim">#881A1614</color>
 
-    <!-- Compatibility / Semantic Tokens -->
     <color name="accent_green">#B83B2B</color>
     <color name="accent_green_dark">#2C4C9B</color>
     <color name="accent_amber">#8F6804</color>
@@ -46,4 +47,84 @@
     <color name="bg_error_soft">#FDF1EF</color>
     <color name="delta_positive">#1E6B38</color>
     <color name="delta_negative">#B83B2B</color>
+
+    <!-- Light Theme (Crisp Daylight) -->
+    <color name="light_bg_page">#F3F5F8</color>
+    <color name="light_bg_card">#FFFFFF</color>
+    <color name="light_bg_header">#FFFFFF</color>
+    <color name="light_bg_tab_bar">#E6EAF0</color>
+    <color name="light_bg_tile">#F8FAFC</color>
+    <color name="light_bg_input">#FFFFFF</color>
+    <color name="light_border_input">#CBD5E1</color>
+    <color name="light_bg_btn_secondary">#F8FAFC</color>
+    <color name="light_bg_soft_amber">#FEF3C7</color>
+    <color name="light_bg_error_soft">#FEE2E2</color>
+    <color name="light_scrim">#800F172A</color>
+    <color name="light_border_subtle">#DCE3EC</color>
+    <color name="light_border_header_divider">#E2E8F0</color>
+    <color name="light_border_gold">#D97706</color>
+    <color name="light_dock_surface">#1E293B</color>
+    <color name="light_dock_border">#334155</color>
+    <color name="light_dock_text_inactive">#E2E8F0</color>
+    <color name="light_text_primary">#0F172A</color>
+    <color name="light_text_secondary">#475569</color>
+    <color name="light_card_paddy_bg">#FFFBEB</color>
+    <color name="light_card_rice_bg">#EFF6FF</color>
+    <color name="light_card_broken_bg">#FFF7ED</color>
+    <color name="light_card_husk_bg">#F7F3F0</color>
+    <color name="light_card_milling_bg">#FEF2F2</color>
+    <color name="light_accent_gold">#F59E0B</color>
+    <color name="light_text_gold">#92400E</color>
+    <color name="light_accent_blue">#2563EB</color>
+    <color name="light_text_blue">#1D4ED8</color>
+    <color name="light_accent_orange">#EA580C</color>
+    <color name="light_text_orange">#C2410C</color>
+    <color name="light_accent_timber">#785242</color>
+    <color name="light_text_timber">#6B4535</color>
+    <color name="light_accent_crimson">#DC2626</color>
+    <color name="light_text_error">#B91C1C</color>
+    <color name="light_delta_positive">#15803D</color>
+    <color name="light_delta_negative">#DC2626</color>
+
+    <!-- Dark AMOLED Theme (True Pitch Black #000000) -->
+    <color name="amoled_bg_page">#000000</color>
+    <color name="amoled_bg_card">#0D0D0D</color>
+    <color name="amoled_bg_header">#000000</color>
+    <color name="amoled_bg_tab_bar">#141414</color>
+    <color name="amoled_bg_tile">#141414</color>
+    <color name="amoled_bg_input">#141414</color>
+    <color name="amoled_border_input">#383838</color>
+    <color name="amoled_bg_btn_secondary">#181818</color>
+    <color name="amoled_bg_soft_amber">#261D04</color>
+    <color name="amoled_bg_error_soft">#290B09</color>
+    <color name="amoled_scrim">#CC000000</color>
+    <color name="amoled_border_subtle">#262626</color>
+    <color name="amoled_border_header_divider">#1F1F1F</color>
+    <color name="amoled_border_btn_secondary">#333333</color>
+    <color name="amoled_border_gold">#E2B024</color>
+    <color name="amoled_dock_surface">#121212</color>
+    <color name="amoled_dock_border">#2C2C2C</color>
+    <color name="amoled_dock_text_inactive">#C8C8D0</color>
+    <color name="amoled_text_primary">#F5F5F5</color>
+    <color name="amoled_text_secondary">#A8A8B2</color>
+    <color name="amoled_text_on_gold">#111111</color>
+    <color name="amoled_card_paddy_bg">#171204</color>
+    <color name="amoled_card_rice_bg">#081326</color>
+    <color name="amoled_card_broken_bg">#1A0E05</color>
+    <color name="amoled_card_husk_bg">#160F0B</color>
+    <color name="amoled_card_milling_bg">#1D0908</color>
+    <color name="amoled_accent_gold">#E2B024</color>
+    <color name="amoled_text_gold">#F6C844</color>
+    <color name="amoled_accent_blue">#4D82F3</color>
+    <color name="amoled_btn_blue_bg">#2C56B5</color>
+    <color name="amoled_text_blue">#6B9EFF</color>
+    <color name="amoled_accent_orange">#F08A38</color>
+    <color name="amoled_text_orange">#FFA259</color>
+    <color name="amoled_accent_timber">#9E6952</color>
+    <color name="amoled_text_timber">#D49F87</color>
+    <color name="amoled_accent_crimson">#E05242</color>
+    <color name="amoled_btn_crimson_bg">#C23E2F</color>
+    <color name="amoled_text_error">#FF7363</color>
+    <color name="amoled_delta_positive">#4ADE80</color>
+    <color name="amoled_delta_negative">#FF7363</color>
 </resources>

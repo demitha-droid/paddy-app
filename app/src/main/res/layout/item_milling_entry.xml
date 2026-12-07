@@ -20,7 +20,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/psTextPrimary"
             android:textSize="15sp"
             android:textStyle="bold" />
 
@@ -34,7 +34,7 @@
             android:paddingEnd="8dp"
             android:paddingBottom="2dp"
             android:text="@string/badge_serviced"
-            android:textColor="@color/accent_amber"
+            android:textColor="?attr/psTextGold"
             android:textSize="11sp"
             android:textStyle="bold"
             android:visibility="gone" />
@@ -45,7 +45,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
-        android:textColor="@color/text_primary"
+        android:textColor="?attr/psTextPrimary"
         android:textSize="14sp" />
 
     <TextView
@@ -53,6 +53,6 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="2dp"
-        android:textColor="@color/text_secondary"
+        android:textColor="?attr/psTextSecondary"
         android:textSize="13sp" />
 </LinearLayout>

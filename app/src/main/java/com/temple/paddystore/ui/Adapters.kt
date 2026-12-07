@@ -5,7 +5,6 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
-import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
@@ -17,6 +16,7 @@ import com.temple.paddystore.model.LedgerKind
 import com.temple.paddystore.model.MillingRecord
 import com.temple.paddystore.util.Formatters
 import com.temple.paddystore.util.LocaleHelper
+import com.temple.paddystore.util.ThemeHelper
 
 /**
  * Single fixed header adapter paired with list adapters via ConcatAdapter so EditTexts keep focus.
@@ -58,8 +58,8 @@ class LedgerEntryAdapter(
         holder.title.text = "${item.date} · ${item.kind.label(ctx)}"
         holder.delta.text = formatLedgerDelta(ctx, item)
         val isPositive = item.deltaKg > 0.0 || (item.deltaKg == 0.0 && item.deltaBags > 0L)
-        val colorRes = if (isPositive) R.color.delta_positive else R.color.delta_negative
-        holder.delta.setTextColor(ContextCompat.getColor(ctx, colorRes))
+        val colorAttr = if (isPositive) R.attr.psDeltaPositive else R.attr.psDeltaNegative
+        holder.delta.setTextColor(ThemeHelper.resolveColor(ctx, colorAttr))
 
         val sub = buildLedgerSubtitle(ctx, item)
         if (sub.isEmpty()) {

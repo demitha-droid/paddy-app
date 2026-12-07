@@ -22,7 +22,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/backup_auto_title"
-                android:textColor="@color/shad_gold_dark"
+                android:textColor="?attr/psTextGold"
                 android:textSize="15sp"
                 android:textStyle="bold" />
 
@@ -32,7 +32,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
                 android:text="@string/backup_last_auto_never"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/psTextPrimary"
                 android:textSize="14sp"
                 android:textStyle="bold" />
 
@@ -41,7 +41,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:textColor="@color/text_secondary"
+                android:textColor="?attr/psTextSecondary"
                 android:textSize="12sp" />
         </LinearLayout>
 
@@ -57,7 +57,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/backup_export_title"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/psTextPrimary"
                 android:textSize="17sp"
                 android:textStyle="bold" />
 
@@ -66,7 +66,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:text="@string/backup_export_desc"
-                android:textColor="@color/text_secondary"
+                android:textColor="?attr/psTextSecondary"
                 android:textSize="13sp" />
 
             <LinearLayout
@@ -110,7 +110,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/backup_restore_title"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/psTextPrimary"
                 android:textSize="17sp"
                 android:textStyle="bold" />
 
@@ -119,7 +119,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:text="@string/backup_restore_desc"
-                android:textColor="@color/text_secondary"
+                android:textColor="?attr/psTextSecondary"
                 android:textSize="13sp" />
 
             <Button
@@ -146,7 +146,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/backup_cloud_note"
-                android:textColor="@color/accent_amber"
+                android:textColor="?attr/psTextGold"
                 android:textSize="13.5sp"
                 android:textStyle="bold" />
         </LinearLayout>

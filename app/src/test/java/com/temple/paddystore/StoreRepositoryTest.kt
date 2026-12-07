@@ -23,6 +23,7 @@ import com.temple.paddystore.report.ReportGenerator
 import com.temple.paddystore.ui.MainActivity
 import com.temple.paddystore.ui.MillingDetailActivity
 import com.temple.paddystore.util.LocaleHelper
+import com.temple.paddystore.util.ThemeHelper
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -463,6 +464,70 @@ class StoreRepositoryTest {
         assertNotNull(activity.findViewById<View>(R.id.btn_settings_lang_en))
         langSiBtn.performClick()
         assertEquals(LocaleHelper.LANG_SI, LocaleHelper.getLanguage(context))
+    }
+
+    @Test
+    fun themeSwitcherInSettingsDefaultsToCurrentAndSupportsLightAndDarkAmoled() {
+        assertEquals(ThemeHelper.THEME_DEFAULT, ThemeHelper.getTheme(context))
+
+        val defCtrl = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val defAct = defCtrl.get()
+        layoutWindow(defAct)
+        assertEquals(0xFFF8F6F1.toInt(), ThemeHelper.resolveColor(defAct, R.attr.psBgPage))
+        assertEquals(0xFFFBF7EE.toInt(), ThemeHelper.resolveColor(defAct, R.attr.psBgHeader))
+        assertEquals(0xFF231F1D.toInt(), ThemeHelper.resolveColor(defAct, R.attr.psTextPrimary))
+
+        // Open Settings via top gear icon and confirm all 3 theme buttons exist
+        defAct.findViewById<View>(R.id.btn_header_settings).performClick()
+        layoutWindow(defAct)
+        assertEquals("Settings", defAct.findViewById<TextView>(R.id.header_section_title).text.toString())
+        assertNotNull(defAct.findViewById<View>(R.id.btn_settings_theme_default))
+        val lightBtn = defAct.findViewById<View>(R.id.btn_settings_theme_light)
+        assertNotNull(lightBtn)
+
+        // Switch to Light theme and simulate Activity recreation
+        lightBtn.performClick()
+        assertEquals(ThemeHelper.THEME_LIGHT, ThemeHelper.getTheme(context))
+        val lightState = Bundle()
+        defCtrl.saveInstanceState(lightState)
+
+        val lightCtrl = Robolectric.buildActivity(MainActivity::class.java).setup(lightState)
+        val lightAct = lightCtrl.get()
+        layoutWindow(lightAct)
+        assertEquals(0xFFF3F5F8.toInt(), ThemeHelper.resolveColor(lightAct, R.attr.psBgPage))
+        assertEquals(0xFFFFFFFF.toInt(), ThemeHelper.resolveColor(lightAct, R.attr.psBgHeader))
+        assertEquals(0xFF0F172A.toInt(), ThemeHelper.resolveColor(lightAct, R.attr.psTextPrimary))
+        assertTrue(lightAct.findViewById<View>(R.id.btn_settings_theme_amoled).isShown)
+
+        // Switch to Dark AMOLED theme and simulate Activity recreation
+        lightAct.findViewById<View>(R.id.btn_settings_theme_amoled).performClick()
+        assertEquals(ThemeHelper.THEME_AMOLED, ThemeHelper.getTheme(context))
+        val amoledState = Bundle()
+        lightCtrl.saveInstanceState(amoledState)
+
+        val amoledCtrl = Robolectric.buildActivity(MainActivity::class.java).setup(amoledState)
+        val amoledAct = amoledCtrl.get()
+        layoutWindow(amoledAct)
+        assertEquals(0xFF000000.toInt(), ThemeHelper.resolveColor(amoledAct, R.attr.psBgPage))
+        assertEquals(0xFF000000.toInt(), ThemeHelper.resolveColor(amoledAct, R.attr.psBgHeader))
+        assertEquals(0xFF0D0D0D.toInt(), ThemeHelper.resolveColor(amoledAct, R.attr.psBgCard))
+        assertEquals(0xFFF5F5F5.toInt(), ThemeHelper.resolveColor(amoledAct, R.attr.psTextPrimary))
+
+        // Verify MillingDetailActivity also inherits Dark AMOLED theme cleanly
+        assertTrue(repo.addPaddyIn("2026-12-01", "2026-11-20", "Nadu", 500.0, 10L) is OpResult.Success)
+        assertTrue(repo.addMilling("2026-12-02", 200.0, 4L, 130.0, 10.0, 4L, false) is OpResult.Success)
+        val millingId = repo.getRecentMillings(1).first().id
+        val detailAct = Robolectric.buildActivity(
+            MillingDetailActivity::class.java,
+            Intent(context, MillingDetailActivity::class.java).apply {
+                putExtra(MillingDetailActivity.EXTRA_MILLING_ID, millingId)
+            }
+        ).setup().get()
+        assertEquals(0xFF000000.toInt(), ThemeHelper.resolveColor(detailAct, R.attr.psBgPage))
+
+        // Restore Default theme cleanly
+        amoledAct.findViewById<View>(R.id.btn_settings_theme_default).performClick()
+        assertEquals(ThemeHelper.THEME_DEFAULT, ThemeHelper.getTheme(context))
     }
 
     @Test
