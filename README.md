@@ -1,11 +1,19 @@
-# Paddy Store
+# Paddy Store (`v1.16`)
 
-A lean, fully offline Android stock-keeping application in Kotlin for managing a temple's paddy and rice store. Built with native Android views (`Activity`, `RecyclerView`, `SQLiteOpenHelper`) with zero heavy UI frameworks and zero network permissions.
+A bilingual (English / සිංහල) temple paddy and rice store stock-keeping ledger for **Android** (Kotlin + SQLite) and **Windows** (100% native Rust `eframe`/`egui` + bundled SQLite) with instant **View-Only Mode**, **Cloud Firestore** live sync, offline persistence, and **Editor Login** for authorized devices.
 
-- **Min SDK**: 26 (Android 8.0)
-- **Target SDK**: 34 (Android 14)
-- **APK Size**: ~802 KB (821,072 bytes; minified & resource-shrunk release build)
-- **Offline & Private**: Zero permissions requested, no `INTERNET` permission, `android:allowBackup="false"`, only the launcher activity exported.
+## Downloads (`v1.16`)
+
+| Platform | Download | Details |
+| --- | --- | --- |
+| **Android App** | **[Download PaddyStore-signed.apk](https://github.com/demitha-droid/paddy-app/raw/main/release/PaddyStore-signed.apk)** | Android 8.0+ (Min SDK 26 / Target SDK 34) · Signed APK · `2.23 MB` (`2,336,147 bytes`) |
+| **Windows Installer** | **[Download PaddyStore-Setup.exe](https://github.com/demitha-droid/paddy-app/raw/main/release/PaddyStore-Setup.exe)** | Windows 10/11 64-bit · Standalone Rust installer & uninstaller · `6.59 MB` (`6,906,880 bytes`) |
+
+> **Note:** Both builds open straight into the live dashboard in **View-Only Mode** with no registration or login required. Authorized editors can unlock adding, editing, milling, and deleting via **Editor Login** (verified against `editors/{uid}` in Cloud Firestore).
+
+- **Live Sync & Offline Support**: Uses shared config ([`firebase-config.example.json`](firebase-config.example.json) -> local gitignored `firebase-config.json`) and [`firestore.rules`](firestore.rules) with Firestore offline cache + SQLite storage.
+- **Themes**: Switch between **Warm Ceremonial (Default)**, **Light**, and **True AMOLED (`#000000`)**.
+- **Privacy**: No analytics, no ads, `android:allowBackup="false"`, and only authorized editors can write to `stores/main/`.
 
 ---
 
@@ -132,3 +140,15 @@ Indexes are created on `ledger(date)`, `ledger(commodity)`, `ledger(milling_id)`
   ```
   Pre-built signed release APK: `release/PaddyStore-signed.apk` (also `app/build/outputs/apk/release/app-release.apk`).
   Always reuse the same keystore and increment `versionCode` in `app/build.gradle.kts` so future APK updates install over the existing app without uninstalling.
+- **Windows Rust App & Standalone Installer**:
+  ```powershell
+  cd windows
+  cargo test --offline
+  cargo build --release --offline
+  cd installer
+  cargo test --offline --target-dir ..\target
+  cargo build --release --offline --target-dir ..\target
+  ```
+  Pre-built Windows standalone installer: `release/PaddyStore-Setup.exe`.
+- **Firebase Configuration**:
+  Copy `firebase-config.example.json` to `firebase-config.json` (gitignored) and populate your Firebase project credentials before building releases.
