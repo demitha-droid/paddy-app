@@ -5,42 +5,78 @@
     android:background="@color/bg_page"
     android:orientation="vertical">
 
-    <!-- Soft Ivory Header -->
+    <!-- Design #3: Serene Lotus Divider + Context Title & Date + Settings Gear & Language Pill -->
     <LinearLayout
+        android:id="@+id/top_header_bar"
         android:layout_width="match_parent"
-        android:layout_height="52dp"
+        android:layout_height="wrap_content"
         android:background="@color/bg_header_ivory"
         android:gravity="center_vertical"
+        android:minHeight="54dp"
         android:orientation="horizontal"
         android:paddingStart="12dp"
-        android:paddingEnd="12dp">
+        android:paddingTop="8dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="8dp">
 
-        <FrameLayout
-            android:layout_width="36dp"
-            android:layout_height="36dp"
-            android:background="@drawable/bg_logo_badge_ivory"
-            android:padding="2dp">
+        <ImageView
+            android:id="@+id/header_lotus_icon"
+            android:layout_width="28dp"
+            android:layout_height="20dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_lotus_petal" />
 
-            <ImageView
-                android:id="@+id/header_app_logo"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:contentDescription="@string/app_name"
-                android:scaleType="centerCrop"
-                android:src="@drawable/ic_app_logo" />
-        </FrameLayout>
-
-        <TextView
-            android:id="@+id/header_app_title"
+        <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="10dp"
+            android:layout_marginEnd="8dp"
             android:layout_weight="1"
-            android:singleLine="true"
-            android:text="@string/app_name"
-            android:textColor="@color/text_primary"
-            android:textSize="19sp"
-            android:textStyle="bold" />
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/header_section_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:singleLine="true"
+                android:text="@string/header_overview"
+                android:textColor="@color/text_primary"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/header_date_subtitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:singleLine="true"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <FrameLayout
+            android:id="@+id/btn_header_settings"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/bg_header_icon_circle"
+            android:clickable="true"
+            android:contentDescription="@string/tab_settings"
+            android:focusable="true">
+
+            <ImageView
+                android:id="@+id/icon_header_settings"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_gravity="center"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_header_settings" />
+        </FrameLayout>
 
         <Button
             android:id="@+id/btn_lang_switch"
@@ -58,87 +94,12 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Thin Shadvarna Flag Hairline Ribbon -->
-    <LinearLayout
-        android:id="@+id/shadvarna_ribbon"
+    <!-- Serene Warm Hairline Divider -->
+    <View
+        android:id="@+id/header_divider"
         android:layout_width="match_parent"
-        android:layout_height="4dp"
-        android:orientation="horizontal">
-
-        <View
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:background="@color/shad_blue" />
-
-        <View
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:background="@color/shad_gold" />
-
-        <View
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:background="@color/shad_crimson" />
-
-        <View
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:background="@color/shad_white" />
-
-        <View
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:background="@color/shad_orange" />
-
-        <View
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:background="@drawable/bg_shadvarna_prabha" />
-    </LinearLayout>
-
-    <!-- Active Sub-Section Strip (shown when in More sections) -->
-    <LinearLayout
-        android:id="@+id/active_section_banner"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@color/bg_tab_bar"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="14dp"
-        android:paddingTop="8dp"
-        android:paddingEnd="12dp"
-        android:paddingBottom="8dp"
-        android:visibility="gone">
-
-        <TextView
-            android:id="@+id/active_section_title"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:textColor="@color/text_primary"
-            android:textSize="15sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/btn_banner_more"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_btn_secondary"
-            android:paddingStart="12dp"
-            android:paddingTop="5dp"
-            android:paddingEnd="12dp"
-            android:paddingBottom="5dp"
-            android:text="@string/more_menu_title"
-            android:textColor="@color/shad_blue"
-            android:textSize="12.5sp"
-            android:textStyle="bold" />
-    </LinearLayout>
+        android:layout_height="1dp"
+        android:background="@color/border_header_divider" />
 
     <!-- Section Host + Big-Thumb More Menu Sheet -->
     <FrameLayout

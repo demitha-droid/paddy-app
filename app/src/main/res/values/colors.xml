@@ -10,6 +10,7 @@
     <color name="bg_soft_green">#F0F5FC</color>
     <color name="bg_soft_amber">#FFF5D6</color>
     <color name="border_subtle">#DDD4C7</color>
+    <color name="border_header_divider">#E2D7C5</color>
 
     <!-- Floating Charcoal Dock -->
     <color name="dock_charcoal">#2C2623</color>

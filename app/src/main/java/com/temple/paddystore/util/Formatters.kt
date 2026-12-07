@@ -26,6 +26,11 @@ object Formatters {
 
     fun todayIso(): String = LocalDate.now().format(dateFormatter)
 
+    fun formatHeaderDate(locale: Locale, date: LocalDate = LocalDate.now()): String {
+        val fmt = DateTimeFormatter.ofPattern("EEE, d MMM yyyy", locale)
+        return date.format(fmt)
+    }
+
     fun formatKg(kg: Double): String {
         val clean = Validation.roundKg(kg)
         return kgFormat.format(clean)

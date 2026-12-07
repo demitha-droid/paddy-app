@@ -28,8 +28,8 @@ android {
         applicationId = "com.temple.paddystore"
         minSdk = 26
         targetSdk = 34
-        versionCode = 11
-        versionName = "1.10"
+        versionCode = 12
+        versionName = "1.11"
     }
 
     val storePath = signingProp("PADDY_STORE_FILE", "PADDY_STORE_FILE")

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">වී ගබඩාව</string>
+    <string name="header_overview">ගබඩා පුවරුව</string>
     <string name="switch_lang_button">English</string>
     <string name="switch_lang_desc">භාෂාව මාරු කරන්න</string>
 

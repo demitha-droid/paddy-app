@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Paddy Store</string>
+    <string name="header_overview">Store Overview</string>
     <string name="switch_lang_button">සිංහල</string>
     <string name="switch_lang_desc">Switch language</string>
 

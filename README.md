@@ -4,14 +4,14 @@ A lean, fully offline Android stock-keeping application in Kotlin for managing a
 
 - **Min SDK**: 26 (Android 8.0)
 - **Target SDK**: 34 (Android 14)
-- **APK Size**: ~619 KB (634,236 bytes; minified & resource-shrunk release build)
+- **APK Size**: ~566 KB (579,869 bytes; minified & resource-shrunk release build)
 - **Offline & Private**: Zero permissions requested, no `INTERNET` permission, `android:allowBackup="false"`, only the launcher activity exported.
 
 ---
 
 ## Screens & Navigation
 
-The app opens directly on the **Home Dashboard** under a **Shadvarna Ceremonial** theme (soft ivory top bar with a 4dp Buddhist Flag hairline ribbon, warm temple sandstone canvas, a **2x2 color-coded stock bento grid** for Paddy, Rice, Rice Dust, and Husk, an expanded **Recent History** feed, a **15,000 kg machine service meter**, and oversized big-thumb controls). The ivory header displays the **Dharma Wheel & Golden Lotus** emblem alongside a gold-outlined **English / සිංහල** pill switcher, a **floating charcoal bottom capsule** (**Home**, **Milling**, **More**) with vector icons opens all 11 sections cleanly, and pressing Back on any other tab returns to **Home** instead of closing the app:
+The app opens directly on the **Home Dashboard** under a **Shadvarna Ceremonial** theme (soft ivory top bar with a calm warm hairline divider, warm temple sandstone canvas, a **2x2 color-coded stock bento grid** for Paddy, Rice, Rice Dust, and Husk, an expanded **Recent History** feed, a **15,000 kg machine service meter**, and oversized big-thumb controls). The clean top bar displays a serene three-petal Shadvarna lotus motif beside the live active screen title (**Store Overview**, **Paddy**, **Rice**, etc.) and current date, paired on the right with a quick **Settings** gear button directly before the gold-outlined **English / සිංහල** pill switcher. A **floating charcoal bottom capsule** (**Home**, **Milling**, **More**) with vector icons opens all 11 sections cleanly, and pressing Back on any other tab returns to **Home** instead of closing the app:
 
 0. **Home Dashboard**
    - Shows all 4 live store stocks together (**Paddy**, **Rice**, **Rice Dust**, **Husk**) in Shadvarna-bordered tiles with quick **Correct** stock dialogs and tap-through navigation.

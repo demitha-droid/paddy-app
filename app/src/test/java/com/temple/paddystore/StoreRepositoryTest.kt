@@ -240,9 +240,17 @@ class StoreRepositoryTest {
         val activity = controller.get()
         layoutWindow(activity)
 
-        val headerLogo = activity.findViewById<View>(R.id.header_app_logo)
-        assertNotNull(headerLogo)
-        assertTrue(headerLogo.isShown)
+        val lotusIcon = activity.findViewById<View>(R.id.header_lotus_icon)
+        val headerTitle = activity.findViewById<TextView>(R.id.header_section_title)
+        val headerDate = activity.findViewById<TextView>(R.id.header_date_subtitle)
+        val headerSettings = activity.findViewById<View>(R.id.btn_header_settings)
+        val headerLang = activity.findViewById<View>(R.id.btn_lang_switch)
+        assertNotNull(lotusIcon)
+        assertTrue(lotusIcon.isShown)
+        assertEquals("Store Overview", headerTitle.text.toString())
+        assertTrue(headerDate.isShown && headerDate.text.isNotBlank())
+        assertTrue(headerSettings.isShown)
+        assertTrue(headerSettings.right <= headerLang.left)
 
         // Launch lands on Dashboard #1 showing all 4 store balances and 15,000 kg service meter
         val dashPaddyKg = activity.findViewById<TextView>(R.id.dash_paddy_kg)
@@ -259,9 +267,10 @@ class StoreRepositoryTest {
         assertEquals("0 bags", dashHuskBags.text.toString())
         assertEquals("0 / 15,000 kg", dashSvcRatio.text.toString())
 
-        // Clicking "+ Paddy In" on Dashboard opens the Paddy screen
+        // Clicking "+ Paddy In" on Dashboard opens the Paddy screen and updates header context title
         activity.findViewById<Button>(R.id.btn_dash_add_paddy).performClick()
         layoutWindow(activity)
+        assertEquals("Paddy", headerTitle.text.toString())
 
         val paddyBal = activity.findViewById<TextView>(R.id.paddy_balance_text)
         val homeRiceStock = activity.findViewById<TextView>(R.id.paddy_rice_stock_text)
@@ -322,12 +331,12 @@ class StoreRepositoryTest {
             activity.findViewById<TextView>(R.id.rice_left_live).text.toString()
         )
 
-        // Verify Shadvarna 6-band ribbon and More drawer behavior from Home tab
+        // Verify Design #3 top divider and More drawer behavior from Home tab
         activity.findViewById<View>(R.id.tab_dashboard).performClick()
         layoutWindow(activity)
-        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.shadvarna_ribbon).visibility)
+        assertEquals("Store Overview", headerTitle.text.toString())
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.header_divider).visibility)
         assertEquals(View.GONE, activity.findViewById<View>(R.id.more_scrim).visibility)
-        assertEquals(View.GONE, activity.findViewById<View>(R.id.active_section_banner).visibility)
         activity.findViewById<View>(R.id.tab_more).performClick()
         layoutWindow(activity)
         assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.more_scrim).visibility)
@@ -338,25 +347,31 @@ class StoreRepositoryTest {
         layoutWindow(activity)
         assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.more_scrim).visibility)
 
-        // Visit remaining tabs via More drawer cleanly
+        // Visit remaining tabs via More drawer cleanly and verify dynamic header context title
         val tabs = listOf(
-            R.id.tab_broken,
-            R.id.tab_husk,
-            R.id.tab_summary,
-            R.id.tab_history,
-            R.id.tab_report,
-            R.id.tab_backup
+            R.id.tab_broken to "Rice Dust",
+            R.id.tab_husk to "Husk",
+            R.id.tab_summary to "Summary",
+            R.id.tab_history to "History",
+            R.id.tab_report to "Report",
+            R.id.tab_backup to "Backup"
         )
-        for (tabId in tabs) {
+        for ((tabId, expectedTitle) in tabs) {
             activity.findViewById<View>(tabId).performClick()
             layoutWindow(activity)
             assertEquals(View.GONE, activity.findViewById<View>(R.id.more_scrim).visibility)
-            assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.active_section_banner).visibility)
+            assertEquals(expectedTitle, headerTitle.text.toString())
         }
         assertTrue(
             activity.findViewById<TextView>(R.id.backup_cloud_note_text).text.toString()
                 .contains("Google Drive")
         )
+
+        // Header gear icon navigates straight to Settings and updates header title
+        headerSettings.performClick()
+        layoutWindow(activity)
+        assertEquals("Settings", headerTitle.text.toString())
+        assertTrue(activity.findViewById<View>(R.id.btn_settings_lang_si).isShown)
 
         // MillingDetailActivity opens cleanly for milling #1
         val detailIntent = Intent(context, MillingDetailActivity::class.java).apply {
@@ -396,16 +411,19 @@ class StoreRepositoryTest {
         layoutWindow(siAct)
 
         assertEquals("English", siAct.findViewById<Button>(R.id.btn_lang_switch).text.toString())
-        assertEquals("වී ගබඩාව", siAct.findViewById<TextView>(R.id.header_app_title).text.toString())
+        assertEquals("සහල්", siAct.findViewById<TextView>(R.id.header_section_title).text.toString())
         assertEquals("වී", siAct.findViewById<TextView>(R.id.tab_paddy).text.toString())
         assertEquals("සහල්", siAct.findViewById<TextView>(R.id.tab_rice).text.toString())
         assertEquals("සහල් කුඩු", siAct.findViewById<TextView>(R.id.tab_broken).text.toString())
         assertEquals("දහයියා", siAct.findViewById<TextView>(R.id.tab_husk).text.toString())
 
-        // Verify Rice tab remained selected after recreate and Sinhala report generates cleanly
+        // Verify Rice tab remained selected after recreate, header shows Sinhala Overview on Home, and report works
         assertTrue(siAct.findViewById<TextView>(R.id.rice_balance_text).isShown)
         val siReport = ReportGenerator.generateCurrentReport(repo, siAct)
         assertTrue(siReport.contains("වී ගබඩාව - තොග වාර්තාව"))
+        siAct.findViewById<View>(R.id.tab_dashboard).performClick()
+        layoutWindow(siAct)
+        assertEquals("ගබඩා පුවරුව", siAct.findViewById<TextView>(R.id.header_section_title).text.toString())
 
         // Toggle back to English
         siAct.findViewById<Button>(R.id.btn_lang_switch).performClick()

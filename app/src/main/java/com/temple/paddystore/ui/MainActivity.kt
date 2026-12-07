@@ -46,8 +46,10 @@ class MainActivity : Activity() {
     private lateinit var container: FrameLayout
     private lateinit var dockMore: BottomDockTab
     private lateinit var moreScrim: View
-    private lateinit var activeSectionBanner: View
-    private lateinit var activeSectionTitle: TextView
+    private lateinit var headerSectionTitle: TextView
+    private lateinit var headerDateSubtitle: TextView
+    private lateinit var btnHeaderSettings: View
+    private lateinit var iconHeaderSettings: ImageView
 
     private val dockTabs = EnumMap<Section, BottomDockTab>(Section::class.java)
     private val moreTileViews = EnumMap<Section, TextView>(Section::class.java)
@@ -74,13 +76,20 @@ class MainActivity : Activity() {
             findViewById(R.id.label_tab_more)
         )
         moreScrim = findViewById(R.id.more_scrim)
-        activeSectionBanner = findViewById(R.id.active_section_banner)
-        activeSectionTitle = findViewById(R.id.active_section_title)
+        headerSectionTitle = findViewById(R.id.header_section_title)
+        headerDateSubtitle = findViewById(R.id.header_date_subtitle)
+        btnHeaderSettings = findViewById(R.id.btn_header_settings)
+        iconHeaderSettings = findViewById(R.id.icon_header_settings)
+        updateHeaderDate()
 
         autoBackup.onBackupWrittenListener = {
             if (activeSection == Section.BACKUP) {
                 controllers[Section.BACKUP]?.refresh()
             }
+        }
+
+        btnHeaderSettings.setOnClickListener {
+            switchSection(Section.SETTINGS)
         }
 
         findViewById<Button>(R.id.btn_lang_switch).setOnClickListener {
@@ -98,6 +107,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        updateHeaderDate()
         controllers[activeSection]?.refresh()
     }
 
@@ -146,7 +156,6 @@ class MainActivity : Activity() {
         }
         moreScrim.setOnClickListener { setMoreMenuVisible(false) }
         findViewById<View>(R.id.btn_more_close).setOnClickListener { setMoreMenuVisible(false) }
-        findViewById<View>(R.id.btn_banner_more).setOnClickListener { setMoreMenuVisible(true) }
     }
 
     private fun setMoreMenuVisible(visible: Boolean) {
@@ -244,12 +253,8 @@ class MainActivity : Activity() {
         val inMoreSection = target !in dockTabs
         styleDockTab(dockMore, inMoreSection)
 
-        if (inMoreSection) {
-            activeSectionBanner.visibility = View.VISIBLE
-            activeSectionTitle.text = moreTileViews[target]?.text ?: ""
-        } else {
-            activeSectionBanner.visibility = View.GONE
-        }
+        headerSectionTitle.setText(sectionTitleRes(target))
+        updateHeaderSettingsStyle(target == Section.SETTINGS)
 
         val controller = controllers[target] ?: createController(target).also {
             controllers[target] = it
@@ -260,6 +265,38 @@ class MainActivity : Activity() {
             ctrl.rootView.visibility = if (section == target) View.VISIBLE else View.GONE
         }
         controller.refresh()
+    }
+
+    private fun updateHeaderDate() {
+        headerDateSubtitle.text = Formatters.formatHeaderDate(LocaleHelper.getAppLocale(this))
+    }
+
+    private fun updateHeaderSettingsStyle(active: Boolean) {
+        btnHeaderSettings.setBackgroundResource(
+            if (active) R.drawable.bg_header_icon_circle_active else R.drawable.bg_header_icon_circle
+        )
+        iconHeaderSettings.setColorFilter(
+            ContextCompat.getColor(
+                this,
+                if (active) R.color.shad_gold_dark else R.color.text_secondary
+            )
+        )
+    }
+
+    private fun sectionTitleRes(section: Section): Int {
+        return when (section) {
+            Section.DASHBOARD -> R.string.header_overview
+            Section.PADDY -> R.string.tab_paddy
+            Section.RICE -> R.string.tab_rice
+            Section.BROKEN -> R.string.tab_broken
+            Section.HUSK -> R.string.tab_husk
+            Section.MILLING -> R.string.tab_milling
+            Section.SUMMARY -> R.string.tab_summary
+            Section.HISTORY -> R.string.tab_history
+            Section.REPORT -> R.string.tab_report
+            Section.BACKUP -> R.string.tab_backup
+            Section.SETTINGS -> R.string.tab_settings
+        }
     }
 
     private fun createController(section: Section): SectionController {
