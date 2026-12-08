@@ -8,6 +8,7 @@ mod formatters;
 mod i18n;
 mod models;
 mod report;
+mod sinhala_render;
 mod theme;
 mod validation;
 mod winhttp;
@@ -107,7 +108,7 @@ fn main() -> eframe::Result<()> {
     let mut viewport = egui::ViewportBuilder::default()
         .with_inner_size([1280.0, 820.0])
         .with_min_inner_size([860.0, 600.0])
-        .with_title("Paddy Store — වී ගබඩාව");
+        .with_title("Paddy Store");
 
     if let Some(icon) = load_app_icon() {
         viewport = viewport.with_icon(std::sync::Arc::new(icon));

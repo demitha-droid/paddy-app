@@ -5,8 +5,7 @@ use std::time::{Duration, Instant};
 use chrono::{Datelike, Local};
 use eframe::egui::epaint::PathShape;
 use eframe::egui::{
-    self, Align, Color32, Frame, Key, Label, Layout, Margin, Pos2, Rect, RichText, Rounding, Sense,
-    Stroke, Vec2,
+    self, Align, Color32, Frame, Key, Layout, Margin, Pos2, Rect, Rounding, Sense, Stroke, Vec2,
 };
 
 use crate::backup;
@@ -19,6 +18,7 @@ use crate::models::{
     StockBalances, ThemeMode,
 };
 use crate::report;
+use crate::sinhala_render;
 use crate::theme::{self, Palette};
 use crate::validation;
 
@@ -143,6 +143,9 @@ pub struct PaddyStoreApp {
 
     auto_backup_status: String,
     toast: Option<ToastState>,
+    pending_theme: Option<ThemeMode>,
+    applied_window_lang: Option<Lang>,
+    applied_window_theme: Option<ThemeMode>,
     screenshot_out: Option<PathBuf>,
     screenshot_frame: u8,
 }
@@ -228,6 +231,9 @@ impl PaddyStoreApp {
             cached_report_text: String::new(),
             auto_backup_status: String::new(),
             toast: None,
+            pending_theme: None,
+            applied_window_lang: None,
+            applied_window_theme: None,
             screenshot_out: parse_cli_arg("--screenshot-out").map(PathBuf::from),
             screenshot_frame: 0,
         };
@@ -236,9 +242,13 @@ impl PaddyStoreApp {
             app.section = match sec_name.as_str() {
                 "paddy" => Section::Paddy,
                 "rice" => Section::Rice,
+                "broken" => Section::Broken,
+                "husk" => Section::Husk,
                 "milling" => Section::Milling,
                 "summary" => Section::Summary,
                 "history" => Section::History,
+                "report" => Section::Report,
+                "backup" => Section::Backup,
                 "settings" => Section::Settings,
                 _ => Section::Dashboard,
             };
@@ -428,10 +438,10 @@ impl PaddyStoreApp {
         self.refresh_summary_and_report();
     }
 
-    fn switch_theme(&mut self, ctx: &egui::Context, mode: ThemeMode) {
-        self.prefs.theme = mode;
-        save_prefs(&self.data_dir, &self.prefs);
-        theme::apply_theme(ctx, mode);
+    fn request_theme_switch(&mut self, mode: ThemeMode) {
+        if self.prefs.theme != mode {
+            self.pending_theme = Some(mode);
+        }
     }
 
     fn open_correct_dialog(&mut self, commodity: Commodity) {
@@ -474,6 +484,28 @@ impl PaddyStoreApp {
 
 impl eframe::App for PaddyStoreApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if let Some(mode) = self.pending_theme.take() {
+            self.prefs.theme = mode;
+            save_prefs(&self.data_dir, &self.prefs);
+            theme::apply_theme(ctx, mode);
+            self.applied_window_theme = None;
+            ctx.request_repaint();
+        }
+
+        let cur_lang = self.lang();
+        if self.applied_window_lang != Some(cur_lang) {
+            self.applied_window_lang = Some(cur_lang);
+            ctx.send_viewport_cmd(egui::ViewportCommand::Title(
+                i18n::app_name(cur_lang).to_string(),
+            ));
+        }
+
+        if self.applied_window_theme != Some(self.prefs.theme) {
+            if theme::apply_windows_titlebar_theme(self.prefs.theme) {
+                self.applied_window_theme = Some(self.prefs.theme);
+            }
+        }
+
         self.process_firebase_events();
 
         if let Some(t) = &self.toast {
@@ -504,15 +536,15 @@ impl eframe::App for PaddyStoreApp {
         // Full-Height Left Navigation Sidebar
         egui::SidePanel::left("desktop_sidebar")
             .resizable(false)
-            .exact_width(226.0)
+            .exact_width(236.0)
             .frame(
                 Frame::none()
                     .fill(p.sidebar_bg)
                     .inner_margin(Margin::symmetric(14.0, 16.0))
-                    .stroke(Stroke::new(1.0_f32, p.divider.gamma_multiply(0.2))),
+                    .stroke(Stroke::new(1.0_f32, p.divider)),
             )
             .show(ctx, |ui| {
-                self.draw_sidebar(ctx, ui, &p);
+                self.draw_sidebar(ui, &p);
             });
 
         // Clean Top Action Header (for main content pane)
@@ -554,7 +586,7 @@ impl eframe::App for PaddyStoreApp {
                         .inner_margin(Margin::symmetric(14.0, 9.0))
                         .show(ui, |ui| {
                             ui.set_width(ui.available_width());
-                            ui.label(RichText::new(&toast.message).color(fg).strong());
+                            txt(ui, &toast.message, 13.5, true, fg);
                         });
                     ui.add_space(12.0);
                 }
@@ -579,7 +611,7 @@ impl eframe::App for PaddyStoreApp {
                             Section::History => self.draw_history(ui, &p),
                             Section::Report => self.draw_report(ui, &p),
                             Section::Backup => self.draw_backup(ui, &p),
-                            Section::Settings => self.draw_settings(ctx, ui, &p),
+                            Section::Settings => self.draw_settings(ui, &p),
                         }
                         ui.add_space(12.0);
                     });
@@ -620,7 +652,7 @@ impl eframe::App for PaddyStoreApp {
 }
 
 impl PaddyStoreApp {
-    fn draw_sidebar(&mut self, ctx: &egui::Context, ui: &mut egui::Ui, p: &Palette) {
+    fn draw_sidebar(&mut self, ui: &mut egui::Ui, p: &Palette) {
         let lang = self.lang();
 
         // Brand Identity (Serene 3-petal Lotus + App Name)
@@ -629,111 +661,131 @@ impl PaddyStoreApp {
             draw_lotus_emblem(ui.painter(), rect, p);
             ui.add_space(6.0);
             ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 1.0;
-                ui.label(
-                    RichText::new(i18n::app_name(lang))
-                        .size(16.5)
-                        .strong()
-                        .color(p.sidebar_text),
-                );
-                ui.label(
-                    RichText::new("Grain & Rice Ledger · v1.16")
-                        .size(11.0)
-                        .color(p.sidebar_muted),
-                );
+                ui.spacing_mut().item_spacing.y = 2.0;
+                txt(ui, i18n::app_name(lang), 16.5, true, p.sidebar_text);
+                txt(ui, i18n::sidebar_subtitle(lang), 11.0, false, p.sidebar_muted);
             });
         });
 
-        ui.add_space(16.0);
-        ui.label(
-            RichText::new(match lang {
-                Lang::En => "OPERATIONS",
-                Lang::Si => "මෙහෙයුම්",
-            })
-            .size(10.5)
-            .strong()
-            .color(p.sidebar_muted),
-        );
-        ui.add_space(4.0);
-
-        let ops: &[Section] = if self.is_editor {
-            &[
-                Section::Dashboard,
-                Section::Paddy,
-                Section::Rice,
-                Section::Broken,
-                Section::Husk,
-                Section::Milling,
-            ]
-        } else {
-            &[Section::Dashboard]
-        };
-        for &sec in ops {
-            if sidebar_nav_btn(ui, i18n::section_title(lang, sec), self.section == sec, p).clicked()
-            {
-                self.navigate_to(sec);
-            }
-        }
-
         ui.add_space(14.0);
-        ui.label(
-            RichText::new(match lang {
-                Lang::En => "RECORDS & TOOLS",
-                Lang::Si => "වාර්තා සහ මෙවලම්",
-            })
-            .size(10.5)
-            .strong()
-            .color(p.sidebar_muted),
-        );
-        ui.add_space(4.0);
 
-        let tools = [
-            Section::Summary,
-            Section::History,
-            Section::Report,
-            Section::Backup,
-            Section::Settings,
-        ];
-        for sec in tools {
-            if sidebar_nav_btn(ui, i18n::section_title(lang, sec), self.section == sec, p).clicked()
-            {
-                self.navigate_to(sec);
-            }
-        }
+        // Reserve space for pinned bottom Service Meter + Theme pills so nav never clips/collides
+        let footer_reserve = 104.0;
+        let nav_height = (ui.available_height() - footer_reserve).max(120.0);
+        egui::ScrollArea::vertical()
+            .id_salt("sidebar_nav_scroll")
+            .max_height(nav_height)
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                txt(
+                    ui,
+                    match lang {
+                        Lang::En => "OPERATIONS",
+                        Lang::Si => "මෙහෙයුම්",
+                    },
+                    10.5,
+                    true,
+                    p.sidebar_muted,
+                );
+                ui.add_space(4.0);
 
-        // Pin bottom quick theme & live service status cleanly to sidebar bottom
+                let ops: &[Section] = if self.is_editor {
+                    &[
+                        Section::Dashboard,
+                        Section::Paddy,
+                        Section::Rice,
+                        Section::Broken,
+                        Section::Husk,
+                        Section::Milling,
+                    ]
+                } else {
+                    &[Section::Dashboard]
+                };
+                for &sec in ops {
+                    if sidebar_nav_btn(ui, i18n::section_title(lang, sec), self.section == sec, p)
+                        .clicked()
+                    {
+                        self.navigate_to(sec);
+                    }
+                }
+
+                ui.add_space(14.0);
+                txt(
+                    ui,
+                    match lang {
+                        Lang::En => "RECORDS & TOOLS",
+                        Lang::Si => "වාර්තා සහ මෙවලම්",
+                    },
+                    10.5,
+                    true,
+                    p.sidebar_muted,
+                );
+                ui.add_space(4.0);
+
+                let tools = [
+                    Section::Summary,
+                    Section::History,
+                    Section::Report,
+                    Section::Backup,
+                    Section::Settings,
+                ];
+                for sec in tools {
+                    if sidebar_nav_btn(ui, i18n::section_title(lang, sec), self.section == sec, p)
+                        .clicked()
+                    {
+                        self.navigate_to(sec);
+                    }
+                }
+            });
+
+        // Pin bottom quick theme & live service status cleanly inside sidebar bounds
         ui.with_layout(Layout::bottom_up(Align::LEFT), |ui| {
             ui.add_space(2.0);
+            let avail_w = ui.available_width();
+            let gap = 6.0_f32;
+            let btn_w = ((avail_w - 2.0 * gap) / 3.0).floor().max(46.0);
             ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = gap;
                 let modes = [
-                    (ThemeMode::Default, "Warm"),
-                    (ThemeMode::Light, "Light"),
-                    (ThemeMode::Amoled, "AMOLED"),
+                    ThemeMode::Default,
+                    ThemeMode::Light,
+                    ThemeMode::Amoled,
                 ];
-                let btn_w = (ui.available_width() - 12.0) / 3.0;
-                for (m, lbl) in modes {
+                for m in modes {
+                    let lbl = i18n::theme_short_label(lang, m);
                     let active = self.prefs.theme == m;
                     let fill = if active {
                         p.sidebar_active_bg
                     } else {
-                        Color32::from_rgba_unmultiplied(255, 255, 255, 16)
+                        Color32::from_rgba_unmultiplied(255, 255, 255, 18)
+                    };
+                    let hover_fill = if active {
+                        p.sidebar_active_bg
+                    } else {
+                        Color32::from_rgba_unmultiplied(255, 255, 255, 32)
                     };
                     let fg = if active {
                         p.sidebar_active_fg
                     } else {
-                        p.sidebar_muted
+                        p.sidebar_text.gamma_multiply(0.85)
                     };
-                    if ui
-                        .add(
-                            egui::Button::new(RichText::new(lbl).size(11.0).color(fg))
-                                .fill(fill)
-                                .stroke(Stroke::NONE)
-                                .rounding(Rounding::same(8.0))
-                                .min_size(Vec2::new(btn_w, 26.0)),
-                        )
-                        .clicked()
+                    if styled_btn(
+                        ui,
+                        lbl,
+                        btn_w,
+                        28.0,
+                        8.0,
+                        fill,
+                        hover_fill,
+                        Stroke::NONE,
+                        11.0,
+                        active,
+                        fg,
+                    )
+                    .clicked()
                     {
-                        self.switch_theme(ctx, m);
+                        self.request_theme_switch(m);
                     }
                 }
             });
@@ -754,20 +806,17 @@ impl PaddyStoreApp {
                 .inner_margin(Margin::symmetric(10.0, 8.0))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.label(
-                        RichText::new(i18n::dash_service_title(lang))
-                            .size(11.0)
-                            .color(p.sidebar_muted),
-                    );
-                    ui.label(
-                        RichText::new(format!(
+                    txt(ui, i18n::dash_service_title(lang), 11.0, false, p.sidebar_muted);
+                    txt(
+                        ui,
+                        &format!(
                             "{} / 15,000 kg ({}%)",
                             formatters::format_kg(self.service_progress_kg),
                             pct
-                        ))
-                        .size(12.5)
-                        .strong()
-                        .color(dot_color),
+                        ),
+                        12.5,
+                        true,
+                        dot_color,
                     );
                 });
         });
@@ -778,43 +827,60 @@ impl PaddyStoreApp {
         let today_date = Local::now().date_naive();
         ui.horizontal(|ui| {
             if self.section != Section::Dashboard {
-                let back_btn = egui::Button::new(RichText::new("←").size(15.0).strong())
-                    .fill(p.pill_bg)
-                    .rounding(Rounding::same(8.0))
-                    .min_size(Vec2::new(34.0, 34.0));
-                if ui.add(back_btn).clicked() {
+                if styled_btn(
+                    ui,
+                    "←",
+                    34.0,
+                    34.0,
+                    8.0,
+                    p.pill_bg,
+                    p.card_alt_bg,
+                    Stroke::new(1.0_f32, p.card_stroke),
+                    15.0,
+                    true,
+                    p.text_primary,
+                )
+                .clicked()
+                {
                     self.navigate_to(Section::Dashboard);
                 }
-                ui.add_space(4.0);
+                ui.add_space(6.0);
             }
 
             ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 1.0;
-                ui.label(
-                    RichText::new(i18n::section_title(lang, self.section))
-                        .size(20.0)
-                        .strong()
-                        .color(p.text_primary),
+                ui.spacing_mut().item_spacing.y = 2.0;
+                txt(
+                    ui,
+                    i18n::section_title(lang, self.section),
+                    20.0,
+                    true,
+                    p.text_primary,
                 );
-                ui.label(
-                    RichText::new(formatters::format_header_date(lang, today_date))
-                        .size(12.5)
-                        .color(p.text_muted),
+                txt(
+                    ui,
+                    &formatters::format_header_date(lang, today_date),
+                    12.5,
+                    false,
+                    p.text_muted,
                 );
             });
 
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let lang_btn = egui::Button::new(
-                    RichText::new(i18n::switch_lang_button(lang))
-                        .size(13.0)
-                        .strong()
-                        .color(p.text_primary),
+                if styled_btn(
+                    ui,
+                    i18n::switch_lang_button(lang),
+                    88.0,
+                    34.0,
+                    17.0,
+                    p.pill_bg,
+                    p.card_alt_bg,
+                    Stroke::new(1.0_f32, p.card_stroke),
+                    13.0,
+                    true,
+                    p.text_primary,
                 )
-                .fill(p.pill_bg)
-                .stroke(Stroke::new(1.0_f32, p.card_stroke))
-                .rounding(Rounding::same(18.0))
-                .min_size(Vec2::new(82.0, 34.0));
-                if ui.add(lang_btn).clicked() {
+                .clicked()
+                {
                     let next = match lang {
                         Lang::En => Lang::Si,
                         Lang::Si => Lang::En,
@@ -825,17 +891,22 @@ impl PaddyStoreApp {
                 ui.add_space(6.0);
 
                 if self.is_editor {
-                    let sign_out_btn = egui::Button::new(
-                        RichText::new(i18n::editor_sign_out_btn(lang))
-                            .size(12.5)
-                            .strong()
-                            .color(p.text_primary),
+                    let sign_out_w = if lang == Lang::Si { 100.0 } else { 86.0 };
+                    if styled_btn(
+                        ui,
+                        i18n::editor_sign_out_btn(lang),
+                        sign_out_w,
+                        34.0,
+                        17.0,
+                        p.pill_bg,
+                        p.card_alt_bg,
+                        Stroke::new(1.0_f32, p.card_stroke),
+                        12.5,
+                        true,
+                        p.text_primary,
                     )
-                    .fill(p.pill_bg)
-                    .stroke(Stroke::new(1.0_f32, p.card_stroke))
-                    .rounding(Rounding::same(16.0))
-                    .min_size(Vec2::new(82.0, 34.0));
-                    if ui.add(sign_out_btn).clicked() {
+                    .clicked()
+                    {
                         self.firebase.sign_out();
                     }
 
@@ -844,27 +915,33 @@ impl PaddyStoreApp {
                         .fill(p.accent_green.gamma_multiply(0.14))
                         .stroke(Stroke::new(1.0_f32, p.accent_green.gamma_multiply(0.5)))
                         .rounding(Rounding::same(16.0))
-                        .inner_margin(Margin::symmetric(12.0, 7.0))
+                        .inner_margin(Margin::symmetric(12.0, 6.0))
                         .show(ui, |ui| {
-                            ui.label(
-                                RichText::new(i18n::editor_badge_active(lang))
-                                    .size(12.5)
-                                    .strong()
-                                    .color(p.accent_green),
+                            txt(
+                                ui,
+                                i18n::editor_badge_active(lang),
+                                12.5,
+                                true,
+                                p.accent_green,
                             );
                         });
                 } else {
-                    let login_btn = egui::Button::new(
-                        RichText::new(i18n::editor_login_btn(lang))
-                            .size(12.5)
-                            .strong()
-                            .color(p.text_secondary),
+                    let login_w = if lang == Lang::Si { 164.0 } else { 112.0 };
+                    if styled_btn(
+                        ui,
+                        i18n::editor_login_btn(lang),
+                        login_w,
+                        34.0,
+                        17.0,
+                        p.pill_bg,
+                        p.card_alt_bg,
+                        Stroke::new(1.0_f32, p.card_stroke),
+                        12.5,
+                        true,
+                        p.text_secondary,
                     )
-                    .fill(p.pill_bg)
-                    .stroke(Stroke::new(1.0_f32, p.card_stroke))
-                    .rounding(Rounding::same(16.0))
-                    .min_size(Vec2::new(104.0, 34.0));
-                    if ui.add(login_btn).clicked() {
+                    .clicked()
+                    {
                         self.open_editor_login();
                     }
                 }
@@ -977,36 +1054,27 @@ impl PaddyStoreApp {
             };
 
             ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new(i18n::dash_service_title(lang))
-                        .size(15.5)
-                        .strong()
-                        .color(p.text_primary),
-                );
+                txt(ui, i18n::dash_service_title(lang), 15.5, true, p.text_primary);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     Frame::none()
                         .fill(meter_color.gamma_multiply(0.16))
                         .rounding(Rounding::same(10.0))
                         .inner_margin(Margin::symmetric(8.0, 3.0))
                         .show(ui, |ui| {
-                            ui.label(
-                                RichText::new(format!("{}%", pct))
-                                    .size(12.0)
-                                    .strong()
-                                    .color(meter_color),
-                            );
+                            txt(ui, &format!("{}%", pct), 12.0, true, meter_color);
                         });
                 });
             });
             ui.add_space(8.0);
-            ui.label(
-                RichText::new(format!(
+            txt(
+                ui,
+                &format!(
                     "{} / 15,000 kg",
                     formatters::format_kg(self.service_progress_kg)
-                ))
-                .size(20.0)
-                .strong()
-                .color(p.text_primary),
+                ),
+                20.0,
+                true,
+                p.text_primary,
             );
             ui.add_space(8.0);
 
@@ -1025,7 +1093,6 @@ impl PaddyStoreApp {
                     .rect_filled(fill_rect, Rounding::same(6.0), meter_color);
             }
             ui.add_space(8.0);
-
             let status_text = if self.service_progress_kg >= MACHINE_SERVICE_INTERVAL_KG {
                 let over =
                     formatters::format_kg(self.service_progress_kg - MACHINE_SERVICE_INTERVAL_KG);
@@ -1039,7 +1106,7 @@ impl PaddyStoreApp {
                     formatters::format_kg(MACHINE_SERVICE_INTERVAL_KG - self.service_progress_kg);
                 i18n::dash_service_remaining(lang, &rem, pct)
             };
-            ui.label(RichText::new(status_text).size(12.5).color(meter_color));
+            txt(ui, &status_text, 12.5, false, meter_color);
         });
 
         ui.add_space(14.0);
@@ -1055,24 +1122,9 @@ impl PaddyStoreApp {
                 now.year()
             );
             ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new(month_heading)
-                        .size(15.0)
-                        .strong()
-                        .color(p.text_primary),
-                );
+                txt(ui, &month_heading, 15.0, true, p.text_primary);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui
-                        .add(
-                            egui::Button::new(
-                                RichText::new(i18n::dash_history_view_all(lang))
-                                    .size(12.5)
-                                    .color(p.accent_gold)
-                                    .strong(),
-                            )
-                            .frame(false),
-                        )
-                        .clicked()
+                    if text_link_btn(ui, i18n::dash_history_view_all(lang), p.accent_gold).clicked()
                     {
                         self.navigate_to(Section::Summary);
                     }
@@ -1134,24 +1186,9 @@ impl PaddyStoreApp {
             ui.set_width(ui.available_width());
             ui.set_min_height(352.0);
             ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new(i18n::dash_history_title(lang))
-                        .size(15.5)
-                        .strong()
-                        .color(p.text_primary),
-                );
+                txt(ui, i18n::dash_history_title(lang), 15.5, true, p.text_primary);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui
-                        .add(
-                            egui::Button::new(
-                                RichText::new(i18n::dash_history_view_all(lang))
-                                    .size(12.5)
-                                    .color(p.accent_gold)
-                                    .strong(),
-                            )
-                            .frame(false),
-                        )
-                        .clicked()
+                    if text_link_btn(ui, i18n::dash_history_view_all(lang), p.accent_gold).clicked()
                     {
                         self.navigate_to(Section::History);
                     }
@@ -1162,11 +1199,7 @@ impl PaddyStoreApp {
             if self.recent_history.is_empty() {
                 ui.add_space(18.0);
                 ui.vertical_centered(|ui| {
-                    ui.label(
-                        RichText::new(i18n::dash_history_empty(lang))
-                            .size(13.5)
-                            .color(p.text_muted),
-                    );
+                    txt(ui, i18n::dash_history_empty(lang), 13.5, false, p.text_muted);
                 });
                 ui.add_space(18.0);
             } else {
@@ -1361,7 +1394,7 @@ impl PaddyStoreApp {
             .show(ui, |ui| {
                 let row_w = ui.available_width();
                 ui.set_width(row_w);
-                let qty_w = 148.0_f32.min(row_w * 0.34);
+                let qty_w = 186.0_f32.min(row_w * 0.40);
                 let date_w = 82.0_f32;
                 let mid_w = (row_w - qty_w - date_w - 16.0).max(80.0);
 
@@ -1370,24 +1403,16 @@ impl PaddyStoreApp {
                         Vec2::new(date_w, 22.0),
                         Layout::left_to_right(Align::Center),
                         |ui| {
-                            ui.label(RichText::new(date_str).size(12.0).color(p.text_muted));
+                            txt(ui, &date_str, 12.0, false, p.text_muted);
                         },
                     );
                     ui.allocate_ui_with_layout(
                         Vec2::new(mid_w, 0.0),
                         Layout::top_down(Align::LEFT),
                         |ui| {
-                            ui.add(
-                                Label::new(RichText::new(title).size(13.0).color(p.text_primary))
-                                    .truncate(),
-                            );
+                            txt_trunc(ui, &title, 13.0, false, p.text_primary);
                             if !sub_note.is_empty() {
-                                ui.add(
-                                    Label::new(
-                                        RichText::new(sub_note).size(11.5).color(p.text_muted),
-                                    )
-                                    .truncate(),
-                                );
+                                txt_trunc(ui, &sub_note, 11.5, false, p.text_muted);
                             }
                         },
                     );
@@ -1395,12 +1420,7 @@ impl PaddyStoreApp {
                         Vec2::new(qty_w, 22.0),
                         Layout::right_to_left(Align::Center),
                         |ui| {
-                            ui.label(
-                                RichText::new(amount_text)
-                                    .size(13.0)
-                                    .strong()
-                                    .color(amount_color),
-                            );
+                            txt_trunc(ui, &amount_text, 13.0, true, amount_color);
                         },
                     );
                 });
@@ -1434,12 +1454,7 @@ impl PaddyStoreApp {
         let lang = self.lang();
         card_frame(p).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(
-                RichText::new(i18n::dash_history_title(lang))
-                    .size(15.0)
-                    .strong()
-                    .color(p.text_primary),
-            );
+            txt(ui, i18n::dash_history_title(lang), 15.0, true, p.text_primary);
             ui.add_space(8.0);
             let matching: Vec<HistoryItem> = self
                 .full_history
@@ -1449,11 +1464,7 @@ impl PaddyStoreApp {
                 .cloned()
                 .collect();
             if matching.is_empty() {
-                ui.label(
-                    RichText::new(i18n::dash_history_empty(lang))
-                        .size(13.0)
-                        .color(p.text_muted),
-                );
+                txt(ui, i18n::dash_history_empty(lang), 13.0, false, p.text_muted);
             } else {
                 for (i, item) in matching.iter().enumerate() {
                     if i > 0 {
@@ -1701,21 +1712,23 @@ impl PaddyStoreApp {
                             ui.add_space(6.0);
                             let rem = validation::round_kg(app.balances.rice_kg - req);
                             if rem >= -validation::EPSILON {
-                                ui.label(
-                                    RichText::new(i18n::preview_rice_after(
+                                txt(
+                                    ui,
+                                    &i18n::preview_rice_after(
                                         lang,
                                         &formatters::format_kg_unit(rem.max(0.0)),
-                                    ))
-                                    .size(13.5)
-                                    .strong()
-                                    .color(p.accent_green),
+                                    ),
+                                    13.5,
+                                    true,
+                                    p.accent_green,
                                 );
                             } else {
-                                ui.label(
-                                    RichText::new(i18n::preview_rice_negative(lang))
-                                        .size(13.5)
-                                        .strong()
-                                        .color(p.accent_crimson),
+                                txt(
+                                    ui,
+                                    i18n::preview_rice_negative(lang),
+                                    13.5,
+                                    true,
+                                    p.accent_crimson,
                                 );
                             }
                         }
@@ -2082,7 +2095,10 @@ impl PaddyStoreApp {
                 });
 
                 ui.add_space(10.0);
-                ui.checkbox(&mut app.mill_service_done, i18n::field_service_done(lang));
+                ui.horizontal(|ui| {
+                    ui.checkbox(&mut app.mill_service_done, "");
+                    txt(ui, i18n::field_service_done(lang), 13.5, false, p.text_primary);
+                });
                 ui.add_space(12.0);
 
                 if primary_btn(ui, i18n::save_milling_btn(lang), ui.available_width(), p).clicked()
@@ -2273,7 +2289,7 @@ impl PaddyStoreApp {
                         ),
                         SummaryMode::Yearly => format!("{}", self.summary_year),
                     };
-                    ui.label(RichText::new(label).size(16.0).strong().color(p.text_primary));
+                    txt(ui, &label, 16.0, true, p.text_primary);
                     if small_pill_btn(ui, "<", p).clicked() {
                         match self.summary_mode {
                             SummaryMode::Monthly => {
@@ -2390,21 +2406,40 @@ impl PaddyStoreApp {
         let lang = self.lang();
         card_frame(p).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.horizontal_wrapped(|ui| {
-                let filters = [
-                    (HistoryFilter::All, i18n::dash_history_view_all(lang)),
-                    (HistoryFilter::Paddy, i18n::commodity_label(lang, Commodity::Paddy)),
-                    (HistoryFilter::Rice, i18n::commodity_label(lang, Commodity::Rice)),
-                    (HistoryFilter::Broken, i18n::commodity_label(lang, Commodity::Broken)),
-                    (HistoryFilter::Husk, i18n::commodity_label(lang, Commodity::Husk)),
-                    (HistoryFilter::Milling, i18n::section_title(lang, Section::Milling)),
-                ];
-                for (f, lbl) in filters {
-                    let clean_lbl = lbl.trim_end_matches(" ->");
-                    if option_chip(ui, clean_lbl, self.history_filter == f, 102.0, p).clicked() {
-                        self.history_filter = f;
-                    }
-                }
+            ui.horizontal(|ui| {
+                let total_w = ui.available_width();
+                let search_w = 220.0_f32.min((total_w * 0.30).max(160.0));
+                let chips_w = (total_w - search_w - 12.0).max(260.0);
+
+                ui.allocate_ui_with_layout(
+                    Vec2::new(chips_w, 0.0),
+                    Layout::left_to_right(Align::Center),
+                    |ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            let filters = [
+                                (HistoryFilter::All, i18n::filter_all(lang)),
+                                (HistoryFilter::Paddy, i18n::commodity_label(lang, Commodity::Paddy)),
+                                (HistoryFilter::Rice, i18n::commodity_label(lang, Commodity::Rice)),
+                                (HistoryFilter::Broken, i18n::commodity_label(lang, Commodity::Broken)),
+                                (HistoryFilter::Husk, i18n::commodity_label(lang, Commodity::Husk)),
+                                (HistoryFilter::Milling, i18n::section_title(lang, Section::Milling)),
+                            ];
+                            for (f, lbl) in filters {
+                                let chip_w = if lang == Lang::Si && f == HistoryFilter::Broken {
+                                    114.0
+                                } else {
+                                    96.0
+                                };
+                                if option_chip(ui, lbl, self.history_filter == f, chip_w, p)
+                                    .clicked()
+                                {
+                                    self.history_filter = f;
+                                }
+                            }
+                        });
+                    },
+                );
+
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     Frame::none()
                         .fill(p.input_bg)
@@ -2412,12 +2447,22 @@ impl PaddyStoreApp {
                         .rounding(Rounding::same(8.0))
                         .inner_margin(Margin::symmetric(10.0, 6.0))
                         .show(ui, |ui| {
-                            ui.add(
+                            let resp = ui.add(
                                 egui::TextEdit::singleline(&mut self.history_search)
                                     .frame(false)
-                                    .hint_text("Search...")
-                                    .desired_width(210.0),
+                                    .desired_width(search_w - 22.0),
                             );
+                            if self.history_search.is_empty() && !resp.has_focus() {
+                                sinhala_render::paint_text_left(
+                                    ui,
+                                    Pos2::new(resp.rect.min.x + 2.0, resp.rect.center().y),
+                                    i18n::search_hint(lang),
+                                    13.0,
+                                    false,
+                                    p.text_muted,
+                                    resp.rect.width(),
+                                );
+                            }
                         });
                 });
             });
@@ -2433,11 +2478,7 @@ impl PaddyStoreApp {
                 .collect();
 
             if filtered.is_empty() {
-                ui.label(
-                    RichText::new(i18n::dash_history_empty(lang))
-                        .size(13.5)
-                        .color(p.text_muted),
-                );
+                txt(ui, i18n::dash_history_empty(lang), 13.5, false, p.text_muted);
             } else {
                 for (idx, item) in filtered.iter().enumerate() {
                     if idx > 0 {
@@ -2467,11 +2508,11 @@ impl PaddyStoreApp {
                     .inner_margin(Margin::same(14.0))
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
-                        ui.label(
-                            RichText::new(&app.cached_report_text)
-                                .monospace()
-                                .size(13.0)
-                                .color(p.text_primary),
+                        sinhala_render::show_report_text(
+                            ui,
+                            &app.cached_report_text,
+                            13.0,
+                            p.text_primary,
                         );
                     });
             });
@@ -2480,11 +2521,12 @@ impl PaddyStoreApp {
         let draw_actions = |app: &mut Self, ui: &mut egui::Ui| {
             card_frame(p).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(
-                    RichText::new(i18n::report_current_stock(lang))
-                        .size(15.0)
-                        .strong()
-                        .color(p.text_primary),
+                txt(
+                    ui,
+                    i18n::report_current_stock(lang),
+                    15.0,
+                    true,
+                    p.text_primary,
                 );
                 ui.add_space(8.0);
                 detail_kv(
@@ -2565,18 +2607,9 @@ impl PaddyStoreApp {
             card_frame(p).show(&mut cols[0], |ui| {
                 ui.set_width(ui.available_width());
                 ui.set_min_height(210.0);
-                ui.label(
-                    RichText::new(i18n::backup_auto_title(lang))
-                        .size(16.0)
-                        .strong()
-                        .color(p.text_primary),
-                );
+                txt(ui, i18n::backup_auto_title(lang), 16.0, true, p.text_primary);
                 ui.add_space(6.0);
-                ui.label(
-                    RichText::new(i18n::backup_auto_desc(lang))
-                        .size(13.5)
-                        .color(p.text_secondary),
-                );
+                txt(ui, i18n::backup_auto_desc(lang), 13.5, false, p.text_secondary);
                 ui.add_space(10.0);
                 Frame::none()
                     .fill(p.input_bg)
@@ -2585,11 +2618,11 @@ impl PaddyStoreApp {
                     .inner_margin(Margin::same(10.0))
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
-                        ui.label(
-                            RichText::new(&self.auto_backup_status)
-                                .monospace()
-                                .size(12.0)
-                                .color(p.text_muted),
+                        sinhala_render::show_report_text(
+                            ui,
+                            &self.auto_backup_status,
+                            12.0,
+                            p.text_muted,
                         );
                     });
             });
@@ -2597,18 +2630,9 @@ impl PaddyStoreApp {
             card_frame(p).show(&mut cols[1], |ui| {
                 ui.set_width(ui.available_width());
                 ui.set_min_height(210.0);
-                ui.label(
-                    RichText::new(i18n::backup_manual_title(lang))
-                        .size(16.0)
-                        .strong()
-                        .color(p.text_primary),
-                );
+                txt(ui, i18n::backup_manual_title(lang), 16.0, true, p.text_primary);
                 ui.add_space(6.0);
-                ui.label(
-                    RichText::new(i18n::backup_manual_desc(lang))
-                        .size(13.5)
-                        .color(p.text_secondary),
-                );
+                txt(ui, i18n::backup_manual_desc(lang), 13.5, false, p.text_secondary);
                 ui.add_space(16.0);
 
                 if primary_btn(ui, i18n::btn_export_backup(lang), ui.available_width(), p)
@@ -2659,30 +2683,30 @@ impl PaddyStoreApp {
         });
     }
 
-    fn draw_settings(&mut self, ctx: &egui::Context, ui: &mut egui::Ui, p: &Palette) {
+    fn draw_settings(&mut self, ui: &mut egui::Ui, p: &Palette) {
         let lang = self.lang();
         ui.columns(2, |cols| {
             card_frame(p).show(&mut cols[0], |ui| {
                 ui.set_width(ui.available_width());
-                ui.set_min_height(155.0);
-                ui.label(
-                    RichText::new(i18n::settings_language_title(lang))
-                        .size(16.0)
-                        .strong()
-                        .color(p.text_primary),
-                );
+                ui.set_min_height(152.0);
+                txt(ui, i18n::settings_language_title(lang), 16.0, true, p.text_primary);
                 ui.add_space(6.0);
-                ui.label(
-                    RichText::new(i18n::settings_language_desc(lang))
-                        .size(13.5)
-                        .color(p.text_secondary),
+                ui.allocate_ui_with_layout(
+                    Vec2::new(ui.available_width(), 42.0),
+                    Layout::top_down(Align::LEFT),
+                    |ui| {
+                        txt(ui, i18n::settings_language_desc(lang), 13.5, false, p.text_secondary);
+                    },
                 );
-                ui.add_space(14.0);
-                ui.columns(2, |c| {
-                    if option_chip(&mut c[0], "English", lang == Lang::En, 0.0, p).clicked() {
+                ui.add_space(10.0);
+                let gap = 8.0_f32;
+                let w2 = ((ui.available_width() - gap) / 2.0).floor().max(80.0);
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = gap;
+                    if option_chip(ui, "English", lang == Lang::En, w2, p).clicked() {
                         self.switch_lang(Lang::En);
                     }
-                    if option_chip(&mut c[1], "සිංහල", lang == Lang::Si, 0.0, p).clicked() {
+                    if option_chip(ui, "සිංහල", lang == Lang::Si, w2, p).clicked() {
                         self.switch_lang(Lang::Si);
                     }
                 });
@@ -2690,35 +2714,32 @@ impl PaddyStoreApp {
 
             card_frame(p).show(&mut cols[1], |ui| {
                 ui.set_width(ui.available_width());
-                ui.set_min_height(155.0);
-                ui.label(
-                    RichText::new(i18n::settings_theme_title(lang))
-                        .size(16.0)
-                        .strong()
-                        .color(p.text_primary),
-                );
+                ui.set_min_height(152.0);
+                txt(ui, i18n::settings_theme_title(lang), 16.0, true, p.text_primary);
                 ui.add_space(6.0);
-                ui.label(
-                    RichText::new(i18n::settings_theme_desc(lang))
-                        .size(13.5)
-                        .color(p.text_secondary),
+                ui.allocate_ui_with_layout(
+                    Vec2::new(ui.available_width(), 42.0),
+                    Layout::top_down(Align::LEFT),
+                    |ui| {
+                        txt(ui, i18n::settings_theme_desc(lang), 13.5, false, p.text_secondary);
+                    },
                 );
-                ui.add_space(14.0);
-                ui.columns(3, |c| {
-                    for (idx, mode) in [ThemeMode::Default, ThemeMode::Light, ThemeMode::Amoled]
-                        .into_iter()
-                        .enumerate()
-                    {
+                ui.add_space(10.0);
+                let gap = 8.0_f32;
+                let w3 = ((ui.available_width() - 2.0 * gap) / 3.0).floor().max(64.0);
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = gap;
+                    for mode in [ThemeMode::Default, ThemeMode::Light, ThemeMode::Amoled] {
                         if option_chip(
-                            &mut c[idx],
+                            ui,
                             i18n::theme_label(lang, mode),
                             self.prefs.theme == mode,
-                            0.0,
+                            w3,
                             p,
                         )
                         .clicked()
                         {
-                            self.switch_theme(ctx, mode);
+                            self.request_theme_switch(mode);
                         }
                     }
                 });
@@ -2732,12 +2753,7 @@ impl PaddyStoreApp {
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
                     ui.set_max_width((ui.available_width() - 250.0).max(260.0));
-                    ui.label(
-                        RichText::new(i18n::settings_editor_title(lang))
-                            .size(16.0)
-                            .strong()
-                            .color(p.text_primary),
-                    );
+                    txt(ui, i18n::settings_editor_title(lang), 16.0, true, p.text_primary);
                     ui.add_space(4.0);
                     let desc = if self.is_editor {
                         i18n::settings_editor_desc_unlocked(
@@ -2747,16 +2763,10 @@ impl PaddyStoreApp {
                     } else {
                         i18n::settings_editor_desc_locked(lang).to_string()
                     };
-                    ui.label(RichText::new(desc).size(13.5).color(p.text_secondary));
+                    txt(ui, &desc, 13.5, false, p.text_secondary);
                     if !self.firebase.is_configured() {
                         ui.add_space(6.0);
-                        ui.label(
-                            RichText::new(
-                                "Firebase not yet configured: fill firebase-config.json with your Firebase project credentials.",
-                            )
-                            .size(12.0)
-                            .color(p.accent_orange),
-                        );
+                        txt(ui, i18n::err_firebase_unconfigured(lang), 12.0, false, p.accent_orange);
                     }
                 });
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -2779,30 +2789,12 @@ impl PaddyStoreApp {
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
                         ui.set_max_width((ui.available_width() - 250.0).max(260.0));
-                        ui.label(
-                            RichText::new(i18n::settings_reset_title(lang))
-                                .size(16.0)
-                                .strong()
-                                .color(p.accent_crimson),
-                        );
+                        txt(ui, i18n::settings_reset_title(lang), 16.0, true, p.accent_crimson);
                         ui.add_space(4.0);
-                        ui.label(
-                            RichText::new(i18n::settings_reset_desc(lang))
-                                .size(13.5)
-                                .color(p.text_secondary),
-                        );
+                        txt(ui, i18n::settings_reset_desc(lang), 13.5, false, p.text_secondary);
                     });
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        let danger = egui::Button::new(
-                            RichText::new(i18n::btn_settings_reset(lang))
-                                .size(14.0)
-                                .strong()
-                                .color(Color32::WHITE),
-                        )
-                        .fill(p.accent_crimson)
-                        .rounding(Rounding::same(12.0))
-                        .min_size(Vec2::new(220.0, 42.0));
-                        if ui.add(danger).clicked() {
+                        if danger_btn(ui, i18n::btn_settings_reset(lang), 220.0, p).clicked() {
                             self.reset_step = 1;
                         }
                     });
@@ -2825,9 +2817,22 @@ impl PaddyStoreApp {
         egui::Window::new(title)
             .collapsible(false)
             .resizable(false)
+            .title_bar(false)
             .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
             .fixed_size(Vec2::new(400.0, 290.0))
             .show(ctx, |ui| {
+                txt(
+                    ui,
+                    &format!(
+                        "{} — {}",
+                        i18n::correct_stock_btn(lang),
+                        i18n::commodity_label(lang, dlg.commodity)
+                    ),
+                    16.0,
+                    true,
+                    p.text_primary,
+                );
+                ui.add_space(6.0);
                 field_row(ui, i18n::field_date(lang), &mut dlg.date, p);
                 if matches!(
                     dlg.commodity,
@@ -2841,7 +2846,7 @@ impl PaddyStoreApp {
                 field_row(ui, i18n::field_note_optional(lang), &mut dlg.note, p);
 
                 if let Some(err) = &dlg.error {
-                    ui.label(RichText::new(err).size(12.5).color(p.accent_crimson));
+                    txt(ui, err, 12.5, false, p.accent_crimson);
                 }
 
                 ui.add_space(10.0);
@@ -2912,21 +2917,24 @@ impl PaddyStoreApp {
                 egui::Window::new(i18n::detail_entry_title(lang))
                     .collapsible(false)
                     .resizable(false)
+                    .title_bar(false)
                     .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
                     .fixed_size(Vec2::new(430.0, 340.0))
                     .show(ctx, |ui| {
-                        detail_kv(ui, "Date", &entry.date, p);
-                        detail_kv(ui, "Type", i18n::kind_label(lang, entry.kind), p);
+                        txt(ui, i18n::detail_entry_title(lang), 16.0, true, p.text_primary);
+                        ui.add_space(6.0);
+                        detail_kv(ui, i18n::detail_date(lang), &entry.date, p);
+                        detail_kv(ui, i18n::detail_type(lang), i18n::kind_label(lang, entry.kind), p);
                         detail_kv(
                             ui,
-                            "Commodity",
+                            i18n::detail_commodity(lang),
                             i18n::commodity_label(lang, entry.commodity),
                             p,
                         );
                         if entry.delta_kg.abs() > validation::EPSILON {
                             detail_kv(
                                 ui,
-                                "Weight",
+                                i18n::detail_weight(lang),
                                 &formatters::format_signed_kg_unit(entry.delta_kg),
                                 p,
                             );
@@ -2934,7 +2942,7 @@ impl PaddyStoreApp {
                         if entry.delta_bags != 0 {
                             detail_kv(
                                 ui,
-                                "Bags",
+                                i18n::detail_bags_label(lang),
                                 &i18n::bags_fmt(
                                     lang,
                                     &formatters::format_signed_bags(entry.delta_bags),
@@ -2945,7 +2953,7 @@ impl PaddyStoreApp {
                         if let Some(v) = entry.variety.as_deref().or(entry.destination.as_deref())
                         {
                             if !v.is_empty() {
-                                detail_kv(ui, "Detail", v, p);
+                                detail_kv(ui, i18n::detail_label(lang), v, p);
                             }
                         }
                         if let Some(dn) = &entry.donor_name {
@@ -2970,7 +2978,7 @@ impl PaddyStoreApp {
                         }
                         if let Some(err) = &self.detail_error {
                             ui.add_space(4.0);
-                            ui.label(RichText::new(err).size(12.5).color(p.accent_crimson));
+                            txt(ui, err, 12.5, false, p.accent_crimson);
                         }
                         ui.add_space(10.0);
                         if self.is_editor {
@@ -3004,10 +3012,13 @@ impl PaddyStoreApp {
                 egui::Window::new(i18n::detail_milling_title(lang))
                     .collapsible(false)
                     .resizable(false)
+                    .title_bar(false)
                     .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
                     .fixed_size(Vec2::new(430.0, 360.0))
                     .show(ctx, |ui| {
-                        detail_kv(ui, "Date", &m.date, p);
+                        txt(ui, i18n::detail_milling_title(lang), 16.0, true, p.text_primary);
+                        ui.add_space(6.0);
+                        detail_kv(ui, i18n::detail_date(lang), &m.date, p);
                         detail_kv(
                             ui,
                             i18n::field_paddy_taken_kg(lang),
@@ -3063,7 +3074,7 @@ impl PaddyStoreApp {
                         );
                         if let Some(err) = &self.detail_error {
                             ui.add_space(4.0);
-                            ui.label(RichText::new(err).size(12.5).color(p.accent_crimson));
+                            txt(ui, err, 12.5, false, p.accent_crimson);
                         }
                         ui.add_space(10.0);
                         if self.is_editor {
@@ -3110,14 +3121,13 @@ impl PaddyStoreApp {
             egui::Window::new(i18n::dialog_reset_1_title(lang))
                 .collapsible(false)
                 .resizable(false)
+                .title_bar(false)
                 .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
                 .fixed_size(Vec2::new(430.0, 220.0))
                 .show(ctx, |ui| {
-                    ui.label(
-                        RichText::new(i18n::dialog_reset_1_msg(lang))
-                            .size(13.5)
-                            .color(p.text_primary),
-                    );
+                    txt(ui, i18n::dialog_reset_1_title(lang), 16.0, true, p.text_primary);
+                    ui.add_space(6.0);
+                    txt(ui, i18n::dialog_reset_1_msg(lang), 13.5, false, p.text_primary);
                     ui.add_space(16.0);
                     ui.columns(2, |cols| {
                         if secondary_btn(&mut cols[0], i18n::cancel_btn(lang), 0.0, p).clicked() {
@@ -3132,15 +3142,13 @@ impl PaddyStoreApp {
             egui::Window::new(i18n::dialog_reset_2_title(lang))
                 .collapsible(false)
                 .resizable(false)
+                .title_bar(false)
                 .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
                 .fixed_size(Vec2::new(430.0, 200.0))
                 .show(ctx, |ui| {
-                    ui.label(
-                        RichText::new(i18n::dialog_reset_2_msg(lang))
-                            .size(13.5)
-                            .color(p.accent_crimson)
-                            .strong(),
-                    );
+                    txt(ui, i18n::dialog_reset_2_title(lang), 16.0, true, p.accent_crimson);
+                    ui.add_space(6.0);
+                    txt(ui, i18n::dialog_reset_2_msg(lang), 13.5, true, p.accent_crimson);
                     ui.add_space(16.0);
                     ui.columns(2, |cols| {
                         if secondary_btn(&mut cols[0], i18n::cancel_btn(lang), 0.0, p).clicked() {
@@ -3170,17 +3178,22 @@ impl PaddyStoreApp {
         egui::Window::new(i18n::dialog_editor_login_title(lang))
             .collapsible(false)
             .resizable(false)
+            .title_bar(false)
             .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
             .fixed_size(Vec2::new(400.0, 250.0))
             .show(ctx, |ui| {
+                txt(
+                    ui,
+                    i18n::dialog_editor_login_title(lang),
+                    16.0,
+                    true,
+                    p.text_primary,
+                );
+                ui.add_space(6.0);
                 field_row(ui, i18n::field_editor_email(lang), &mut self.login_email, p);
 
                 ui.add_space(4.0);
-                ui.label(
-                    RichText::new(i18n::field_editor_password(lang))
-                        .size(12.5)
-                        .color(p.text_secondary),
-                );
+                txt(ui, i18n::field_editor_password(lang), 12.5, false, p.text_secondary);
                 ui.add_space(3.0);
                 Frame::none()
                     .fill(p.input_bg)
@@ -3202,7 +3215,7 @@ impl PaddyStoreApp {
 
                 if let Some(err) = &self.login_error {
                     ui.add_space(6.0);
-                    ui.label(RichText::new(err).size(12.5).color(p.accent_crimson));
+                    txt(ui, err, 12.5, false, p.accent_crimson);
                 }
 
                 ui.add_space(12.0);
@@ -3227,7 +3240,7 @@ impl PaddyStoreApp {
             let email = self.login_email.trim().to_string();
             let password = self.login_password.clone();
             if email.is_empty() || password.is_empty() {
-                self.login_error = Some("Email and password are required.".to_string());
+                self.login_error = Some(i18n::err_email_password_required(lang).to_string());
             } else {
                 self.login_busy = true;
                 self.login_error = None;
@@ -3290,7 +3303,7 @@ fn kpi_card(
         ui.add_space(4.0);
 
         ui.horizontal(|ui| {
-            ui.label(RichText::new(title).size(14.0).strong().color(accent));
+            txt(ui, title, 14.0, true, accent);
             if !correct_label.is_empty() {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if small_pill_btn(ui, correct_label, p).clicked() {
@@ -3300,22 +3313,11 @@ fn kpi_card(
             }
         });
         ui.add_space(8.0);
-        ui.label(
-            RichText::new(value)
-                .size(24.0)
-                .strong()
-                .color(p.text_primary),
-        );
-        ui.label(RichText::new(subtitle).size(12.5).color(p.text_secondary));
+        txt(ui, value, 24.0, true, p.text_primary);
+        txt(ui, subtitle, 12.5, false, p.text_secondary);
         if !action_label.is_empty() {
             ui.add_space(6.0);
-            if ui
-                .add(
-                    egui::Button::new(RichText::new(action_label).size(12.5).strong().color(accent))
-                        .frame(false),
-                )
-                .clicked()
-            {
+            if text_link_btn(ui, action_label, accent).clicked() {
                 open_clicked = true;
             }
         }
@@ -3330,8 +3332,8 @@ fn mini_stat(ui: &mut egui::Ui, label: &str, val: &str, color: Color32, p: &Pale
         .inner_margin(Margin::symmetric(10.0, 8.0))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.add(Label::new(RichText::new(label).size(11.5).color(p.text_muted)).truncate());
-            ui.label(RichText::new(val).size(15.0).strong().color(color));
+            txt_trunc(ui, label, 11.5, false, p.text_muted);
+            txt(ui, val, 15.0, true, color);
         });
 }
 
@@ -3345,7 +3347,7 @@ fn summary_group_card(
     card_frame(p).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.set_min_height(190.0);
-        ui.label(RichText::new(title).size(16.0).strong().color(accent));
+        txt(ui, title, 16.0, true, accent);
         ui.add_space(8.0);
         for (idx, (k, v)) in rows.iter().enumerate() {
             if idx > 0 {
@@ -3372,16 +3374,15 @@ fn sidebar_nav_btn(ui: &mut egui::Ui, label: &str, active: bool, p: &Palette) ->
         p.sidebar_text
     };
     ui.painter().rect_filled(rect, Rounding::same(10.0), fill);
-    let galley = ui.painter().layout_no_wrap(
-        label.to_string(),
-        egui::FontId::proportional(13.5),
+    sinhala_render::paint_text_left(
+        ui,
+        Pos2::new(rect.min.x + 14.0, rect.center().y),
+        label,
+        13.5,
+        active,
         fg,
+        (w - 24.0).max(40.0),
     );
-    let text_pos = Pos2::new(
-        rect.min.x + 14.0,
-        rect.center().y - galley.size().y * 0.5,
-    );
-    ui.painter().galley(text_pos, galley, fg);
     resp
 }
 
@@ -3392,17 +3393,24 @@ fn header_quick_btn(
     p: &Palette,
 ) -> egui::Response {
     let fill = if primary { p.accent_primary } else { p.pill_bg };
+    let hover = if primary { p.accent_primary.gamma_multiply(0.88) } else { p.card_alt_bg };
     let fg = if primary {
         p.accent_primary_text
     } else {
         p.text_primary
     };
-    ui.add(
-        egui::Button::new(RichText::new(text).size(12.5).strong().color(fg))
-            .fill(fill)
-            .stroke(Stroke::new(1.0_f32, p.card_stroke))
-            .rounding(Rounding::same(16.0))
-            .min_size(Vec2::new(112.0, 34.0)),
+    styled_btn(
+        ui,
+        text,
+        122.0,
+        34.0,
+        16.0,
+        fill,
+        hover,
+        Stroke::new(1.0_f32, p.card_stroke),
+        12.5,
+        true,
+        fg,
     )
 }
 
@@ -3422,15 +3430,15 @@ fn stock_banner(ui: &mut egui::Ui, p: &Palette, title: &str, value: &str) {
         .inner_margin(Margin::symmetric(16.0, 14.0))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(RichText::new(title).size(12.5).color(p.text_secondary));
+            txt(ui, title, 12.5, false, p.text_secondary);
             ui.add_space(4.0);
-            ui.label(RichText::new(value).size(22.0).strong().color(p.accent_gold));
+            txt(ui, value, 22.0, true, p.accent_gold);
         });
 }
 
 fn field_row(ui: &mut egui::Ui, label: &str, value: &mut String, p: &Palette) {
     ui.add_space(4.0);
-    ui.label(RichText::new(label).size(12.5).color(p.text_secondary));
+    txt(ui, label, 12.5, false, p.text_secondary);
     ui.add_space(3.0);
     Frame::none()
         .fill(p.input_bg)
@@ -3459,12 +3467,24 @@ fn suggestion_chips(
     }
     ui.add_space(4.0);
     ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new(title).size(11.5).color(p.text_muted));
+        txt(ui, title, 11.5, false, p.text_muted);
         for item in items.iter().take(6) {
-            let btn = egui::Button::new(RichText::new(item).size(11.5).color(p.text_primary))
-                .fill(p.pill_bg)
-                .rounding(Rounding::same(12.0));
-            if ui.add(btn).clicked() {
+            let w = (item.chars().count() as f32 * 7.5 + 22.0).clamp(52.0, 160.0);
+            if styled_btn(
+                ui,
+                item,
+                w,
+                26.0,
+                12.0,
+                p.pill_bg,
+                p.card_alt_bg,
+                Stroke::new(1.0_f32, p.card_stroke),
+                11.5,
+                false,
+                p.text_primary,
+            )
+            .clicked()
+            {
                 *target = item.clone();
             }
         }
@@ -3475,14 +3495,14 @@ fn detail_kv(ui: &mut egui::Ui, key: &str, val: &str, p: &Palette) {
     ui.horizontal(|ui| {
         let w = ui.available_width();
         ui.allocate_ui_with_layout(
-            Vec2::new((w * 0.52).max(110.0), 20.0),
+            Vec2::new((w * 0.64).max(120.0), 20.0),
             Layout::left_to_right(Align::Center),
             |ui| {
-                ui.add(Label::new(RichText::new(key).size(13.0).color(p.text_muted)).truncate());
+                txt_trunc(ui, key, 13.0, false, p.text_muted);
             },
         );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            ui.label(RichText::new(val).size(13.5).strong().color(p.text_primary));
+            txt_trunc(ui, val, 13.5, true, p.text_primary);
         });
     });
     ui.add_space(4.0);
@@ -3494,24 +3514,19 @@ fn primary_btn(ui: &mut egui::Ui, text: &str, width: f32, p: &Palette) -> egui::
     } else {
         width
     };
-    ui.allocate_ui_with_layout(
-        Vec2::new(w, 40.0),
-        Layout::centered_and_justified(egui::Direction::LeftToRight),
-        |ui| {
-            ui.add(
-                egui::Button::new(
-                    RichText::new(text)
-                        .size(14.0)
-                        .strong()
-                        .color(p.accent_primary_text),
-                )
-                .fill(p.accent_primary)
-                .rounding(Rounding::same(12.0))
-                .min_size(Vec2::new(w, 40.0)),
-            )
-        },
+    styled_btn(
+        ui,
+        text,
+        w,
+        40.0,
+        12.0,
+        p.accent_primary,
+        p.accent_primary.gamma_multiply(0.88),
+        Stroke::NONE,
+        14.0,
+        true,
+        p.accent_primary_text,
     )
-    .inner
 }
 
 fn secondary_btn(ui: &mut egui::Ui, text: &str, width: f32, p: &Palette) -> egui::Response {
@@ -3520,20 +3535,19 @@ fn secondary_btn(ui: &mut egui::Ui, text: &str, width: f32, p: &Palette) -> egui
     } else {
         width
     };
-    ui.allocate_ui_with_layout(
-        Vec2::new(w, 40.0),
-        Layout::centered_and_justified(egui::Direction::LeftToRight),
-        |ui| {
-            ui.add(
-                egui::Button::new(RichText::new(text).size(14.0).strong().color(p.text_primary))
-                    .fill(p.pill_bg)
-                    .stroke(Stroke::new(1.0_f32, p.card_stroke))
-                    .rounding(Rounding::same(12.0))
-                    .min_size(Vec2::new(w, 40.0)),
-            )
-        },
+    styled_btn(
+        ui,
+        text,
+        w,
+        40.0,
+        12.0,
+        p.pill_bg,
+        p.card_alt_bg,
+        Stroke::new(1.0_f32, p.card_stroke),
+        14.0,
+        true,
+        p.text_primary,
     )
-    .inner
 }
 
 fn danger_btn(ui: &mut egui::Ui, text: &str, width: f32, p: &Palette) -> egui::Response {
@@ -3542,27 +3556,34 @@ fn danger_btn(ui: &mut egui::Ui, text: &str, width: f32, p: &Palette) -> egui::R
     } else {
         width
     };
-    ui.allocate_ui_with_layout(
-        Vec2::new(w, 40.0),
-        Layout::centered_and_justified(egui::Direction::LeftToRight),
-        |ui| {
-            ui.add(
-                egui::Button::new(RichText::new(text).size(14.0).strong().color(Color32::WHITE))
-                    .fill(p.accent_crimson)
-                    .rounding(Rounding::same(12.0))
-                    .min_size(Vec2::new(w, 40.0)),
-            )
-        },
+    styled_btn(
+        ui,
+        text,
+        w,
+        40.0,
+        12.0,
+        p.accent_crimson,
+        p.accent_crimson.gamma_multiply(0.88),
+        Stroke::NONE,
+        14.0,
+        true,
+        Color32::WHITE,
     )
-    .inner
 }
 
 fn small_pill_btn(ui: &mut egui::Ui, text: &str, p: &Palette) -> egui::Response {
-    ui.add(
-        egui::Button::new(RichText::new(text).size(11.5).strong().color(p.text_secondary))
-            .fill(p.pill_bg)
-            .rounding(Rounding::same(10.0))
-            .min_size(Vec2::new(56.0, 24.0)),
+    styled_btn(
+        ui,
+        text,
+        56.0,
+        24.0,
+        10.0,
+        p.pill_bg,
+        p.card_alt_bg,
+        Stroke::new(1.0_f32, p.card_stroke),
+        11.5,
+        true,
+        p.text_primary,
     )
 }
 
@@ -3579,24 +3600,64 @@ fn option_chip(
         width
     };
     let fill = if active { p.accent_gold } else { p.pill_bg };
+    let hover = if active { p.accent_gold } else { p.card_alt_bg };
     let fg = if active {
         p.sidebar_active_fg
     } else {
         p.text_primary
     };
-    ui.allocate_ui_with_layout(
-        Vec2::new(w, 36.0),
-        Layout::centered_and_justified(egui::Direction::LeftToRight),
-        |ui| {
-            ui.add(
-                egui::Button::new(RichText::new(text).size(13.0).strong().color(fg))
-                    .fill(fill)
-                    .rounding(Rounding::same(10.0))
-                    .min_size(Vec2::new(w, 36.0)),
-            )
-        },
-    )
-    .inner
+    let stroke = if active {
+        Stroke::NONE
+    } else {
+        Stroke::new(1.0_f32, p.card_stroke)
+    };
+    styled_btn(ui, text, w, 36.0, 10.0, fill, hover, stroke, 13.0, true, fg)
+}
+
+fn txt(ui: &mut egui::Ui, text: &str, size: f32, bold: bool, color: Color32) {
+    sinhala_render::show_label(ui, text, size, bold, color);
+}
+
+fn txt_trunc(ui: &mut egui::Ui, text: &str, size: f32, bold: bool, color: Color32) {
+    sinhala_render::show_label_truncated(ui, text, size, bold, color);
+}
+
+fn text_link_btn(ui: &mut egui::Ui, text: &str, color: Color32) -> egui::Response {
+    let approx_w = (text.chars().count() as f32 * 10.0 + 14.0).clamp(56.0, 220.0);
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(approx_w, 22.0), Sense::click());
+    let draw_c = if resp.hovered() {
+        color.gamma_multiply(0.8)
+    } else {
+        color
+    };
+    sinhala_render::paint_text_centered(ui, rect, text, 12.5, true, draw_c);
+    resp
+}
+
+#[allow(clippy::too_many_arguments)]
+fn styled_btn(
+    ui: &mut egui::Ui,
+    text: &str,
+    width: f32,
+    height: f32,
+    rounding: f32,
+    fill: Color32,
+    hover_fill: Color32,
+    stroke: Stroke,
+    text_size: f32,
+    bold: bool,
+    fg: Color32,
+) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(width.max(24.0), height), Sense::click());
+    let bg = if resp.hovered() || resp.has_focus() {
+        hover_fill
+    } else {
+        fill
+    };
+    ui.painter()
+        .rect(rect, Rounding::same(rounding), bg, stroke);
+    sinhala_render::paint_text_centered(ui, rect, text, text_size, bold, fg);
+    resp
 }
 
 fn draw_lotus_emblem(painter: &egui::Painter, rect: Rect, p: &Palette) {

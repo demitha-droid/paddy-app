@@ -165,28 +165,108 @@ pub fn apply_theme(ctx: &egui::Context, mode: ThemeMode) {
     visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, p.card_stroke);
     visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, p.text_primary);
     visuals.widgets.noninteractive.rounding = Rounding::same(10.0);
+    visuals.widgets.noninteractive.expansion = 0.0;
 
     visuals.widgets.inactive.bg_fill = p.pill_bg;
     visuals.widgets.inactive.weak_bg_fill = p.pill_bg;
     visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, p.card_stroke);
     visuals.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, p.text_primary);
     visuals.widgets.inactive.rounding = Rounding::same(10.0);
+    visuals.widgets.inactive.expansion = 0.0;
 
     visuals.widgets.hovered.bg_fill = p.card_alt_bg;
     visuals.widgets.hovered.weak_bg_fill = p.card_alt_bg;
-    visuals.widgets.hovered.bg_stroke = Stroke::new(1.2_f32, p.accent_gold);
+    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, p.accent_gold);
     visuals.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, p.text_primary);
     visuals.widgets.hovered.rounding = Rounding::same(10.0);
+    visuals.widgets.hovered.expansion = 0.0;
 
     visuals.widgets.active.bg_fill = p.accent_gold;
     visuals.widgets.active.weak_bg_fill = p.accent_gold;
-    visuals.widgets.active.bg_stroke = Stroke::new(1.2_f32, p.accent_gold);
+    visuals.widgets.active.bg_stroke = Stroke::new(1.0_f32, p.accent_gold);
     visuals.widgets.active.fg_stroke = Stroke::new(1.5_f32, p.sidebar_active_fg);
     visuals.widgets.active.rounding = Rounding::same(10.0);
+    visuals.widgets.active.expansion = 0.0;
 
     visuals.selection.bg_fill = p.accent_gold.gamma_multiply(0.35);
     visuals.selection.stroke = Stroke::new(1.0_f32, p.accent_gold);
 
     style.visuals = visuals;
     ctx.set_style(style);
+}
+
+#[cfg(target_os = "windows")]
+pub fn apply_windows_titlebar_theme(mode: ThemeMode) -> bool {
+    const DWMWA_USE_IMMERSIVE_DARK_MODE: u32 = 20;
+    const DWMWA_CAPTION_COLOR: u32 = 35;
+    const DWMWA_TEXT_COLOR: u32 = 36;
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetActiveWindow() -> isize;
+        fn GetForegroundWindow() -> isize;
+        fn SetWindowPos(
+            hwnd: isize,
+            hwnd_insert_after: isize,
+            x: i32,
+            y: i32,
+            cx: i32,
+            cy: i32,
+            flags: u32,
+        ) -> i32;
+    }
+
+    #[link(name = "dwmapi")]
+    extern "system" {
+        fn DwmSetWindowAttribute(
+            hwnd: isize,
+            dw_attribute: u32,
+            pv_attribute: *const core::ffi::c_void,
+            cb_attribute: u32,
+        ) -> i32;
+    }
+
+    fn colorref(c: Color32) -> u32 {
+        (c.r() as u32) | ((c.g() as u32) << 8) | ((c.b() as u32) << 16)
+    }
+
+    unsafe {
+        let mut hwnd = GetActiveWindow();
+        if hwnd == 0 {
+            hwnd = GetForegroundWindow();
+        }
+        if hwnd == 0 {
+            return false;
+        }
+        let p = palette(mode);
+        let is_dark: i32 = if mode == ThemeMode::Light { 0 } else { 1 };
+        let caption = colorref(p.header_bg);
+        let text = colorref(p.text_primary);
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_USE_IMMERSIVE_DARK_MODE,
+            &is_dark as *const i32 as *const core::ffi::c_void,
+            std::mem::size_of::<i32>() as u32,
+        );
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_CAPTION_COLOR,
+            &caption as *const u32 as *const core::ffi::c_void,
+            std::mem::size_of::<u32>() as u32,
+        );
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_TEXT_COLOR,
+            &text as *const u32 as *const core::ffi::c_void,
+            std::mem::size_of::<u32>() as u32,
+        );
+        // SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED
+        let _ = SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020);
+        true
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn apply_windows_titlebar_theme(_mode: ThemeMode) -> bool {
+    true
 }
