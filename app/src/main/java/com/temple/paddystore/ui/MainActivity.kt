@@ -324,7 +324,17 @@ class MainActivity : Activity(), SyncStateListener {
     }
 
     private fun updateHeaderDate() {
-        headerDateSubtitle.text = Formatters.formatHeaderDate(LocaleHelper.getAppLocale(this))
+        val locale = LocaleHelper.getAppLocale(this)
+        val isSinhala = locale.language == "si"
+        headerSectionTitle.setTextSize(
+            android.util.TypedValue.COMPLEX_UNIT_SP,
+            if (isSinhala) 14.5f else 17f,
+        )
+        headerDateSubtitle.setTextSize(
+            android.util.TypedValue.COMPLEX_UNIT_SP,
+            if (isSinhala) 10.5f else 12f,
+        )
+        headerDateSubtitle.text = Formatters.formatHeaderDate(locale)
     }
 
     private fun updateHeaderSettingsStyle(active: Boolean) {
