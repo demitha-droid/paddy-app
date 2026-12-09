@@ -3612,7 +3612,7 @@ fn small_pill_btn(ui: &mut egui::Ui, text: &str, p: &Palette) -> egui::Response 
     styled_btn(
         ui,
         text,
-        56.0,
+        76.0,
         24.0,
         10.0,
         p.pill_bg,
