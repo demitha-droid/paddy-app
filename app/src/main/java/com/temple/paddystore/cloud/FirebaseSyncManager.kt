@@ -206,6 +206,25 @@ class FirebaseSyncManager(
             }
     }
 
+    fun sendPasswordReset(email: String, onComplete: (Boolean, String?) -> Unit) {
+        val fbAuth = auth
+        if (fbAuth == null) {
+            mainHandler.post {
+                onComplete(false, "Firebase config is not set in firebase-config.json.")
+            }
+            return
+        }
+        fbAuth.sendPasswordResetEmail(email.trim())
+            .addOnSuccessListener {
+                mainHandler.post { onComplete(true, null) }
+            }
+            .addOnFailureListener { err ->
+                mainHandler.post {
+                    onComplete(false, err.localizedMessage ?: "Failed to send password reset email.")
+                }
+            }
+    }
+
     fun signInEditor(
         email: String,
         password: String,

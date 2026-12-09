@@ -82,6 +82,10 @@ pub enum SyncEvent {
         email: Option<String>,
         error: Option<String>,
     },
+    PasswordResetResult {
+        ok: bool,
+        error: Option<String>,
+    },
     RemoteSnapshot {
         snapshot: BackupSnapshot,
         remote_initialized: bool,
@@ -229,6 +233,59 @@ impl FirebaseSyncClient {
         self.events_rx.lock().ok()?.try_recv().ok()
     }
 
+    pub fn send_password_reset_async(self: &Arc<Self>, email: String) {
+        let Some(cfg) = &self.config else {
+            let _ = self.events_tx.send(SyncEvent::PasswordResetResult {
+                ok: false,
+                error: Some("Firebase config is missing.".to_string()),
+            });
+            self.ctx.request_repaint();
+            return;
+        };
+
+        let api_key = cfg.api_key.clone();
+        let me = Arc::clone(self);
+        thread::spawn(move || {
+            let url = format!(
+                "https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key={}",
+                api_key
+            );
+            let body = json!({
+                "requestType": "PASSWORD_RESET",
+                "email": email.trim()
+            })
+            .to_string();
+
+            let Ok((status, resp)) = winhttp::http_request("POST", &url, None, Some(&body), 15_000) else {
+                let _ = me.events_tx.send(SyncEvent::PasswordResetResult {
+                    ok: false,
+                    error: Some("Cannot reach Firebase Authentication. Check internet connection.".to_string()),
+                });
+                me.ctx.request_repaint();
+                return;
+            };
+
+            if status == 200 {
+                let _ = me.events_tx.send(SyncEvent::PasswordResetResult {
+                    ok: true,
+                    error: None,
+                });
+            } else {
+                let v: Value = serde_json::from_str(&resp).unwrap_or(Value::Null);
+                let msg = v
+                    .pointer("/error/message")
+                    .and_then(|x| x.as_str())
+                    .unwrap_or("Failed to send password reset email.")
+                    .to_string();
+                let _ = me.events_tx.send(SyncEvent::PasswordResetResult {
+                    ok: false,
+                    error: Some(msg),
+                });
+            }
+            me.ctx.request_repaint();
+        });
+    }
+
     pub fn sign_in_async(self: &Arc<Self>, email: String, password: String) {
         let Some(cfg) = self.config.clone() else {
             let _ = self.events_tx.send(SyncEvent::SignInResult {
@@ -240,6 +297,7 @@ impl FirebaseSyncClient {
             return;
         };
 
+        let api_key = cfg.api_key.clone();
         let me = Arc::clone(self);
         thread::spawn(move || {
             let url = format!(
@@ -383,6 +441,7 @@ impl FirebaseSyncClient {
             let _ = fs::write(self.pending_sync_path(), json_s);
         }
 
+        let api_key = cfg.api_key.clone();
         let me = Arc::clone(self);
         thread::spawn(move || {
             me.flush_pending_sync(&cfg);

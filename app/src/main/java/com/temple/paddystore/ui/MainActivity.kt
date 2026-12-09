@@ -467,11 +467,36 @@ class MainActivity : Activity(), SyncStateListener {
             .setTitle(R.string.dialog_editor_login_title)
             .setView(dialogView)
             .setNegativeButton(R.string.btn_cancel, null)
+            .setNeutralButton(R.string.btn_forgot_password, null)
             .setPositiveButton(R.string.btn_sign_in, null)
             .create()
 
         dialog.setOnShowListener {
             val signInBtn = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            val forgotBtn = dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
+            forgotBtn.setOnClickListener {
+                val email = emailInput.text.toString().trim()
+                if (email.isEmpty()) {
+                    UiHelpers.showError(errorView, getString(R.string.err_enter_email_first))
+                    return@setOnClickListener
+                }
+                errorView.visibility = View.GONE
+                forgotBtn.isEnabled = false
+                signInBtn.isEnabled = false
+                firebaseSync.sendPasswordReset(email) { ok, err ->
+                    forgotBtn.isEnabled = true
+                    signInBtn.isEnabled = true
+                    if (ok) {
+                        android.widget.Toast.makeText(
+                            this,
+                            getString(R.string.msg_password_reset_sent),
+                            android.widget.Toast.LENGTH_LONG,
+                        ).show()
+                    } else {
+                        UiHelpers.showError(errorView, err ?: "Failed to send password reset email.")
+                    }
+                }
+            }
             signInBtn.setOnClickListener {
                 val email = emailInput.text.toString().trim()
                 val pass = passInput.text.toString()

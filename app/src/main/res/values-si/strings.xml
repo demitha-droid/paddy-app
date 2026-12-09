@@ -378,4 +378,7 @@
     <string name="err_unauthorized_editor">Not an authorized editor device.</string>
     <string name="toast_editor_unlocked">සංස්කාරක මාදිලිය විවෘත විය (%1$s).</string>
     <string name="toast_signed_out">පිටවීම සාර්ථකයි. නැරඹුම් මාදිලියට මාරු විය.</string>
+    <string name="btn_forgot_password">මුරපදය අමතකද?</string>
+    <string name="err_enter_email_first">පළමුව ඔබගේ විද්‍යුත් තැපැල් ලිපිනය ඇතුළත් කරන්න.</string>
+    <string name="msg_password_reset_sent">මුරපදය යළි සැකසීමේ විද්‍යුත් තැපෑල යවන ලදී. ඔබගේ inbox පරීක්ෂා කරන්න.</string>
 </resources>

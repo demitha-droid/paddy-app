@@ -411,6 +411,15 @@ impl PaddyStoreApp {
                         self.login_error = error;
                     }
                 }
+                SyncEvent::PasswordResetResult { ok, error } => {
+                    self.login_busy = false;
+                    if ok {
+                        self.login_error = None;
+                        self.set_toast(i18n::msg_password_reset_sent(lang), false);
+                    } else {
+                        self.login_error = error;
+                    }
+                }
                 SyncEvent::RemoteSnapshot {
                     snapshot,
                     remote_initialized,
@@ -3218,6 +3227,23 @@ impl PaddyStoreApp {
                     txt(ui, err, 12.5, false, p.accent_crimson);
                 }
 
+                let mut reset_now = false;
+                ui.add_space(6.0);
+                if ui
+                    .add(
+                        egui::Button::new(
+                            egui::RichText::new(i18n::btn_forgot_password(lang))
+                                .size(12.0)
+                                .color(p.accent_gold),
+                        )
+                        .frame(false),
+                    )
+                    .clicked()
+                    && !self.login_busy
+                {
+                    reset_now = true;
+                }
+
                 ui.add_space(12.0);
                 ui.columns(2, |cols| {
                     if secondary_btn(&mut cols[0], i18n::cancel_btn(lang), 0.0, p).clicked()
@@ -3234,6 +3260,17 @@ impl PaddyStoreApp {
                         submit_now = true;
                     }
                 });
+
+                if reset_now && !self.login_busy {
+                    let email = self.login_email.trim().to_string();
+                    if email.is_empty() {
+                        self.login_error = Some(i18n::err_enter_email_first(lang).to_string());
+                    } else {
+                        self.login_busy = true;
+                        self.login_error = None;
+                        self.firebase.send_password_reset_async(email);
+                    }
+                }
             });
 
         if submit_now && !self.login_busy {

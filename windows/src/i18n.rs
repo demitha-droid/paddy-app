@@ -510,7 +510,7 @@ pub fn toast_deleted(lang: Lang) -> &'static str {
 pub fn toast_copied(lang: Lang) -> &'static str {
     match lang {
         Lang::En => "Report copied to clipboard.",
-        Lang::Si => "වාර්තාව clipboard වෙත පිටපත් කරන ලදී.",
+        Lang::Si => "වාර්තාව පිටපත් කරන ලදී.",
     }
 }
 
@@ -1000,7 +1000,7 @@ pub fn settings_editor_title(lang: Lang) -> &'static str {
 pub fn settings_editor_desc_locked(lang: Lang) -> &'static str {
     match lang {
         Lang::En => "View-Only Mode is active. Sign in with an authorized editor Email and Password to unlock adding, editing, and deleting records.",
-        Lang::Si => "දැනට නැරඹුම් මාදිලිය (View-Only) ක්‍රියාත්මකයි. සටහන් එකතු කිරීමට හෝ මැකීමට අවසර ලත් විද්‍යුත් තැපෑලෙන් පිවිසෙන්න.",
+        Lang::Si => "දැනට නැරඹුම් මාදිලිය (View-Only) ක්‍රියාත්මකයි. සටහන් එක් කිරීමට, සැකසීමට හෝ මැකීමට අවසර ලත් විද්‍යුත් තැපෑලෙන් පිවිසෙන්න.",
     }
 }
 
@@ -1050,5 +1050,114 @@ pub fn toast_signed_out(lang: Lang) -> &'static str {
     match lang {
         Lang::En => "Signed out. Switched to View-Only mode.",
         Lang::Si => "පිටවීම සාර්ථකයි. නැරඹුම් මාදිලියට මාරු විය.",
+    }
+}
+
+pub fn sidebar_subtitle(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Grain & Rice Ledger · v1.16",
+        Lang::Si => "වී සහ සහල් ලෙජරය · v1.16",
+    }
+}
+
+pub fn theme_short_label(lang: Lang, mode: ThemeMode) -> &'static str {
+    match (lang, mode) {
+        (Lang::En, ThemeMode::Default) => "Warm",
+        (Lang::Si, ThemeMode::Default) => "පෙරනිමි",
+        (Lang::En, ThemeMode::Light) => "Light",
+        (Lang::Si, ThemeMode::Light) => "ආලෝක",
+        (Lang::En, ThemeMode::Amoled) => "AMOLED",
+        (Lang::Si, ThemeMode::Amoled) => "AMOLED",
+    }
+}
+
+pub fn filter_all(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "All",
+        Lang::Si => "සියල්ල",
+    }
+}
+
+pub fn search_hint(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Search...",
+        Lang::Si => "සොයන්න...",
+    }
+}
+
+pub fn detail_date(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Date",
+        Lang::Si => "දිනය",
+    }
+}
+
+pub fn detail_type(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Type",
+        Lang::Si => "වර්ගය",
+    }
+}
+
+pub fn detail_commodity(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Commodity",
+        Lang::Si => "ද්‍රව්‍යය",
+    }
+}
+
+pub fn detail_weight(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Weight",
+        Lang::Si => "බර",
+    }
+}
+
+pub fn detail_bags_label(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Bags",
+        Lang::Si => "මලු",
+    }
+}
+
+pub fn detail_label(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Detail",
+        Lang::Si => "විස්තරය",
+    }
+}
+
+pub fn err_email_password_required(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Email and password are required.",
+        Lang::Si => "විද්‍යුත් තැපෑල සහ මුරපදය අවශ්‍ය වේ.",
+    }
+}
+
+pub fn err_firebase_unconfigured(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Firebase not yet configured: fill firebase-config.json with your Firebase project credentials.",
+        Lang::Si => "Firebase සැකසුම් සම්පූර්ණ නැත: firebase-config.json ගොනුවට ඔබේ Firebase තොරතුරු ඇතුළත් කරන්න.",
+    }
+}
+
+pub fn btn_forgot_password(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Forgot Password?",
+        Lang::Si => "මුරපදය අමතකද?",
+    }
+}
+
+pub fn err_enter_email_first(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Enter your email address first.",
+        Lang::Si => "පළමුව ඔබගේ විද්‍යුත් තැපැල් ලිපිනය ඇතුළත් කරන්න.",
+    }
+}
+
+pub fn msg_password_reset_sent(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Password reset email sent. Check your inbox.",
+        Lang::Si => "මුරපදය යළි සැකසීමේ විද්‍යුත් තැපෑල යවන ලදී. ඔබගේ inbox පරීක්ෂා කරන්න.",
     }
 }
