@@ -14,9 +14,9 @@ use crate::firebase::{self, FirebaseSyncClient, SyncEvent};
 use crate::formatters;
 use crate::i18n;
 use crate::models::{
-    AppPrefs, Commodity, HistoryItem, KwhDisplayReading, Lang, LedgerEntry, MeterReading,
-    MillingDetail, NoticePriority, NoticeStatus, PeriodSummary, Section, StockBalances,
-    StoreNotice, ThemeMode,
+    AppPrefs, AramayaRiceMeterState, AramayaRiceNeed, Commodity, HistoryItem, KwhDisplayReading,
+    Lang, LedgerEntry, MeterReading, MillingDetail, NoticePriority, NoticeStatus, PeriodSummary,
+    Section, StockBalances, StoreNotice, ThemeMode,
 };
 use crate::report;
 use crate::sinhala_render;
@@ -113,6 +113,14 @@ struct EditMeterReadingState {
     error: Option<String>,
 }
 
+struct EditAramayaNeedState {
+    existing: Option<AramayaRiceNeed>,
+    kg: String,
+    date: String,
+    note: String,
+    error: Option<String>,
+}
+
 enum DropdownAction {
     Select(String),
     Add,
@@ -134,6 +142,7 @@ pub struct PaddyStoreApp {
     balances: StockBalances,
     service_progress_kg: f64,
     meter_readings: Vec<KwhDisplayReading>,
+    aramaya_state: AramayaRiceMeterState,
     recent_history: Vec<HistoryItem>,
     full_history: Vec<HistoryItem>,
     current_month_summary: PeriodSummary,
@@ -164,6 +173,8 @@ pub struct PaddyStoreApp {
     notices_show_open: bool,
     edit_notice: Option<EditNoticeState>,
     edit_meter_reading: Option<EditMeterReadingState>,
+    show_aramaya_modal: bool,
+    edit_aramaya_need: Option<EditAramayaNeedState>,
     reset_step: u8,
 
     // Forms
@@ -245,6 +256,11 @@ impl PaddyStoreApp {
             balances: StockBalances::default(),
             service_progress_kg: 0.0,
             meter_readings: Vec::new(),
+            aramaya_state: AramayaRiceMeterState {
+                needs: Vec::new(),
+                total_needed_kg: 0.0,
+                total_sent_kg: 0.0,
+            },
             recent_history: Vec::new(),
             full_history: Vec::new(),
             current_month_summary: PeriodSummary::default(),
@@ -273,6 +289,8 @@ impl PaddyStoreApp {
             notices_show_open: true,
             edit_notice: None,
             edit_meter_reading: None,
+            show_aramaya_modal: false,
+            edit_aramaya_need: None,
             reset_step: 0,
 
             paddy_date: today.clone(),
@@ -381,6 +399,9 @@ impl PaddyStoreApp {
         }
         if let Ok(mr) = self.db.get_all_kwh_meter_readings() {
             self.meter_readings = mr;
+        }
+        if let Ok(ar) = self.db.get_aramaya_rice_meter_state() {
+            self.aramaya_state = ar;
         }
         if let Ok(h) = self.db.get_history(10) {
             self.recent_history = h;
@@ -950,6 +971,21 @@ impl PaddyStoreApp {
                         }
                     }
                 }
+                SyncEvent::RemoteAramayaNeeds(remote_list) => {
+                    if let Ok(true) = self.db.replace_aramaya_needs_from_cloud(&remote_list) {
+                        if let Ok(ar) = self.db.get_aramaya_rice_meter_state() {
+                            self.aramaya_state = ar;
+                        }
+                        self.write_auto_backup();
+                    }
+                }
+                SyncEvent::AramayaNeedOpResult { ok, error } => {
+                    if !ok {
+                        if let Some(err) = error {
+                            self.set_toast(err, true);
+                        }
+                    }
+                }
             }
         }
     }
@@ -1147,6 +1183,8 @@ impl eframe::App for PaddyStoreApp {
         self.draw_notices_modal(ctx, &p);
         self.draw_edit_notice_modal(ctx, &p);
         self.draw_edit_meter_reading_modal(ctx, &p);
+        self.draw_aramaya_modal(ctx, &p);
+        self.draw_edit_aramaya_need_modal(ctx, &p);
         self.draw_reset_modals(ctx, &p);
         self.draw_editor_login_modal(ctx, &p);
 
@@ -1646,8 +1684,12 @@ impl PaddyStoreApp {
             if banner_resp.clicked() {
                 self.open_notices_modal();
             }
-            ui.add_space(12.0);
+            ui.add_space(8.0);
         }
+
+        // Aramaya Rice Needed Meter directly above the 4 stock cards
+        self.draw_dashboard_aramaya_meter_card(ui, p, lang);
+        ui.add_space(8.0);
 
         // Top KPI Row: 4 exact-width cards side-by-side on wide canvas (>= 840px), or 2x2 if narrower
         let kpi_gap = ui.spacing().item_spacing.x;
@@ -1688,9 +1730,9 @@ impl PaddyStoreApp {
             });
         }
 
-        ui.add_space(12.0);
+        ui.add_space(8.0);
         self.draw_dashboard_kwh_meter_card(ui, p, lang);
-        ui.add_space(14.0);
+        ui.add_space(10.0);
 
         // Main Workspace 2-Column Split filling full canvas
         let gap = ui.spacing().item_spacing.x;
@@ -1717,6 +1759,473 @@ impl PaddyStoreApp {
             self.draw_dashboard_left_col(ui, p);
             ui.add_space(14.0);
             self.draw_dashboard_history_card(ui, p, lang);
+        }
+    }
+
+    fn draw_dashboard_aramaya_meter_card(&mut self, ui: &mut egui::Ui, p: &Palette, lang: Lang) {
+        let needed = self.aramaya_state.total_needed_kg;
+        let sent = self.aramaya_state.total_sent_kg;
+        let bal = self.aramaya_state.balance_kg();
+        let sent_fmt = formatters::format_kg_unit(sent);
+        let needed_fmt = formatters::format_kg_unit(needed);
+        let green = Color32::from_rgb(0x16, 0xA3, 0x4A);
+
+        let (accent, fill_ratio, badge_text, status_text, status_color) = if needed <= 0.0 && sent <= 0.0 {
+            (
+                p.accent_gold,
+                0.0_f32,
+                "—".to_string(),
+                i18n::aramaya_no_target(lang).to_string(),
+                p.text_muted,
+            )
+        } else if needed <= 0.0 && sent > 0.0 {
+            (
+                green,
+                1.0_f32,
+                i18n::aramaya_badge_surplus(lang, &sent_fmt),
+                i18n::aramaya_surplus_notarget(lang, &sent_fmt),
+                green,
+            )
+        } else if bal > validation::EPSILON {
+            let sur = formatters::format_kg_unit(bal);
+            (
+                green,
+                1.0_f32,
+                i18n::aramaya_badge_surplus(lang, &sur),
+                i18n::aramaya_status_surplus(lang, &sur, &sent_fmt, &needed_fmt),
+                green,
+            )
+        } else if bal < -validation::EPSILON {
+            let rem = formatters::format_kg_unit(-bal);
+            let pct = ((sent / needed) * 100.0).round().clamp(0.0, 100.0) as i64;
+            let bar_col = if pct < 25 { p.accent_orange } else { p.accent_blue };
+            (
+                bar_col,
+                (sent / needed).clamp(0.0, 1.0) as f32,
+                i18n::aramaya_badge_left(lang, &rem),
+                i18n::aramaya_status_needed(lang, &rem, &sent_fmt, &needed_fmt, pct),
+                p.text_secondary,
+            )
+        } else {
+            (
+                green,
+                1.0_f32,
+                i18n::aramaya_goal_met_short(lang).to_string(),
+                i18n::aramaya_status_met(lang, &sent_fmt, &needed_fmt),
+                green,
+            )
+        };
+
+        let resp = card_frame(p)
+            .inner_margin(Margin::symmetric(14.0, 9.0))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    txt(
+                        ui,
+                        i18n::aramaya_meter_title(lang),
+                        14.0,
+                        true,
+                        if needed <= 0.0 && sent <= 0.0 {
+                            p.text_primary
+                        } else {
+                            accent
+                        },
+                    );
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        Frame::none()
+                            .fill(accent.gamma_multiply(0.15))
+                            .rounding(Rounding::same(999.0))
+                            .inner_margin(Margin::symmetric(9.0, 2.0))
+                            .show(ui, |ui| {
+                                txt(ui, &badge_text, 11.5, true, accent);
+                            });
+                    });
+                });
+                ui.add_space(5.0);
+                let (bar_rect, _) =
+                    ui.allocate_exact_size(Vec2::new(ui.available_width(), 9.0), Sense::hover());
+                ui.painter()
+                    .rect_filled(bar_rect, Rounding::same(4.5), p.pill_bg);
+                if fill_ratio > 0.0 {
+                    let fill_rect = Rect::from_min_size(
+                        bar_rect.min,
+                        Vec2::new((bar_rect.width() * fill_ratio).max(8.0), bar_rect.height()),
+                    );
+                    ui.painter()
+                        .rect_filled(fill_rect, Rounding::same(4.5), accent);
+                }
+                ui.add_space(4.0);
+                txt(ui, &status_text, 11.5, false, status_color);
+            })
+            .response
+            .interact(Sense::click());
+
+        if resp.clicked() {
+            if let Ok(ar) = self.db.get_aramaya_rice_meter_state() {
+                self.aramaya_state = ar;
+            }
+            self.show_aramaya_modal = true;
+        }
+    }
+
+    fn draw_aramaya_modal(&mut self, ctx: &egui::Context, p: &Palette) {
+        if !self.show_aramaya_modal {
+            return;
+        }
+        let lang = self.lang();
+        let screen = ctx.screen_rect();
+        egui::Area::new(egui::Id::new("aramaya_modal_scrim"))
+            .order(egui::Order::Middle)
+            .fixed_pos(screen.min)
+            .show(ctx, |ui| {
+                ui.allocate_response(screen.size(), Sense::click());
+                ui.painter()
+                    .rect_filled(screen, Rounding::ZERO, Color32::from_black_alpha(130));
+            });
+
+        let mut close_modal = false;
+        let mut open_add = false;
+        let mut edit_target: Option<AramayaRiceNeed> = None;
+        let mut delete_target: Option<String> = None;
+        let green = Color32::from_rgb(0x16, 0xA3, 0x4A);
+        let state = self.aramaya_state.clone();
+
+        egui::Window::new(egui::RichText::new("aramaya_modal_win").size(1.0))
+            .title_bar(false)
+            .order(egui::Order::Foreground)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+            .default_width(500.0)
+            .frame(
+                Frame::none()
+                    .fill(p.card_bg)
+                    .stroke(Stroke::new(1.2_f32, p.card_stroke))
+                    .rounding(Rounding::same(14.0))
+                    .inner_margin(Margin::same(18.0)),
+            )
+            .show(ctx, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    txt(ui, i18n::aramaya_meter_title(lang), 17.5, true, p.text_primary);
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if auto_pill_btn(ui, i18n::close_label(lang), p).clicked() {
+                            close_modal = true;
+                        }
+                    });
+                });
+                ui.add_space(3.0);
+                txt(ui, i18n::aramaya_dialog_desc(lang), 12.0, false, p.text_secondary);
+                ui.add_space(10.0);
+
+                ui.columns(3, |cols| {
+                    mini_stat(
+                        &mut cols[0],
+                        i18n::aramaya_stat_needed(lang),
+                        &formatters::format_kg_unit(state.total_needed_kg),
+                        p.accent_gold,
+                        p,
+                    );
+                    mini_stat(
+                        &mut cols[1],
+                        i18n::aramaya_stat_sent(lang),
+                        &formatters::format_kg_unit(state.total_sent_kg),
+                        p.accent_blue,
+                        p,
+                    );
+                    let bal = state.balance_kg();
+                    let (b_lbl, b_val, b_col) = if bal > validation::EPSILON {
+                        (
+                            i18n::aramaya_stat_surplus(lang),
+                            format!("+{}", formatters::format_kg_unit(bal)),
+                            green,
+                        )
+                    } else if bal < -validation::EPSILON {
+                        (
+                            i18n::aramaya_stat_left(lang),
+                            formatters::format_kg_unit(-bal),
+                            p.accent_orange,
+                        )
+                    } else if state.total_needed_kg > 0.0 {
+                        (
+                            i18n::aramaya_stat_surplus(lang),
+                            i18n::aramaya_goal_met_short(lang).to_string(),
+                            green,
+                        )
+                    } else {
+                        (i18n::aramaya_stat_left(lang), "—".to_string(), p.text_muted)
+                    };
+                    mini_stat(&mut cols[2], b_lbl, &b_val, b_col, p);
+                });
+
+                if self.is_editor {
+                    ui.add_space(10.0);
+                    if auto_colored_btn(
+                        ui,
+                        i18n::aramaya_btn_add(lang),
+                        p.accent_gold,
+                        p.accent_gold.gamma_multiply(0.85),
+                        Stroke::NONE,
+                        13.0,
+                        true,
+                        Color32::WHITE,
+                    )
+                    .clicked()
+                    {
+                        open_add = true;
+                    }
+                }
+
+                ui.add_space(10.0);
+                egui::ScrollArea::vertical()
+                    .id_salt("aramaya_needs_scroll")
+                    .max_height(320.0)
+                    .show(ui, |ui| {
+                        if state.needs.is_empty() {
+                            ui.add_space(12.0);
+                            ui.vertical_centered(|ui| {
+                                txt(ui, i18n::aramaya_empty_list(lang), 13.0, false, p.text_muted);
+                            });
+                            ui.add_space(12.0);
+                        } else {
+                            for item in &state.needs {
+                                Frame::none()
+                                    .fill(p.card_alt_bg)
+                                    .stroke(Stroke::new(1.0_f32, p.card_stroke))
+                                    .rounding(Rounding::same(10.0))
+                                    .inner_margin(Margin::symmetric(12.0, 8.0))
+                                    .show(ui, |ui| {
+                                        ui.set_width(ui.available_width());
+                                        ui.horizontal(|ui| {
+                                            ui.vertical(|ui| {
+                                                let title = item
+                                                    .note
+                                                    .as_deref()
+                                                    .filter(|s| !s.trim().is_empty())
+                                                    .unwrap_or_else(|| i18n::aramaya_default_entry(lang));
+                                                txt(ui, title, 13.0, true, p.text_primary);
+                                                if let Some(ref d) = item.date {
+                                                    txt(ui, d, 11.5, false, p.text_secondary);
+                                                }
+                                            });
+                                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                                if self.is_editor {
+                                                    if auto_colored_btn(
+                                                        ui,
+                                                        i18n::delete_btn(lang),
+                                                        p.accent_crimson.gamma_multiply(0.12),
+                                                        p.accent_crimson.gamma_multiply(0.22),
+                                                        Stroke::new(1.0_f32, p.accent_crimson.gamma_multiply(0.5)),
+                                                        11.5,
+                                                        true,
+                                                        p.accent_crimson,
+                                                    )
+                                                    .clicked()
+                                                    {
+                                                        delete_target = Some(item.id.clone());
+                                                    }
+                                                    ui.add_space(6.0);
+                                                    if auto_colored_btn(
+                                                        ui,
+                                                        i18n::meter_btn_edit(lang),
+                                                        p.pill_bg,
+                                                        p.card_bg,
+                                                        Stroke::new(1.0_f32, p.card_stroke),
+                                                        11.5,
+                                                        true,
+                                                        p.text_primary,
+                                                    )
+                                                    .clicked()
+                                                    {
+                                                        edit_target = Some(item.clone());
+                                                    }
+                                                    ui.add_space(10.0);
+                                                }
+                                                txt(
+                                                    ui,
+                                                    &formatters::format_kg_unit(item.kg),
+                                                    14.0,
+                                                    true,
+                                                    p.accent_gold,
+                                                );
+                                            });
+                                        });
+                                    });
+                                ui.add_space(6.0);
+                            }
+                        }
+                    });
+            });
+
+        if close_modal {
+            self.show_aramaya_modal = false;
+        }
+        if open_add {
+            self.edit_aramaya_need = Some(EditAramayaNeedState {
+                existing: None,
+                kg: String::new(),
+                date: formatters::today_iso(),
+                note: String::new(),
+                error: None,
+            });
+        }
+        if let Some(item) = edit_target {
+            self.edit_aramaya_need = Some(EditAramayaNeedState {
+                kg: formatters::format_plain_kg_input(item.kg),
+                date: item.date.clone().unwrap_or_default(),
+                note: item.note.clone().unwrap_or_default(),
+                existing: Some(item),
+                error: None,
+            });
+        }
+        if let Some(id) = delete_target {
+            if self.db.delete_aramaya_need(&id).is_ok() {
+                if let Ok(ar) = self.db.get_aramaya_rice_meter_state() {
+                    self.aramaya_state = ar;
+                }
+                let cnt = self.aramaya_state.needs.len();
+                self.firebase.delete_aramaya_need_async(id, cnt);
+                self.write_auto_backup();
+                self.set_toast(i18n::aramaya_toast_deleted(lang), false);
+            }
+        }
+    }
+
+    fn draw_edit_aramaya_need_modal(&mut self, ctx: &egui::Context, p: &Palette) {
+        if self.edit_aramaya_need.is_none() {
+            return;
+        }
+        let lang = self.lang();
+        let mut close_modal = false;
+        let mut save_item: Option<AramayaRiceNeed> = None;
+
+        egui::Window::new(egui::RichText::new("aramaya_edit_win").size(1.0))
+            .title_bar(false)
+            .order(egui::Order::Tooltip)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+            .default_width(400.0)
+            .frame(
+                Frame::none()
+                    .fill(p.card_bg)
+                    .stroke(Stroke::new(1.4_f32, p.accent_gold))
+                    .rounding(Rounding::same(14.0))
+                    .inner_margin(Margin::same(18.0)),
+            )
+            .show(ctx, |ui| {
+                if let Some(st) = self.edit_aramaya_need.as_mut() {
+                    let heading = if st.existing.is_none() {
+                        i18n::aramaya_add_title(lang)
+                    } else {
+                        i18n::aramaya_edit_title(lang)
+                    };
+                    txt(ui, heading, 16.0, true, p.text_primary);
+                    ui.add_space(10.0);
+
+                    txt(ui, i18n::aramaya_label_qty(lang), 12.0, true, p.text_secondary);
+                    ui.add_space(3.0);
+                    ui.add(egui::TextEdit::singleline(&mut st.kg).desired_width(f32::INFINITY).hint_text("e.g. 500"));
+                    ui.add_space(8.0);
+
+                    txt(ui, i18n::aramaya_label_date_optional(lang), 12.0, true, p.text_secondary);
+                    ui.add_space(3.0);
+                    ui.add(egui::TextEdit::singleline(&mut st.date).desired_width(f32::INFINITY).hint_text("yyyy-MM-dd"));
+                    ui.add_space(8.0);
+
+                    txt(ui, i18n::field_note_optional(lang), 12.0, true, p.text_secondary);
+                    ui.add_space(3.0);
+                    ui.add(
+                        egui::TextEdit::singleline(&mut st.note)
+                            .desired_width(f32::INFINITY)
+                            .hint_text(i18n::aramaya_hint_note(lang)),
+                    );
+
+                    if let Some(ref err) = st.error {
+                        ui.add_space(8.0);
+                        txt(ui, err, 12.0, true, p.accent_crimson);
+                    }
+
+                    ui.add_space(14.0);
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if auto_colored_btn(
+                            ui,
+                            i18n::meter_btn_save(lang),
+                            p.accent_gold,
+                            p.accent_gold.gamma_multiply(0.85),
+                            Stroke::NONE,
+                            13.0,
+                            true,
+                            Color32::WHITE,
+                        )
+                        .clicked()
+                        {
+                            let kg_val = st.kg.trim().parse::<f64>().ok();
+                            let d_raw = st.date.trim().to_string();
+                            match kg_val {
+                                Some(k) if k.is_finite() && k > 0.0 && k <= validation::MAX_KG => {
+                                    if !d_raw.is_empty() && !validation::is_valid_iso_date(&d_raw) {
+                                        st.error = Some(i18n::meter_err_date(lang).to_string());
+                                    } else {
+                                        let id = st
+                                            .existing
+                                            .as_ref()
+                                            .map(|e| e.id.clone())
+                                            .unwrap_or_else(|| {
+                                                format!("ar_{}", Local::now().timestamp_millis())
+                                            });
+                                        let nt = st.note.trim();
+                                        let note = if nt.is_empty() {
+                                            None
+                                        } else {
+                                            Some(nt.chars().take(200).collect())
+                                        };
+                                        save_item = Some(AramayaRiceNeed {
+                                            id,
+                                            kg: validation::round_kg(k),
+                                            date: if d_raw.is_empty() { None } else { Some(d_raw) },
+                                            note,
+                                            updated_at: Local::now().timestamp_millis(),
+                                        });
+                                        close_modal = true;
+                                    }
+                                }
+                                _ => st.error = Some(i18n::aramaya_err_qty(lang).to_string()),
+                            }
+                        }
+                        ui.add_space(8.0);
+                        if auto_colored_btn(
+                            ui,
+                            i18n::cancel_btn(lang),
+                            p.pill_bg,
+                            p.card_alt_bg,
+                            Stroke::new(1.0_f32, p.card_stroke),
+                            13.0,
+                            true,
+                            p.text_primary,
+                        )
+                        .clicked()
+                        {
+                            close_modal = true;
+                        }
+                    });
+                }
+            });
+
+        if let Some(rec) = save_item {
+            if self.db.upsert_aramaya_need(&rec).is_ok() {
+                if let Ok(ar) = self.db.get_aramaya_rice_meter_state() {
+                    self.aramaya_state = ar;
+                }
+                let cnt = self.aramaya_state.needs.len();
+                self.firebase.upsert_aramaya_need_async(rec, cnt);
+                self.write_auto_backup();
+                self.set_toast(i18n::aramaya_toast_saved(lang), false);
+            }
+        }
+        if close_modal {
+            self.edit_aramaya_need = None;
         }
     }
 
@@ -2511,7 +3020,7 @@ impl PaddyStoreApp {
     fn draw_dashboard_history_card(&mut self, ui: &mut egui::Ui, p: &Palette, lang: Lang) {
         card_frame(p).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.set_min_height(352.0);
+            ui.set_min_height(312.0);
             ui.horizontal(|ui| {
                 txt(ui, i18n::dash_history_title(lang), 15.5, true, p.text_primary);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -5946,16 +6455,18 @@ fn kpi_card(
 ) -> (bool, bool) {
     let mut correct_clicked = false;
     let mut open_clicked = false;
-    card_frame(p).show(ui, |ui| {
+    card_frame(p)
+        .inner_margin(Margin::symmetric(14.0, 10.0))
+        .show(ui, |ui| {
         ui.set_width(ui.available_width());
-        ui.set_min_height(132.0);
+        ui.set_min_height(96.0);
 
-        let (strip, _) = ui.allocate_exact_size(Vec2::new(32.0, 3.5), Sense::hover());
+        let (strip, _) = ui.allocate_exact_size(Vec2::new(30.0, 3.0), Sense::hover());
         ui.painter().rect_filled(strip, Rounding::same(2.0), accent);
-        ui.add_space(4.0);
+        ui.add_space(3.0);
 
         ui.horizontal(|ui| {
-            txt(ui, title, 14.0, true, accent);
+            txt(ui, title, 13.5, true, accent);
             if !correct_label.is_empty() {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if small_pill_btn(ui, correct_label, p).clicked() {
@@ -5964,11 +6475,11 @@ fn kpi_card(
                 });
             }
         });
-        ui.add_space(8.0);
-        txt(ui, value, 24.0, true, p.text_primary);
-        txt(ui, subtitle, 12.5, false, p.text_secondary);
+        ui.add_space(4.0);
+        txt(ui, value, 21.0, true, p.text_primary);
+        txt(ui, subtitle, 11.5, false, p.text_secondary);
         if !action_label.is_empty() {
-            ui.add_space(6.0);
+            ui.add_space(3.0);
             if text_link_btn(ui, action_label, accent).clicked() {
                 open_clicked = true;
             }

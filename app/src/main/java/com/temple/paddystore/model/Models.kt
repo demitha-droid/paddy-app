@@ -256,3 +256,24 @@ data class KwhDisplayReading(
     val note: String? = null,
     val updatedAt: Long = 0L
 )
+
+/**
+ * One rice-needed target entry for the Aramaya Rice Meter.
+ * Total needed = SUM(kg); total sent is computed directly from `RICE_OUT` ledger rows tagged Aramaya.
+ */
+data class AramayaRiceNeed(
+    val id: String,
+    val kg: Double,
+    val date: String? = null,
+    val note: String? = null,
+    val updatedAt: Long = 0L
+)
+
+data class AramayaRiceMeterState(
+    val needs: List<AramayaRiceNeed>,
+    val totalNeededKg: Double,
+    val totalSentKg: Double
+) {
+    /** Positive = surplus shipped beyond target; negative = still needed. */
+    val balanceKg: Double get() = totalSentKg - totalNeededKg
+}

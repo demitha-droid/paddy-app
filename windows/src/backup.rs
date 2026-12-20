@@ -1,6 +1,6 @@
 use crate::models::{
-    BackupSnapshot, Commodity, LedgerEntry, LedgerKind, MeterReading, MillingRecord,
-    NoticePriority, NoticeStatus, StoreNotice,
+    AramayaRiceNeed, BackupSnapshot, Commodity, LedgerEntry, LedgerKind, MeterReading,
+    MillingRecord, NoticePriority, NoticeStatus, StoreNotice,
 };
 use crate::validation::{self, EPSILON, MAX_BAGS, MAX_KG, MAX_KWH};
 use chrono::Local;
@@ -11,7 +11,7 @@ use std::fs;
 use std::path::Path;
 
 pub const APP_ID: &str = "PaddyStore";
-pub const FORMAT_VERSION: i64 = 5;
+pub const FORMAT_VERSION: i64 = 6;
 pub const MAX_BACKUP_BYTES: usize = 16 * 1024 * 1024;
 
 fn fmt_java_double(v: f64) -> String {
@@ -55,9 +55,15 @@ pub fn compute_checksum(
     ledger: &[LedgerEntry],
     notices: &[StoreNotice],
     meter_readings: &[MeterReading],
+    aramaya_needs: &[AramayaRiceNeed],
 ) -> String {
     let mut sb = String::with_capacity(
-        256 + (millings.len() + ledger.len() + notices.len() + meter_readings.len()) * 64,
+        256 + (millings.len()
+            + ledger.len()
+            + notices.len()
+            + meter_readings.len()
+            + aramaya_needs.len())
+            * 64,
     );
     sb.push_str(&format!(
         "{}|{}|{}|{}",
@@ -73,6 +79,10 @@ pub fn compute_checksum(
     if version >= 5 {
         sb.push('|');
         sb.push_str(&meter_readings.len().to_string());
+    }
+    if version >= 6 {
+        sb.push('|');
+        sb.push_str(&aramaya_needs.len().to_string());
     }
     sb.push('\n');
     for m in millings {
@@ -158,6 +168,18 @@ pub fn compute_checksum(
             ));
         }
     }
+    if version >= 6 {
+        for an in aramaya_needs {
+            sb.push_str(&format!(
+                "A|{}|{}|{}|{}|{}\n",
+                escape_field(Some(&an.id)),
+                fmt_java_double(an.kg),
+                escape_field(an.date.as_deref()),
+                escape_field(an.note.as_deref()),
+                an.updated_at
+            ));
+        }
+    }
     let digest = Sha256::digest(sb.as_bytes());
     hex::encode(digest)
 }
@@ -171,6 +193,8 @@ pub fn encode_snapshot(snapshot: &BackupSnapshot) -> String {
     sorted_notices.sort_by(|a, b| a.id.cmp(&b.id));
     let mut sorted_meters = snapshot.meter_readings.clone();
     sorted_meters.sort_by(|a, b| a.id.cmp(&b.id));
+    let mut sorted_aramaya = snapshot.aramaya_needs.clone();
+    sorted_aramaya.sort_by(|a, b| a.id.cmp(&b.id));
 
     let checksum = compute_checksum(
         FORMAT_VERSION,
@@ -178,6 +202,7 @@ pub fn encode_snapshot(snapshot: &BackupSnapshot) -> String {
         &sorted_ledger,
         &sorted_notices,
         &sorted_meters,
+        &sorted_aramaya,
     );
 
     let milling_arr: Vec<Value> = sorted_millings
@@ -256,6 +281,19 @@ pub fn encode_snapshot(snapshot: &BackupSnapshot) -> String {
         })
         .collect();
 
+    let aramaya_arr: Vec<Value> = sorted_aramaya
+        .iter()
+        .map(|an| {
+            json!({
+                "id": an.id,
+                "kg": validation::round_kg(an.kg),
+                "date": an.date,
+                "note": an.note,
+                "updated_at": an.updated_at
+            })
+        })
+        .collect();
+
     let root = json!({
         "app": APP_ID,
         "version": FORMAT_VERSION,
@@ -265,6 +303,7 @@ pub fn encode_snapshot(snapshot: &BackupSnapshot) -> String {
         "ledger": ledger_arr,
         "notices": notices_arr,
         "meter_readings": meter_arr,
+        "aramaya_needs": aramaya_arr,
     });
     serde_json::to_string_pretty(&root).unwrap_or_default()
 }
@@ -290,7 +329,7 @@ pub fn decode_and_validate(raw_json: &str) -> Result<BackupSnapshot, String> {
         .get("version")
         .and_then(|v| v.as_i64())
         .ok_or_else(|| "Unsupported backup version (-1).".to_string())?;
-    if version != 1 && version != 2 && version != 3 && version != 4 && version != FORMAT_VERSION {
+    if version != 1 && version != 2 && version != 3 && version != 4 && version != 5 && version != FORMAT_VERSION {
         return Err(format!("Unsupported backup version ({}).", version));
     }
 
@@ -457,7 +496,60 @@ pub fn decode_and_validate(raw_json: &str) -> Result<BackupSnapshot, String> {
         meter_readings.sort_by(|a, b| a.id.cmp(&b.id));
     }
 
-    let actual_checksum = compute_checksum(version, &millings, &ledger_entries, &notices, &meter_readings);
+    let mut aramaya_needs = Vec::new();
+    let includes_aramaya_needs = version >= 6;
+    if includes_aramaya_needs {
+        let an_arr = root
+            .get("aramaya_needs")
+            .and_then(|v| v.as_array())
+            .ok_or_else(|| "Invalid backup file: missing 'aramaya_needs' table.".to_string())?;
+        let mut an_ids = HashSet::with_capacity(an_arr.len());
+        for (i, item) in an_arr.iter().enumerate() {
+            let obj = item
+                .as_object()
+                .ok_or_else(|| format!("Invalid Aramaya rice need record at index {}.", i))?;
+            let id = opt_nullable_string(obj, "id")
+                .ok_or_else(|| format!("Invalid Aramaya rice need id at row {}.", i))?;
+            if !an_ids.insert(id.clone()) {
+                return Err(format!("Invalid backup: duplicate Aramaya rice need id {}.", id));
+            }
+            let kg = opt_finite_f64(obj, "kg")
+                .ok_or_else(|| format!("Invalid Aramaya rice need kg at row {}.", i))?;
+            if kg <= 0.0 || kg > MAX_KG {
+                return Err(format!("Invalid Aramaya rice need kg value at row {}.", i));
+            }
+            let date = opt_nullable_string(obj, "date");
+            if let Some(ref d) = date {
+                if !validation::is_valid_iso_date(d) {
+                    return Err(format!("Invalid Aramaya rice need date at row {}.", i));
+                }
+            }
+            let note = opt_nullable_string(obj, "note");
+            if let Some(ref nt) = note {
+                if nt.chars().count() > 200 {
+                    return Err(format!("Aramaya rice need note too long at row {}.", i));
+                }
+            }
+            let updated_at = opt_strict_i64(obj, "updated_at").unwrap_or(0);
+            aramaya_needs.push(AramayaRiceNeed {
+                id,
+                kg: validation::round_kg(kg),
+                date,
+                note,
+                updated_at,
+            });
+        }
+        aramaya_needs.sort_by(|a, b| a.id.cmp(&b.id));
+    }
+
+    let actual_checksum = compute_checksum(
+        version,
+        &millings,
+        &ledger_entries,
+        &notices,
+        &meter_readings,
+        &aramaya_needs,
+    );
     if !constant_time_eq(&expected_checksum, &actual_checksum) {
         return Err("Backup file has been modified or tampered with (checksum mismatch). Existing data kept untouched.".to_string());
     }
@@ -470,6 +562,8 @@ pub fn decode_and_validate(raw_json: &str) -> Result<BackupSnapshot, String> {
         includes_notices,
         meter_readings,
         includes_meter_readings,
+        aramaya_needs,
+        includes_aramaya_needs,
     })
 }
 
@@ -1075,6 +1169,8 @@ mod tests {
             includes_notices: true,
             meter_readings: Vec::new(),
             includes_meter_readings: true,
+            aramaya_needs: Vec::new(),
+            includes_aramaya_needs: true,
         };
         let encoded = encode_snapshot(&snap);
         let decoded = decode_and_validate(&encoded).unwrap();
@@ -1105,7 +1201,7 @@ mod tests {
             donor_phone: None,
             donor_address: None,
         }];
-        let checksum_v1 = compute_checksum(1, &millings, &entries, &[], &[]);
+        let checksum_v1 = compute_checksum(1, &millings, &entries, &[], &[], &[]);
         let raw_v1 = serde_json::json!({
             "app": "PaddyStore",
             "version": 1,

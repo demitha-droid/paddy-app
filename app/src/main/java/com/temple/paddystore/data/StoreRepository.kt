@@ -12,6 +12,8 @@ import com.temple.paddystore.model.LedgerKind
 import com.temple.paddystore.model.MillingDetail
 import com.temple.paddystore.model.MillingRecord
 import com.temple.paddystore.model.NoticePriority
+import com.temple.paddystore.model.AramayaRiceMeterState
+import com.temple.paddystore.model.AramayaRiceNeed
 import com.temple.paddystore.model.KwhDisplayReading
 import com.temple.paddystore.model.MeterReading
 import com.temple.paddystore.model.NoticeStatus
@@ -34,7 +36,9 @@ data class BackupSnapshot(
     val notices: List<StoreNotice> = emptyList(),
     val includesNotices: Boolean = false,
     val meterReadings: List<MeterReading> = emptyList(),
-    val includesMeterReadings: Boolean = false
+    val includesMeterReadings: Boolean = false,
+    val aramayaNeeds: List<AramayaRiceNeed> = emptyList(),
+    val includesAramayaNeeds: Boolean = false
 )
 
 /**
@@ -1384,6 +1388,14 @@ class StoreRepository(
                 while (c.moveToNext()) meterReadings.add(readMeterReadingCursor(c))
             }
 
+            val aramayaNeeds = ArrayList<AramayaRiceNeed>()
+            db.rawQuery(
+                "SELECT $ARAMAYA_NEED_COLUMNS FROM aramaya_rice_needs ORDER BY id ASC",
+                null
+            ).use { c ->
+                while (c.moveToNext()) aramayaNeeds.add(readAramayaNeedCursor(c))
+            }
+
             db.setTransactionSuccessful()
             BackupSnapshot(
                 millings = millings,
@@ -1391,7 +1403,9 @@ class StoreRepository(
                 notices = notices,
                 includesNotices = true,
                 meterReadings = meterReadings,
-                includesMeterReadings = true
+                includesMeterReadings = true,
+                aramayaNeeds = aramayaNeeds,
+                includesAramayaNeeds = true
             )
         } finally {
             db.endTransaction()
@@ -1402,7 +1416,8 @@ class StoreRepository(
         val result = replaceSnapshotInternal(
             snapshot,
             includeNotices = snapshot.includesNotices,
-            includeMeterReadings = snapshot.includesMeterReadings
+            includeMeterReadings = snapshot.includesMeterReadings,
+            includeAramayaNeeds = snapshot.includesAramayaNeeds
         )
         if (result is OpResult.Success) onDataChanged()
         return result
@@ -1415,7 +1430,12 @@ class StoreRepository(
         }
         isApplyingCloudSnapshot = true
         return try {
-            val res = replaceSnapshotInternal(snapshot, includeNotices = false, includeMeterReadings = false)
+            val res = replaceSnapshotInternal(
+                snapshot,
+                includeNotices = false,
+                includeMeterReadings = false,
+                includeAramayaNeeds = false
+            )
             if (res is OpResult.Success) {
                 onDataChanged()
                 true
@@ -1430,7 +1450,8 @@ class StoreRepository(
     private fun replaceSnapshotInternal(
         snapshot: BackupSnapshot,
         includeNotices: Boolean,
-        includeMeterReadings: Boolean
+        includeMeterReadings: Boolean,
+        includeAramayaNeeds: Boolean
     ): OpResult<Unit> {
         val db = dbHelper.writableDatabase
         db.beginTransaction()
@@ -1442,6 +1463,9 @@ class StoreRepository(
             }
             if (includeMeterReadings) {
                 db.delete("meter_readings", null, null)
+            }
+            if (includeAramayaNeeds) {
+                db.delete("aramaya_rice_needs", null, null)
             }
 
             for (m in snapshot.millings) {
@@ -1491,6 +1515,12 @@ class StoreRepository(
             if (includeMeterReadings) {
                 for (mr in snapshot.meterReadings) {
                     db.insertOrThrow("meter_readings", null, meterReadingContentValues(mr))
+                }
+            }
+
+            if (includeAramayaNeeds) {
+                for (an in snapshot.aramayaNeeds) {
+                    db.insertOrThrow("aramaya_rice_needs", null, aramayaNeedContentValues(an))
                 }
             }
 
@@ -1721,6 +1751,98 @@ class StoreRepository(
         updatedAt = c.getLong(7)
     )
 
+    fun getAramayaRiceNeeds(): List<AramayaRiceNeed> {
+        val db = dbHelper.readableDatabase
+        val out = ArrayList<AramayaRiceNeed>()
+        db.rawQuery(
+            "SELECT $ARAMAYA_NEED_COLUMNS FROM aramaya_rice_needs ORDER BY COALESCE(date, '') DESC, updated_at DESC, id ASC",
+            null
+        ).use { c ->
+            while (c.moveToNext()) out.add(readAramayaNeedCursor(c))
+        }
+        return out
+    }
+
+    /** All-time kg of rice shipped out to Aramaya, computed directly from ledger rows. */
+    fun getAramayaRiceSentKg(): Double {
+        val db = dbHelper.readableDatabase
+        return db.rawQuery(
+            """
+            SELECT COALESCE(SUM(-delta_kg), 0.0)
+            FROM ledger
+            WHERE kind = 'RICE_OUT'
+              AND delta_kg IS NOT NULL
+              AND LOWER(TRIM(COALESCE(destination, ''))) IN ('aramaya', 'arama', 'ආරාමය')
+            """.trimIndent(),
+            null
+        ).use { c ->
+            if (c.moveToFirst()) Validation.roundKg(c.getDouble(0).coerceAtLeast(0.0)) else 0.0
+        }
+    }
+
+    fun getAramayaRiceMeterState(): AramayaRiceMeterState {
+        val needs = getAramayaRiceNeeds()
+        val totalNeeded = Validation.roundKg(needs.sumOf { it.kg })
+        val totalSent = getAramayaRiceSentKg()
+        return AramayaRiceMeterState(
+            needs = needs,
+            totalNeededKg = totalNeeded,
+            totalSentKg = totalSent
+        )
+    }
+
+    fun upsertAramayaNeedLocal(need: AramayaRiceNeed) {
+        val db = dbHelper.writableDatabase
+        db.insertWithOnConflict(
+            "aramaya_rice_needs",
+            null,
+            aramayaNeedContentValues(need),
+            SQLiteDatabase.CONFLICT_REPLACE
+        )
+    }
+
+    fun deleteAramayaNeedLocal(id: String) {
+        val db = dbHelper.writableDatabase
+        db.delete("aramaya_rice_needs", "id = ?", arrayOf(id))
+    }
+
+    fun replaceAramayaNeedsFromCloud(needs: List<AramayaRiceNeed>): Boolean {
+        val sortedNew = needs.sortedBy { it.id }
+        val db = dbHelper.writableDatabase
+        val current = ArrayList<AramayaRiceNeed>()
+        db.rawQuery("SELECT $ARAMAYA_NEED_COLUMNS FROM aramaya_rice_needs ORDER BY id ASC", null).use { c ->
+            while (c.moveToNext()) current.add(readAramayaNeedCursor(c))
+        }
+        if (current == sortedNew) return false
+        db.beginTransaction()
+        try {
+            db.delete("aramaya_rice_needs", null, null)
+            for (an in sortedNew) {
+                db.insertOrThrow("aramaya_rice_needs", null, aramayaNeedContentValues(an))
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        return true
+    }
+
+    private fun aramayaNeedContentValues(an: AramayaRiceNeed): ContentValues = ContentValues().apply {
+        put("id", an.id)
+        put("kg", Validation.roundKg(an.kg))
+        putNullableString(this, "date", an.date)
+        putNullableString(this, "note", an.note)
+        put("updated_at", an.updatedAt)
+    }
+
+    private fun readAramayaNeedCursor(c: Cursor): AramayaRiceNeed = AramayaRiceNeed(
+        id = c.getString(0),
+        kg = Validation.roundKg(c.getDouble(1)),
+        date = if (c.isNull(2)) null else c.getString(2),
+        note = if (c.isNull(3)) null else c.getString(3),
+        updatedAt = c.getLong(4)
+    )
+
     fun clearAllData(): OpResult<Unit> {
         val db = dbHelper.writableDatabase
         db.beginTransaction()
@@ -1890,5 +2012,7 @@ class StoreRepository(
             "id, title, note, priority, status, created_by, created_at, updated_at, resolved_by, resolved_at"
         private const val METER_READING_COLUMNS =
             "id, start_date, end_date, meter_start, meter_end, kwh, note, updated_at"
+        private const val ARAMAYA_NEED_COLUMNS =
+            "id, kg, date, note, updated_at"
     }
 }

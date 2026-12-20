@@ -16,6 +16,7 @@ import com.google.firebase.firestore.QuerySnapshot
 import com.google.firebase.firestore.Source
 import com.temple.paddystore.data.BackupSnapshot
 import com.temple.paddystore.data.StoreRepository
+import com.temple.paddystore.model.AramayaRiceNeed
 import com.temple.paddystore.model.Commodity
 import com.temple.paddystore.model.LedgerEntry
 import com.temple.paddystore.model.LedgerKind
@@ -75,6 +76,7 @@ interface SyncStateListener {
     fun onCloudDataUpdated()
     fun onNoticesUpdated() {}
     fun onMeterReadingsUpdated() {}
+    fun onAramayaNeedsUpdated() {}
 }
 
 /**
@@ -103,6 +105,7 @@ class FirebaseSyncManager(
     private var balancesListener: ListenerRegistration? = null
     private var noticesListener: ListenerRegistration? = null
     private var meterReadingsListener: ListenerRegistration? = null
+    private var aramayaNeedsListener: ListenerRegistration? = null
 
     @Volatile
     private var latestRemoteMillings: List<MillingRecord>? = null
@@ -183,11 +186,13 @@ class FirebaseSyncManager(
         balancesListener?.remove()
         noticesListener?.remove()
         meterReadingsListener?.remove()
+        aramayaNeedsListener?.remove()
         millingsListener = null
         ledgerListener = null
         balancesListener = null
         noticesListener = null
         meterReadingsListener = null
+        aramayaNeedsListener = null
         ioExecutor.shutdownNow()
     }
 
@@ -364,6 +369,77 @@ class FirebaseSyncManager(
                     }
                 }
             }
+
+        aramayaNeedsListener = mainDoc.collection("aramaya_needs")
+            .addSnapshotListener { snap, err ->
+                if (err != null || snap == null) return@addSnapshotListener
+                val parsed = parseAramayaNeeds(snap)
+                ioExecutor.execute {
+                    val changed = repo.replaceAramayaNeedsFromCloud(parsed)
+                    if (changed) {
+                        mainHandler.post {
+                            for (l in listeners) l.onAramayaNeedsUpdated()
+                        }
+                    }
+                }
+            }
+    }
+
+    fun upsertAramayaNeed(need: AramayaRiceNeed, onDone: (Boolean, String?) -> Unit = { _, _ -> }) {
+        repo.upsertAramayaNeedLocal(need)
+        mainHandler.post {
+            for (l in listeners) l.onAramayaNeedsUpdated()
+        }
+        val fbDb = firestore
+        val mainDoc = mainStoreDoc()
+        if (!isFirebaseConfigured || !isEditorAuthorized || fbDb == null || mainDoc == null) {
+            onDone(true, null)
+            return
+        }
+        val batch = fbDb.batch()
+        val data = hashMapOf<String, Any?>(
+            "id" to need.id,
+            "kg" to Validation.roundKg(need.kg),
+            "date" to need.date,
+            "note" to need.note,
+            "updatedAt" to need.updatedAt
+        )
+        batch.set(mainDoc.collection("aramaya_needs").document(need.id), data)
+        batch.set(
+            mainDoc.collection("meta").document("aramaya_needs_state"),
+            hashMapOf<String, Any?>(
+                "updatedAt" to FieldValue.serverTimestamp(),
+                "count" to repo.getAramayaRiceNeeds().size
+            )
+        )
+        batch.commit()
+            .addOnSuccessListener { onDone(true, null) }
+            .addOnFailureListener { e -> onDone(false, e.localizedMessage) }
+    }
+
+    fun deleteAramayaNeed(id: String, onDone: (Boolean, String?) -> Unit = { _, _ -> }) {
+        repo.deleteAramayaNeedLocal(id)
+        mainHandler.post {
+            for (l in listeners) l.onAramayaNeedsUpdated()
+        }
+        val fbDb = firestore
+        val mainDoc = mainStoreDoc()
+        if (!isFirebaseConfigured || !isEditorAuthorized || fbDb == null || mainDoc == null) {
+            onDone(true, null)
+            return
+        }
+        val batch = fbDb.batch()
+        batch.delete(mainDoc.collection("aramaya_needs").document(id))
+        batch.set(
+            mainDoc.collection("meta").document("aramaya_needs_state"),
+            hashMapOf<String, Any?>(
+                "updatedAt" to FieldValue.serverTimestamp(),
+                "count" to repo.getAramayaRiceNeeds().size
+            )
+        )
+        batch.commit()
+            .addOnSuccessListener { onDone(true, null) }
+            .addOnFailureListener { e -> onDone(false, e.localizedMessage) }
     }
 
     fun upsertMeterReading(reading: MeterReading, onDone: (Boolean, String?) -> Unit = { _, _ -> }) {
@@ -792,6 +868,25 @@ class FirebaseSyncManager(
                     meterStart = doc.getDouble("meterStart")?.let { Validation.roundKg(it) },
                     meterEnd = doc.getDouble("meterEnd")?.let { Validation.roundKg(it) },
                     kwh = kwh,
+                    note = doc.getString("note")?.takeIf { it.isNotBlank() },
+                    updatedAt = doc.getLong("updatedAt") ?: 0L
+                )
+            )
+        }
+        return out.sortedBy { it.id }
+    }
+
+    private fun parseAramayaNeeds(snap: QuerySnapshot): List<AramayaRiceNeed> {
+        val out = ArrayList<AramayaRiceNeed>(snap.size())
+        for (doc in snap.documents) {
+            val id = doc.getString("id")?.takeIf { it.isNotBlank() } ?: doc.id
+            val kg = doc.getDouble("kg")?.let { Validation.roundKg(it) } ?: continue
+            if (kg <= 0.0) continue
+            out.add(
+                AramayaRiceNeed(
+                    id = id,
+                    kg = kg,
+                    date = doc.getString("date")?.takeIf { Validation.isValidIsoDate(it) },
                     note = doc.getString("note")?.takeIf { it.isNotBlank() },
                     updatedAt = doc.getLong("updatedAt") ?: 0L
                 )

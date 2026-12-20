@@ -26,6 +26,7 @@ class StoreDatabaseHelper(context: Context) : SQLiteOpenHelper(
         createTablesV3(db)
         createNoticesTable(db)
         createMeterReadingsTable(db)
+        createAramayaNeedsTable(db)
         createIndexes(db)
     }
 
@@ -102,6 +103,24 @@ class StoreDatabaseHelper(context: Context) : SQLiteOpenHelper(
             createMeterReadingsTable(db)
             createIndexes(db)
         }
+        if (oldVersion < 6) {
+            createAramayaNeedsTable(db)
+            createIndexes(db)
+        }
+    }
+
+    private fun createAramayaNeedsTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS aramaya_rice_needs (
+                id TEXT PRIMARY KEY,
+                kg REAL NOT NULL,
+                date TEXT,
+                note TEXT,
+                updated_at INTEGER NOT NULL DEFAULT 0
+            )
+            """.trimIndent()
+        )
     }
 
     private fun createMeterReadingsTable(db: SQLiteDatabase) {
@@ -188,10 +207,11 @@ class StoreDatabaseHelper(context: Context) : SQLiteOpenHelper(
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_milling_date ON milling(date)")
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_notices_status_time ON notices(status, updated_at DESC)")
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_meter_readings_date ON meter_readings(start_date ASC, updated_at ASC)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_aramaya_needs_time ON aramaya_rice_needs(updated_at DESC)")
     }
 
     companion object {
         const val DB_NAME = "paddy_store.db"
-        const val DB_VERSION = 5
+        const val DB_VERSION = 6
     }
 }

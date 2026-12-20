@@ -385,6 +385,181 @@ pub fn meter_toast_deleted(lang: Lang) -> &'static str {
     }
 }
 
+pub fn aramaya_meter_title(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Aramaya Rice Need",
+        Lang::Si => "ආරාමයට අවශ්‍ය සහල්",
+    }
+}
+
+pub fn aramaya_no_target(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "No target set · Click to add rice needed",
+        Lang::Si => "ඉලක්කයක් නැත · එක් කිරීමට ක්ලික් කරන්න",
+    }
+}
+
+pub fn aramaya_badge_left(lang: Lang, rem: &str) -> String {
+    match lang {
+        Lang::En => format!("{} left", rem),
+        Lang::Si => format!("තව {}", rem),
+    }
+}
+
+pub fn aramaya_badge_surplus(lang: Lang, surplus: &str) -> String {
+    match lang {
+        Lang::En => format!("+{} surplus", surplus),
+        Lang::Si => format!("අතිරික්ත +{}", surplus),
+    }
+}
+
+pub fn aramaya_goal_met_short(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Goal met!",
+        Lang::Si => "සම්පූර්ණයි!",
+    }
+}
+
+pub fn aramaya_status_needed(lang: Lang, rem: &str, sent: &str, needed: &str, pct: i64) -> String {
+    match lang {
+        Lang::En => format!("{} left · Sent {} / {} ({}%)", rem, sent, needed, pct),
+        Lang::Si => format!("තව {} · යැවූ {} / {} ({}%)", rem, sent, needed, pct),
+    }
+}
+
+pub fn aramaya_status_met(lang: Lang, sent: &str, needed: &str) -> String {
+    match lang {
+        Lang::En => format!("Goal met! Sent {} / {} (100%)", sent, needed),
+        Lang::Si => format!("සම්පූර්ණයි! යැවූ {} / {} (100%)", sent, needed),
+    }
+}
+
+pub fn aramaya_status_surplus(lang: Lang, surplus: &str, sent: &str, needed: &str) -> String {
+    match lang {
+        Lang::En => format!("Surplus +{} · Sent {} / {}", surplus, sent, needed),
+        Lang::Si => format!("අතිරික්ත +{} · යැවූ {} / {}", surplus, sent, needed),
+    }
+}
+
+pub fn aramaya_surplus_notarget(lang: Lang, sent: &str) -> String {
+    match lang {
+        Lang::En => format!("Surplus +{} sent (no target set)", sent),
+        Lang::Si => format!("අතිරික්ත +{} යවා ඇත (ඉලක්කයක් නැත)", sent),
+    }
+}
+
+pub fn aramaya_dialog_desc(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Add, edit, or remove rice needed for the Aramaya. All-time Rice Out shipments tagged Aramaya count automatically.",
+        Lang::Si => "ආරාමයට අවශ්‍ය සහල් ප්‍රමාණයන් එක් කරන්න, සංස්කරණය කරන්න හෝ ඉවත් කරන්න. ආරාමය ලෙස යවන සහල් ස්වයංක්‍රීයව අඩු වේ.",
+    }
+}
+
+pub fn aramaya_stat_needed(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Needed",
+        Lang::Si => "අවශ්‍ය",
+    }
+}
+
+pub fn aramaya_stat_sent(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Sent",
+        Lang::Si => "යැවූ",
+    }
+}
+
+pub fn aramaya_stat_left(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Left",
+        Lang::Si => "ඉතිරි",
+    }
+}
+
+pub fn aramaya_stat_surplus(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Surplus",
+        Lang::Si => "අතිරික්තය",
+    }
+}
+
+pub fn aramaya_btn_add(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "+ Add Rice Quantity",
+        Lang::Si => "+ සහල් ප්‍රමාණයක් එක් කරන්න",
+    }
+}
+
+pub fn aramaya_add_title(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Add Rice Needed",
+        Lang::Si => "අවශ්‍ය සහල් එක් කරන්න",
+    }
+}
+
+pub fn aramaya_edit_title(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Edit Rice Needed",
+        Lang::Si => "අවශ්‍ය සහල් සංස්කරණය",
+    }
+}
+
+pub fn aramaya_label_qty(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Rice Quantity (kg)",
+        Lang::Si => "සහල් ප්‍රමාණය (kg)",
+    }
+}
+
+pub fn aramaya_label_date_optional(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Date (optional, yyyy-MM-dd)",
+        Lang::Si => "දිනය (විකල්ප, yyyy-MM-dd)",
+    }
+}
+
+pub fn aramaya_hint_note(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "e.g. Monthly alms, Katina",
+        Lang::Si => "උදා: මාසික දානය, කඨිනය",
+    }
+}
+
+pub fn aramaya_default_entry(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Aramaya Rice Need",
+        Lang::Si => "ආරාමයට අවශ්‍ය සහල්",
+    }
+}
+
+pub fn aramaya_empty_list(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "No rice-needed entries yet.",
+        Lang::Si => "තවම අවශ්‍ය සහල් සටහන් නැත.",
+    }
+}
+
+pub fn aramaya_err_qty(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Enter a valid positive rice quantity.",
+        Lang::Si => "නිවැරදි ධන සහල් ප්‍රමාණයක් ඇතුළත් කරන්න.",
+    }
+}
+
+pub fn aramaya_toast_saved(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Aramaya rice need saved.",
+        Lang::Si => "සහල් ප්‍රමාණය සුරකින ලදී.",
+    }
+}
+
+pub fn aramaya_toast_deleted(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Aramaya rice need removed.",
+        Lang::Si => "සහල් ප්‍රමාණය ඉවත් කරන ලදී.",
+    }
+}
+
 pub fn dash_service_remaining(lang: Lang, rem_kg: &str, pct: i64) -> String {
     match lang {
         Lang::En => format!("{} kg left until service ({}%)", rem_kg, pct),

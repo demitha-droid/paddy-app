@@ -183,6 +183,10 @@ class MainActivity : Activity(), SyncStateListener {
         controllers[Section.METER_READING]?.refresh()
     }
 
+    override fun onAramayaNeedsUpdated() {
+        controllers[Section.DASHBOARD]?.refresh()
+    }
+
     private fun openNoticesDialog() {
         NoticesUi.showNoticesDialog(this, repo, firebaseSync) {
             updateNoticesBadge()
@@ -418,6 +422,14 @@ class MainActivity : Activity(), SyncStateListener {
                             controllers[Section.DASHBOARD]?.refresh()
                             controllers[Section.METER_READING]?.refresh()
                         }
+                    )
+                },
+                onOpenAramayaMeter = {
+                    AramayaMeterUi.showAramayaMeterDialog(
+                        context = this,
+                        repo = repo,
+                        firebaseSync = firebaseSync,
+                        onChanged = { controllers[Section.DASHBOARD]?.refresh() }
                     )
                 }
             )

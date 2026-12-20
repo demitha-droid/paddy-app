@@ -23,6 +23,7 @@ import com.temple.paddystore.model.NoticePriority
 import com.temple.paddystore.util.Formatters
 import com.temple.paddystore.util.LocaleHelper
 import com.temple.paddystore.util.ThemeHelper
+import com.temple.paddystore.util.Validation
 import kotlin.math.roundToInt
 
 /**
@@ -35,7 +36,8 @@ class DashboardSection(
     private val repo: StoreRepository,
     private val onNavigate: (Section) -> Unit,
     private val onOpenNotices: () -> Unit = {},
-    private val onOpenKwhMeter: () -> Unit = {}
+    private val onOpenKwhMeter: () -> Unit = {},
+    private val onOpenAramayaMeter: () -> Unit = {}
 ) : SectionController {
 
     override val rootView: View =
@@ -71,6 +73,12 @@ class DashboardSection(
     private val kwhChipsScroll: View = rootView.findViewById(R.id.dash_kwh_chips_scroll)
     private val kwhChipsContainer: LinearLayout = rootView.findViewById(R.id.dash_kwh_chips)
     private var lastMeterReadings: List<KwhDisplayReading> = emptyList()
+
+    private val aramayaCard: View = rootView.findViewById(R.id.dash_aramaya_card)
+    private val aramayaTitle: TextView = rootView.findViewById(R.id.dash_aramaya_title)
+    private val aramayaBadge: TextView = rootView.findViewById(R.id.dash_aramaya_badge)
+    private val aramayaProgress: ProgressBar = rootView.findViewById(R.id.dash_aramaya_progress)
+    private val aramayaStatus: TextView = rootView.findViewById(R.id.dash_aramaya_status)
 
     private var isEditorMode: Boolean = false
 
@@ -108,6 +116,7 @@ class DashboardSection(
             if (isEditorMode) onNavigate(Section.MILLING)
         }
         kwhCard.setOnClickListener { onOpenKwhMeter() }
+        aramayaCard.setOnClickListener { onOpenAramayaMeter() }
         noticeBanner.setOnClickListener { onOpenNotices() }
 
         btnPaddyCorrect.setOnClickListener {
@@ -177,6 +186,8 @@ class DashboardSection(
             noticeBanner.visibility = View.VISIBLE
         }
 
+        refreshAramayaMeter()
+
         paddyKgText.text = Formatters.formatWeightWithUnit(balances.paddyKg, unit, context)
         paddyBagsText.text = context.getString(R.string.stock_bags_fmt, Formatters.formatBags(balances.paddyBags))
         riceKgText.text = Formatters.formatWeightWithUnit(balances.riceKg, unit, context)
@@ -215,7 +226,9 @@ class DashboardSection(
             isSoon -> R.drawable.bg_card_broken
             else -> R.drawable.bg_card
         }
+        val sd = context.resources.displayMetrics.density
         serviceCard.setBackgroundResource(cardBg)
+        serviceCard.setPadding((11f * sd).toInt(), (7f * sd).toInt(), (11f * sd).toInt(), (7f * sd).toInt())
 
         val barColorAttr = when {
             isDue -> R.attr.psAccentCrimson
@@ -258,6 +271,119 @@ class DashboardSection(
                 )
             }
         }
+    }
+
+    private fun refreshAramayaMeter() {
+        val unit = LocaleHelper.getWeightUnit(context)
+        val state = repo.getAramayaRiceMeterState()
+        val d = context.resources.displayMetrics.density
+        val padH = (11f * d).toInt()
+        val padV = (7f * d).toInt()
+        val badgePadH = (8f * d).toInt()
+        val badgePadV = (2f * d).toInt()
+
+        val needed = state.totalNeededKg
+        val sent = state.totalSentKg
+        val bal = state.balanceKg
+        val sentFmt = Formatters.formatWeightWithUnit(sent, unit, context)
+        val neededFmt = Formatters.formatWeightWithUnit(needed, unit, context)
+
+        fun setCardBg(bgRes: Int) {
+            aramayaCard.setBackgroundResource(bgRes)
+            aramayaCard.setPadding(padH, padV, padH, padV)
+        }
+
+        fun setBadge(text: String, bgColor: Int, fgColor: Int) {
+            aramayaBadge.text = text
+            aramayaBadge.setTextColor(fgColor)
+            aramayaBadge.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 99f * d
+                setColor(bgColor)
+            }
+            aramayaBadge.setPadding(badgePadH, badgePadV, badgePadH, badgePadV)
+        }
+
+        when {
+            needed <= 0.0 && sent <= 0.0 -> {
+                setCardBg(R.drawable.bg_card)
+                aramayaTitle.setTextColor(ThemeHelper.resolveColor(context, R.attr.psTextPrimary))
+                aramayaProgress.progress = 0
+                tintSpecificProgressBar(aramayaProgress, ThemeHelper.resolveColor(context, R.attr.psAccentGold))
+                setBadge("—", ThemeHelper.resolveColor(context, R.attr.psBgTabBar), ThemeHelper.resolveColor(context, R.attr.psTextSecondary))
+                aramayaStatus.text = context.getString(R.string.aramaya_no_target)
+                aramayaStatus.setTextColor(ThemeHelper.resolveColor(context, R.attr.psTextSecondary))
+            }
+            needed <= 0.0 && sent > 0.0 -> {
+                setCardBg(R.drawable.bg_card)
+                aramayaTitle.setTextColor(AramayaMeterUi.COLOR_GREEN)
+                aramayaProgress.progress = 1000
+                tintSpecificProgressBar(aramayaProgress, AramayaMeterUi.COLOR_GREEN)
+                setBadge(
+                    context.getString(R.string.aramaya_badge_surplus_fmt, sentFmt),
+                    (AramayaMeterUi.COLOR_GREEN and 0x00FFFFFF) or 0x26000000,
+                    AramayaMeterUi.COLOR_GREEN
+                )
+                aramayaStatus.text = context.getString(R.string.aramaya_surplus_notarget_fmt, sentFmt)
+                aramayaStatus.setTextColor(AramayaMeterUi.COLOR_GREEN)
+            }
+            bal > Validation.EPSILON -> {
+                val surplusFmt = Formatters.formatWeightWithUnit(bal, unit, context)
+                setCardBg(R.drawable.bg_card)
+                aramayaTitle.setTextColor(AramayaMeterUi.COLOR_GREEN)
+                aramayaProgress.progress = 1000
+                tintSpecificProgressBar(aramayaProgress, AramayaMeterUi.COLOR_GREEN)
+                setBadge(
+                    context.getString(R.string.aramaya_badge_surplus_fmt, surplusFmt),
+                    (AramayaMeterUi.COLOR_GREEN and 0x00FFFFFF) or 0x26000000,
+                    AramayaMeterUi.COLOR_GREEN
+                )
+                aramayaStatus.text = context.getString(R.string.aramaya_status_surplus_fmt, surplusFmt, sentFmt, neededFmt)
+                aramayaStatus.setTextColor(AramayaMeterUi.COLOR_GREEN)
+            }
+            bal < -Validation.EPSILON -> {
+                val remFmt = Formatters.formatWeightWithUnit(-bal, unit, context)
+                val pct = ((sent / needed) * 100.0).roundToInt().coerceIn(0, 100)
+                val ratio = ((sent / needed) * 1000.0).roundToInt().coerceIn(0, 1000)
+                val barColor = if (pct < 25) {
+                    ThemeHelper.resolveColor(context, R.attr.psAccentOrange)
+                } else {
+                    ThemeHelper.resolveColor(context, R.attr.psAccentBlue)
+                }
+                setCardBg(if (pct < 25) R.drawable.bg_card_broken else R.drawable.bg_card_rice)
+                aramayaTitle.setTextColor(barColor)
+                aramayaProgress.progress = ratio
+                tintSpecificProgressBar(aramayaProgress, barColor)
+                setBadge(
+                    context.getString(R.string.aramaya_badge_left_fmt, remFmt),
+                    (barColor and 0x00FFFFFF) or 0x24000000,
+                    barColor
+                )
+                aramayaStatus.text = context.getString(R.string.aramaya_status_needed_fmt, remFmt, sentFmt, neededFmt, pct.toString())
+                aramayaStatus.setTextColor(ThemeHelper.resolveColor(context, R.attr.psTextSecondary))
+            }
+            else -> {
+                setCardBg(R.drawable.bg_card)
+                aramayaTitle.setTextColor(AramayaMeterUi.COLOR_GREEN)
+                aramayaProgress.progress = 1000
+                tintSpecificProgressBar(aramayaProgress, AramayaMeterUi.COLOR_GREEN)
+                setBadge(
+                    context.getString(R.string.aramaya_goal_met_short),
+                    (AramayaMeterUi.COLOR_GREEN and 0x00FFFFFF) or 0x26000000,
+                    AramayaMeterUi.COLOR_GREEN
+                )
+                aramayaStatus.text = context.getString(R.string.aramaya_status_met_fmt, sentFmt, neededFmt)
+                aramayaStatus.setTextColor(AramayaMeterUi.COLOR_GREEN)
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun tintSpecificProgressBar(bar: ProgressBar, color: Int) {
+        val layerDrawable = bar.progressDrawable?.mutate() as? LayerDrawable ?: return
+        layerDrawable.findDrawableByLayerId(android.R.id.progress)
+            ?.setColorFilter(color, PorterDuff.Mode.SRC_IN)
+        bar.progressDrawable = layerDrawable
     }
 
     private fun refreshKwhMeter() {

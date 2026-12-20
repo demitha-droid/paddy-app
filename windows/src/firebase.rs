@@ -11,8 +11,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 use crate::models::{
-    BackupSnapshot, Commodity, LedgerEntry, LedgerKind, MeterReading, MillingRecord,
-    NoticePriority, NoticeStatus, StockBalances, StoreNotice,
+    AramayaRiceNeed, BackupSnapshot, Commodity, LedgerEntry, LedgerKind, MeterReading,
+    MillingRecord, NoticePriority, NoticeStatus, StockBalances, StoreNotice,
 };
 use crate::validation;
 use crate::winhttp;
@@ -100,6 +100,11 @@ pub enum SyncEvent {
     },
     RemoteMeterReadings(Vec<MeterReading>),
     MeterReadingOpResult {
+        ok: bool,
+        error: Option<String>,
+    },
+    RemoteAramayaNeeds(Vec<AramayaRiceNeed>),
+    AramayaNeedOpResult {
         ok: bool,
         error: Option<String>,
     },
@@ -576,6 +581,73 @@ impl FirebaseSyncClient {
         }
     }
 
+    fn pull_aramaya_needs_once(&self, cfg: &SharedFirebaseConfig) {
+        if let Some(list) = fetch_remote_aramaya_needs(cfg) {
+            let _ = self.events_tx.send(SyncEvent::RemoteAramayaNeeds(list));
+            self.ctx.request_repaint();
+        }
+    }
+
+    pub fn upsert_aramaya_need_async(self: &Arc<Self>, need: AramayaRiceNeed, count: usize) {
+        let Some(cfg) = self.config.clone() else {
+            return;
+        };
+        let me = Arc::clone(self);
+        thread::spawn(move || {
+            let Some(mut active) = me.editor.lock().ok().and_then(|g| g.clone()) else {
+                let _ = me.events_tx.send(SyncEvent::AramayaNeedOpResult {
+                    ok: false,
+                    error: Some("Sign in as editor to save Aramaya rice needs.".to_string()),
+                });
+                me.ctx.request_repaint();
+                return;
+            };
+            if let Some((tok, new_ref)) = refresh_id_token(&cfg.api_key, &active.refresh_token) {
+                active.id_token = tok;
+                active.refresh_token = new_ref;
+                if let Ok(mut g) = me.editor.lock() {
+                    *g = Some(active.clone());
+                }
+            }
+            let res = push_aramaya_need_commit(&cfg, &active, Some(&need), None, count);
+            let _ = me.events_tx.send(SyncEvent::AramayaNeedOpResult {
+                ok: res.is_ok(),
+                error: res.err(),
+            });
+            me.ctx.request_repaint();
+        });
+    }
+
+    pub fn delete_aramaya_need_async(self: &Arc<Self>, id: String, count: usize) {
+        let Some(cfg) = self.config.clone() else {
+            return;
+        };
+        let me = Arc::clone(self);
+        thread::spawn(move || {
+            let Some(mut active) = me.editor.lock().ok().and_then(|g| g.clone()) else {
+                let _ = me.events_tx.send(SyncEvent::AramayaNeedOpResult {
+                    ok: false,
+                    error: Some("Sign in as editor to remove Aramaya rice needs.".to_string()),
+                });
+                me.ctx.request_repaint();
+                return;
+            };
+            if let Some((tok, new_ref)) = refresh_id_token(&cfg.api_key, &active.refresh_token) {
+                active.id_token = tok;
+                active.refresh_token = new_ref;
+                if let Ok(mut g) = me.editor.lock() {
+                    *g = Some(active.clone());
+                }
+            }
+            let res = push_aramaya_need_commit(&cfg, &active, None, Some(&id), count);
+            let _ = me.events_tx.send(SyncEvent::AramayaNeedOpResult {
+                ok: res.is_ok(),
+                error: res.err(),
+            });
+            me.ctx.request_repaint();
+        });
+    }
+
     pub fn upsert_meter_reading_async(self: &Arc<Self>, reading: MeterReading, count: usize) {
         let Some(cfg) = self.config.clone() else {
             return;
@@ -702,6 +774,7 @@ impl FirebaseSyncClient {
         let mut last_marker: Option<String> = None;
         let mut last_notice_marker: Option<String> = None;
         let mut last_meter_marker: Option<String> = None;
+        let mut last_aramaya_marker: Option<String> = None;
         let mut ticks_since_full = 10u32;
 
         while !self.stop_flag.load(Ordering::Relaxed) {
@@ -728,6 +801,13 @@ impl FirebaseSyncClient {
                 _ => false,
             };
 
+            let ar_marker = fetch_aramaya_needs_update_marker(&cfg.project_id, &cfg.api_key);
+            let ar_marker_changed = match (&last_aramaya_marker, &ar_marker) {
+                (Some(prev), Some(curr)) => prev != curr,
+                (None, Some(_)) => true,
+                _ => false,
+            };
+
             let full_tick = ticks_since_full >= 10;
             if marker_changed || full_tick {
                 if let Some(m) = marker {
@@ -747,7 +827,13 @@ impl FirebaseSyncClient {
                 }
                 self.pull_meter_readings_once(cfg);
             }
-            if marker_changed || n_marker_changed || mr_marker_changed || full_tick {
+            if ar_marker_changed || full_tick {
+                if let Some(am) = ar_marker {
+                    last_aramaya_marker = Some(am);
+                }
+                self.pull_aramaya_needs_once(cfg);
+            }
+            if marker_changed || n_marker_changed || mr_marker_changed || ar_marker_changed || full_tick {
                 ticks_since_full = 0;
             } else {
                 ticks_since_full += 1;
@@ -762,6 +848,103 @@ impl FirebaseSyncClient {
             }
         }
     }
+}
+
+fn fetch_aramaya_needs_update_marker(project_id: &str, api_key: &str) -> Option<String> {
+    let url = format!(
+        "https://firestore.googleapis.com/v1/projects/{}/databases/(default)/documents/stores/main/meta/aramaya_needs_state?key={}",
+        project_id, api_key
+    );
+    let (status, resp) = winhttp::http_request("GET", &url, None, None, 8_000).ok()?;
+    if status != 200 {
+        return None;
+    }
+    let v: Value = serde_json::from_str(&resp).ok()?;
+    v.get("updateTime")
+        .and_then(|x| x.as_str())
+        .map(|s| s.to_string())
+}
+
+fn fetch_remote_aramaya_needs(cfg: &SharedFirebaseConfig) -> Option<Vec<AramayaRiceNeed>> {
+    let docs = list_collection_docs(&cfg.project_id, &cfg.api_key, "aramaya_needs")?;
+    let mut out = Vec::new();
+    for doc in docs {
+        if let Some(an) = parse_fs_aramaya_need(&doc) {
+            out.push(an);
+        }
+    }
+    out.sort_by(|a, b| a.id.cmp(&b.id));
+    Some(out)
+}
+
+fn parse_fs_aramaya_need(doc: &Value) -> Option<AramayaRiceNeed> {
+    let fields = doc.get("fields")?.as_object()?;
+    let id = read_fs_str(fields, "id").or_else(|| {
+        doc.get("name")
+            .and_then(|v| v.as_str())
+            .and_then(|p| p.rsplit('/').next())
+            .map(|s| s.to_string())
+    })?;
+    let kg = read_fs_opt_double(fields, "kg")?;
+    if kg <= 0.0 {
+        return None;
+    }
+    Some(AramayaRiceNeed {
+        id,
+        kg: crate::validation::round_kg(kg),
+        date: read_fs_str(fields, "date").filter(|d| crate::validation::is_valid_iso_date(d)),
+        note: read_fs_str(fields, "note"),
+        updated_at: read_fs_int(fields, "updatedAt").unwrap_or(0),
+    })
+}
+
+fn push_aramaya_need_commit(
+    cfg: &SharedFirebaseConfig,
+    editor: &ActiveEditor,
+    upsert: Option<&AramayaRiceNeed>,
+    delete_id: Option<&str>,
+    count: usize,
+) -> Result<(), String> {
+    let db_prefix = format!(
+        "projects/{}/databases/(default)/documents/stores/main",
+        cfg.project_id
+    );
+    let commit_url = format!(
+        "https://firestore.googleapis.com/v1/projects/{}/databases/(default)/documents:commit?key={}",
+        cfg.project_id, cfg.api_key
+    );
+    let mut writes: Vec<Value> = Vec::new();
+    if let Some(an) = upsert {
+        let mut f = Map::new();
+        f.insert("id".into(), fs_str(&an.id));
+        f.insert("kg".into(), fs_double(crate::validation::round_kg(an.kg)));
+        f.insert("date".into(), fs_opt_str(an.date.as_deref()));
+        f.insert("note".into(), fs_opt_str(an.note.as_deref()));
+        f.insert("updatedAt".into(), fs_int(an.updated_at));
+        writes.push(json!({
+            "update": {
+                "name": format!("{}/aramaya_needs/{}", db_prefix, an.id),
+                "fields": f
+            }
+        }));
+    } else if let Some(id) = delete_id {
+        writes.push(json!({
+            "delete": format!("{}/aramaya_needs/{}", db_prefix, id)
+        }));
+    }
+    let mut mf = Map::new();
+    mf.insert("count".into(), fs_int(count as i64));
+    writes.push(fs_write_with_server_time(
+        &format!("{}/meta/aramaya_needs_state", db_prefix),
+        mf,
+    ));
+    let body = json!({ "writes": writes }).to_string();
+    let (status, resp) =
+        winhttp::http_request("POST", &commit_url, Some(&editor.id_token), Some(&body), 15_000)?;
+    if status != 200 {
+        return Err(format!("Firestore aramaya need commit {} failed: {}", status, resp));
+    }
+    Ok(())
 }
 
 fn fetch_meter_readings_update_marker(project_id: &str, api_key: &str) -> Option<String> {
@@ -1018,6 +1201,8 @@ fn fetch_remote_snapshot(cfg: &SharedFirebaseConfig) -> Option<(BackupSnapshot, 
             includes_notices: false,
             meter_readings: Vec::new(),
             includes_meter_readings: false,
+            aramaya_needs: Vec::new(),
+            includes_aramaya_needs: false,
         },
         remote_initialized,
     ))

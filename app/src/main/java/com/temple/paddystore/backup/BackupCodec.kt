@@ -1,6 +1,7 @@
 package com.temple.paddystore.backup
 
 import com.temple.paddystore.data.BackupSnapshot
+import com.temple.paddystore.model.AramayaRiceNeed
 import com.temple.paddystore.model.Commodity
 import com.temple.paddystore.model.LedgerEntry
 import com.temple.paddystore.model.LedgerKind
@@ -28,7 +29,7 @@ import kotlin.math.abs
  */
 object BackupCodec {
     private const val APP_ID = "PaddyStore"
-    private const val FORMAT_VERSION = 5
+    private const val FORMAT_VERSION = 6
     const val MAX_BACKUP_BYTES = 16 * 1024 * 1024
 
     fun encode(snapshot: BackupSnapshot): String {
@@ -36,8 +37,16 @@ object BackupCodec {
         val sortedLedger = snapshot.ledgerEntries.sortedBy { it.id }
         val sortedNotices = snapshot.notices.sortedBy { it.id }
         val sortedMeters = snapshot.meterReadings.sortedBy { it.id }
+        val sortedAramaya = snapshot.aramayaNeeds.sortedBy { it.id }
 
-        val checksum = computeChecksum(FORMAT_VERSION, sortedMillings, sortedLedger, sortedNotices, sortedMeters)
+        val checksum = computeChecksum(
+            FORMAT_VERSION,
+            sortedMillings,
+            sortedLedger,
+            sortedNotices,
+            sortedMeters,
+            sortedAramaya
+        )
 
         val root = JSONObject()
         root.put("app", APP_ID)
@@ -125,6 +134,20 @@ object BackupCodec {
         }
         root.put("meter_readings", meterArr)
 
+        val aramayaArr = JSONArray()
+        for (an in sortedAramaya) {
+            aramayaArr.put(
+                JSONObject().apply {
+                    put("id", an.id)
+                    put("kg", Validation.roundKg(an.kg))
+                    put("date", an.date ?: JSONObject.NULL)
+                    put("note", an.note ?: JSONObject.NULL)
+                    put("updated_at", an.updatedAt)
+                }
+            )
+        }
+        root.put("aramaya_needs", aramayaArr)
+
         return root.toString(2)
     }
 
@@ -146,7 +169,7 @@ object BackupCodec {
             return OpResult.Error("Invalid backup file: not a Paddy Store backup.")
         }
         val version = root.optInt("version", -1)
-        if (version != 1 && version != 2 && version != 3 && version != 4 && version != FORMAT_VERSION) {
+        if (version != 1 && version != 2 && version != 3 && version != 4 && version != 5 && version != FORMAT_VERSION) {
             return OpResult.Error("Unsupported backup version ($version).")
         }
 
@@ -293,7 +316,56 @@ object BackupCodec {
         }
         val sortedMeters = meterList.sortedBy { it.id }
 
-        val actualChecksum = computeChecksum(version, sortedMillings, sortedLedger, sortedNotices, sortedMeters)
+        val aramayaList = ArrayList<AramayaRiceNeed>()
+        val includesAramayaNeeds = version >= 6
+        if (includesAramayaNeeds) {
+            val aramayaArr = root.optJSONArray("aramaya_needs")
+                ?: return OpResult.Error("Invalid backup file: missing 'aramaya_needs' table.")
+            val aramayaIds = HashSet<String>(aramayaArr.length())
+            for (i in 0 until aramayaArr.length()) {
+                val obj = aramayaArr.optJSONObject(i)
+                    ?: return OpResult.Error("Invalid Aramaya rice need record at index $i.")
+                val id = optNullableString(obj, "id")
+                    ?: return OpResult.Error("Invalid Aramaya rice need id at row $i.")
+                if (!aramayaIds.add(id)) {
+                    return OpResult.Error("Invalid backup: duplicate Aramaya rice need id $id.")
+                }
+                val kg = optFiniteDouble(obj, "kg")
+                    ?: return OpResult.Error("Invalid Aramaya rice need kg at row $i.")
+                if (kg <= 0.0 || kg > Validation.MAX_KG) {
+                    return OpResult.Error("Invalid Aramaya rice need kg value at row $i.")
+                }
+                val date = optNullableString(obj, "date")?.also {
+                    if (!Validation.isValidIsoDate(it)) {
+                        return OpResult.Error("Invalid Aramaya rice need date at row $i.")
+                    }
+                }
+                val note = optNullableString(obj, "note")
+                if (note != null && note.length > 200) {
+                    return OpResult.Error("Aramaya rice need note too long at row $i.")
+                }
+                val updatedAt = optStrictLong(obj, "updated_at") ?: 0L
+                aramayaList.add(
+                    AramayaRiceNeed(
+                        id = id,
+                        kg = Validation.roundKg(kg),
+                        date = date,
+                        note = note,
+                        updatedAt = updatedAt
+                    )
+                )
+            }
+        }
+        val sortedAramaya = aramayaList.sortedBy { it.id }
+
+        val actualChecksum = computeChecksum(
+            version,
+            sortedMillings,
+            sortedLedger,
+            sortedNotices,
+            sortedMeters,
+            sortedAramaya
+        )
         if (!constantTimeEquals(expectedChecksum, actualChecksum)) {
             return OpResult.Error("Backup file has been modified or tampered with (checksum mismatch). Existing data kept untouched.")
         }
@@ -310,7 +382,9 @@ object BackupCodec {
                 notices = sortedNotices,
                 includesNotices = includesNotices,
                 meterReadings = sortedMeters,
-                includesMeterReadings = includesMeterReadings
+                includesMeterReadings = includesMeterReadings,
+                aramayaNeeds = sortedAramaya,
+                includesAramayaNeeds = includesAramayaNeeds
             )
         )
     }
@@ -607,10 +681,11 @@ object BackupCodec {
         millings: List<MillingRecord>,
         ledger: List<LedgerEntry>,
         notices: List<StoreNotice> = emptyList(),
-        meterReadings: List<MeterReading> = emptyList()
+        meterReadings: List<MeterReading> = emptyList(),
+        aramayaNeeds: List<AramayaRiceNeed> = emptyList()
     ): String {
         val md = MessageDigest.getInstance("SHA-256")
-        val sb = StringBuilder(256 + (millings.size + ledger.size + notices.size + meterReadings.size) * 64)
+        val sb = StringBuilder(256 + (millings.size + ledger.size + notices.size + meterReadings.size + aramayaNeeds.size) * 64)
         sb.append(APP_ID).append('|').append(version).append('|')
             .append(millings.size).append('|').append(ledger.size)
         if (version >= 4) {
@@ -618,6 +693,9 @@ object BackupCodec {
         }
         if (version >= 5) {
             sb.append('|').append(meterReadings.size)
+        }
+        if (version >= 6) {
+            sb.append('|').append(aramayaNeeds.size)
         }
         sb.append('\n')
 
@@ -686,6 +764,17 @@ object BackupCodec {
                     .append(Validation.roundKg(mr.kwh).toString()).append('|')
                     .append(escapeField(mr.note)).append('|')
                     .append(mr.updatedAt)
+                    .append('\n')
+            }
+        }
+        if (version >= 6) {
+            for (an in aramayaNeeds) {
+                sb.append("A|")
+                    .append(escapeField(an.id)).append('|')
+                    .append(Validation.roundKg(an.kg).toString()).append('|')
+                    .append(escapeField(an.date)).append('|')
+                    .append(escapeField(an.note)).append('|')
+                    .append(an.updatedAt)
                     .append('\n')
             }
         }

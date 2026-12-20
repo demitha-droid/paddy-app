@@ -5,14 +5,14 @@ use rusqlite::{params, Connection, OptionalExtension};
 use crate::formatters;
 use crate::i18n;
 use crate::models::{
-    BackupSnapshot, Commodity, HistoryItem, KwhDisplayReading, Lang, LedgerEntry, LedgerKind,
-    MeterReading, MillingDetail, MillingRecord, NoticePriority, NoticeStatus, PeriodSummary,
-    StockBalances, StoreNotice,
+    AramayaRiceMeterState, AramayaRiceNeed, BackupSnapshot, Commodity, HistoryItem,
+    KwhDisplayReading, Lang, LedgerEntry, LedgerKind, MeterReading, MillingDetail, MillingRecord,
+    NoticePriority, NoticeStatus, PeriodSummary, StockBalances, StoreNotice,
 };
 use crate::validation;
 
 #[allow(dead_code)]
-pub const DB_VERSION: i32 = 5;
+pub const DB_VERSION: i32 = 6;
 pub const MACHINE_SERVICE_INTERVAL_KG: f64 = 15_000.0;
 
 pub struct StoreDb {
@@ -125,7 +125,15 @@ impl StoreDb {
                         updated_at INTEGER NOT NULL DEFAULT 0
                     );
                     CREATE INDEX IF NOT EXISTS idx_meter_readings_date ON meter_readings(start_date ASC, updated_at ASC);
-                    PRAGMA user_version = 5;
+                    CREATE TABLE IF NOT EXISTS aramaya_rice_needs (
+                        id TEXT PRIMARY KEY,
+                        kg REAL NOT NULL,
+                        date TEXT,
+                        note TEXT,
+                        updated_at INTEGER NOT NULL DEFAULT 0
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_aramaya_needs_time ON aramaya_rice_needs(updated_at DESC);
+                    PRAGMA user_version = 6;
                     ",
                 )
                 .map_err(|e| format!("Init v3 schema failed: {}", e))?;
@@ -240,6 +248,23 @@ impl StoreDb {
                     ",
                 )
                 .map_err(|e| format!("Migrate v5 schema failed: {}", e))?;
+        }
+        if user_version < 6 {
+            self.conn
+                .execute_batch(
+                    "
+                    CREATE TABLE IF NOT EXISTS aramaya_rice_needs (
+                        id TEXT PRIMARY KEY,
+                        kg REAL NOT NULL,
+                        date TEXT,
+                        note TEXT,
+                        updated_at INTEGER NOT NULL DEFAULT 0
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_aramaya_needs_time ON aramaya_rice_needs(updated_at DESC);
+                    PRAGMA user_version = 6;
+                    ",
+                )
+                .map_err(|e| format!("Migrate v6 schema failed: {}", e))?;
         }
         Ok(())
     }
@@ -1447,6 +1472,21 @@ impl StoreDb {
             meter_readings.push(r.map_err(|e| format!("Read meter_reading export failed: {}", e))?);
         }
 
+        let mut an_stmt = self
+            .conn
+            .prepare(
+                "SELECT id, kg, date, note, updated_at
+                 FROM aramaya_rice_needs ORDER BY id ASC",
+            )
+            .map_err(|e| format!("Prepare aramaya_rice_needs export failed: {}", e))?;
+        let an_rows = an_stmt
+            .query_map([], Self::map_aramaya_need_row)
+            .map_err(|e| format!("Query aramaya_rice_needs export failed: {}", e))?;
+        let mut aramaya_needs = Vec::new();
+        for r in an_rows {
+            aramaya_needs.push(r.map_err(|e| format!("Read aramaya_rice_need export failed: {}", e))?);
+        }
+
         Ok(BackupSnapshot {
             millings,
             ledger_entries,
@@ -1454,6 +1494,8 @@ impl StoreDb {
             includes_notices: true,
             meter_readings,
             includes_meter_readings: true,
+            aramaya_needs,
+            includes_aramaya_needs: true,
         })
     }
 
@@ -1462,11 +1504,12 @@ impl StoreDb {
             snapshot,
             snapshot.includes_notices,
             snapshot.includes_meter_readings,
+            snapshot.includes_aramaya_needs,
         )
     }
 
     pub fn apply_cloud_stock_snapshot(&mut self, snapshot: &BackupSnapshot) -> Result<(), String> {
-        self.apply_snapshot_inner(snapshot, false, false)
+        self.apply_snapshot_inner(snapshot, false, false, false)
     }
 
     fn apply_snapshot_inner(
@@ -1474,6 +1517,7 @@ impl StoreDb {
         snapshot: &BackupSnapshot,
         include_notices: bool,
         include_meter_readings: bool,
+        include_aramaya_needs: bool,
     ) -> Result<(), String> {
         let tx = self
             .conn
@@ -1490,6 +1534,10 @@ impl StoreDb {
         if include_meter_readings {
             tx.execute("DELETE FROM meter_readings", [])
                 .map_err(|e| format!("Clear meter_readings failed: {}", e))?;
+        }
+        if include_aramaya_needs {
+            tx.execute("DELETE FROM aramaya_rice_needs", [])
+                .map_err(|e| format!("Clear aramaya_rice_needs failed: {}", e))?;
         }
 
         for m in &snapshot.millings {
@@ -1576,6 +1624,22 @@ impl StoreDb {
                     ],
                 )
                 .map_err(|e| format!("Restore meter_reading row failed: {}", e))?;
+            }
+        }
+        if include_aramaya_needs {
+            for an in &snapshot.aramaya_needs {
+                tx.execute(
+                    "INSERT INTO aramaya_rice_needs (id, kg, date, note, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![
+                        an.id,
+                        validation::round_kg(an.kg),
+                        an.date,
+                        an.note,
+                        an.updated_at
+                    ],
+                )
+                .map_err(|e| format!("Restore aramaya_rice_need row failed: {}", e))?;
             }
         }
 
@@ -1808,6 +1872,129 @@ impl StoreDb {
             kwh: row.get(5)?,
             note: row.get(6)?,
             updated_at: row.get(7)?,
+        })
+    }
+
+    pub fn get_aramaya_rice_needs(&self) -> Result<Vec<AramayaRiceNeed>, String> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT id, kg, date, note, updated_at
+                 FROM aramaya_rice_needs
+                 ORDER BY COALESCE(date, '') DESC, updated_at DESC, id ASC",
+            )
+            .map_err(|e| format!("Prepare aramaya_rice_needs failed: {}", e))?;
+        let rows = stmt
+            .query_map([], Self::map_aramaya_need_row)
+            .map_err(|e| format!("Query aramaya_rice_needs failed: {}", e))?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r.map_err(|e| format!("Read aramaya_rice_need failed: {}", e))?);
+        }
+        Ok(out)
+    }
+
+    /// All-time kg of rice shipped out to Aramaya, computed directly from `ledger`.
+    pub fn get_aramaya_rice_sent_kg(&self) -> Result<f64, String> {
+        let sent: f64 = self
+            .conn
+            .query_row(
+                "SELECT COALESCE(SUM(-delta_kg), 0.0)
+                 FROM ledger
+                 WHERE kind = 'RICE_OUT'
+                   AND delta_kg IS NOT NULL
+                   AND LOWER(TRIM(COALESCE(destination, ''))) IN ('aramaya', 'arama', 'ආරාමය')",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(|e| format!("Query aramaya sent rice failed: {}", e))?;
+        Ok(validation::round_kg(sent.max(0.0)))
+    }
+
+    pub fn get_aramaya_rice_meter_state(&self) -> Result<AramayaRiceMeterState, String> {
+        let needs = self.get_aramaya_rice_needs()?;
+        let total_needed_kg = validation::round_kg(needs.iter().map(|n| n.kg).sum());
+        let total_sent_kg = self.get_aramaya_rice_sent_kg()?;
+        Ok(AramayaRiceMeterState {
+            needs,
+            total_needed_kg,
+            total_sent_kg,
+        })
+    }
+
+    pub fn upsert_aramaya_need(&mut self, an: &AramayaRiceNeed) -> Result<(), String> {
+        self.conn
+            .execute(
+                "INSERT INTO aramaya_rice_needs (id, kg, date, note, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT(id) DO UPDATE SET
+                    kg = excluded.kg,
+                    date = excluded.date,
+                    note = excluded.note,
+                    updated_at = excluded.updated_at",
+                params![an.id, validation::round_kg(an.kg), an.date, an.note, an.updated_at],
+            )
+            .map_err(|e| format!("Upsert aramaya_rice_need failed: {}", e))?;
+        Ok(())
+    }
+
+    pub fn delete_aramaya_need(&mut self, id: &str) -> Result<(), String> {
+        self.conn
+            .execute("DELETE FROM aramaya_rice_needs WHERE id = ?1", params![id])
+            .map_err(|e| format!("Delete aramaya_rice_need failed: {}", e))?;
+        Ok(())
+    }
+
+    pub fn replace_aramaya_needs_from_cloud(
+        &mut self,
+        needs: &[AramayaRiceNeed],
+    ) -> Result<bool, String> {
+        let mut sorted_new = needs.to_vec();
+        sorted_new.sort_by(|a, b| a.id.cmp(&b.id));
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT id, kg, date, note, updated_at
+                 FROM aramaya_rice_needs ORDER BY id ASC",
+            )
+            .map_err(|e| format!("Prepare aramaya compare failed: {}", e))?;
+        let mut current = Vec::new();
+        let rows = stmt
+            .query_map([], Self::map_aramaya_need_row)
+            .map_err(|e| format!("Query aramaya compare failed: {}", e))?;
+        for r in rows {
+            current.push(r.map_err(|e| format!("Read aramaya compare failed: {}", e))?);
+        }
+        drop(stmt);
+        if current == sorted_new {
+            return Ok(false);
+        }
+        let tx = self
+            .conn
+            .transaction()
+            .map_err(|e| format!("Begin aramaya sync tx failed: {}", e))?;
+        tx.execute("DELETE FROM aramaya_rice_needs", [])
+            .map_err(|e| format!("Clear aramaya_rice_needs failed: {}", e))?;
+        for an in &sorted_new {
+            tx.execute(
+                "INSERT INTO aramaya_rice_needs (id, kg, date, note, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![an.id, validation::round_kg(an.kg), an.date, an.note, an.updated_at],
+            )
+            .map_err(|e| format!("Insert synced aramaya_rice_need failed: {}", e))?;
+        }
+        tx.commit()
+            .map_err(|e| format!("Commit aramaya sync failed: {}", e))?;
+        Ok(true)
+    }
+
+    fn map_aramaya_need_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<AramayaRiceNeed> {
+        Ok(AramayaRiceNeed {
+            id: row.get(0)?,
+            kg: row.get(1)?,
+            date: row.get(2)?,
+            note: row.get(3)?,
+            updated_at: row.get(4)?,
         })
     }
 
@@ -2139,6 +2326,8 @@ mod tests {
             includes_notices: false,
             meter_readings: vec![],
             includes_meter_readings: false,
+            aramaya_needs: vec![],
+            includes_aramaya_needs: false,
         };
         db.apply_cloud_stock_snapshot(&empty_stock).unwrap();
         assert_eq!(db.get_notices(50).unwrap().len(), 3);
@@ -2268,5 +2457,62 @@ mod tests {
         assert!(!db.replace_meter_readings_from_cloud(&[mr]).unwrap());
         db.delete_meter_reading("mr_1").unwrap();
         assert_eq!(db.get_all_kwh_meter_readings().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn test_aramaya_rice_meter_shipments_surplus_and_backup_v6() {
+        let mut db = StoreDb::open_in_memory().unwrap();
+        // Seed rice via Rice In
+        db.add_rice_in(Some("2026-12-01"), None, None, Some(1000.0), None, "Seed", Lang::En)
+            .unwrap();
+
+        // Add two rice-need entries totaling 400 kg
+        let a1 = AramayaRiceNeed {
+            id: "ar_1".to_string(),
+            kg: 250.0,
+            date: Some("2026-12-02".to_string()),
+            note: Some("Monthly alms".to_string()),
+            updated_at: 100,
+        };
+        let a2 = AramayaRiceNeed {
+            id: "ar_2".to_string(),
+            kg: 150.0,
+            date: Some("2026-12-03".to_string()),
+            note: Some("Katina".to_string()),
+            updated_at: 200,
+        };
+        db.upsert_aramaya_need(&a1).unwrap();
+        db.upsert_aramaya_need(&a2).unwrap();
+
+        // Ship 120 kg to Aramaya, 80 kg to Arama, 50 kg to Sinhala ආරාමය, and 200 kg to Kitchen (excluded!)
+        db.add_rice_out(Some("2026-12-04"), Some("Aramaya"), Some(120.0), "", Lang::En).unwrap();
+        db.add_rice_out(Some("2026-12-05"), Some("Arama"), Some(80.0), "", Lang::En).unwrap();
+        db.add_rice_out(Some("2026-12-06"), Some("ආරාමය"), Some(50.0), "", Lang::En).unwrap();
+        db.add_rice_out(Some("2026-12-07"), Some("Kitchen"), Some(200.0), "", Lang::En).unwrap();
+
+        let st1 = db.get_aramaya_rice_meter_state().unwrap();
+        assert!((st1.total_needed_kg - 400.0).abs() < 1e-6);
+        assert!((st1.total_sent_kg - 250.0).abs() < 1e-6);
+        assert!((st1.balance_kg() - (-150.0)).abs() < 1e-6);
+
+        // Ship another 200 kg to Aramaya -> +50 kg surplus!
+        db.add_rice_out(Some("2026-12-08"), Some("Aramaya"), Some(200.0), "", Lang::En).unwrap();
+        let st2 = db.get_aramaya_rice_meter_state().unwrap();
+        assert!((st2.total_sent_kg - 450.0).abs() < 1e-6);
+        assert!((st2.balance_kg() - 50.0).abs() < 1e-6);
+
+        // Backup v6 roundtrip
+        let snap = db.export_snapshot().unwrap();
+        let encoded = backup::encode_snapshot(&snap);
+        let decoded = backup::decode_and_validate(&encoded).unwrap();
+        assert!(decoded.includes_aramaya_needs);
+        assert_eq!(decoded.aramaya_needs.len(), 2);
+
+        // Idempotent cloud replace + delete
+        assert!(!db.replace_aramaya_needs_from_cloud(&[a1, a2]).unwrap());
+        db.delete_aramaya_need("ar_2").unwrap();
+        let st3 = db.get_aramaya_rice_meter_state().unwrap();
+        assert!((st3.total_needed_kg - 250.0).abs() < 1e-6);
+        assert!((st3.balance_kg() - 200.0).abs() < 1e-6);
     }
 }

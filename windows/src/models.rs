@@ -300,6 +300,29 @@ pub struct KwhDisplayReading {
     pub updated_at: i64,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AramayaRiceNeed {
+    pub id: String,
+    pub kg: f64,
+    pub date: Option<String>,
+    pub note: Option<String>,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AramayaRiceMeterState {
+    pub needs: Vec<AramayaRiceNeed>,
+    pub total_needed_kg: f64,
+    pub total_sent_kg: f64,
+}
+
+impl AramayaRiceMeterState {
+    /// Positive = surplus shipped beyond target; negative = still needed.
+    pub fn balance_kg(&self) -> f64 {
+        self.total_sent_kg - self.total_needed_kg
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct BackupSnapshot {
     pub millings: Vec<MillingRecord>,
@@ -308,6 +331,8 @@ pub struct BackupSnapshot {
     pub includes_notices: bool,
     pub meter_readings: Vec<MeterReading>,
     pub includes_meter_readings: bool,
+    pub aramaya_needs: Vec<AramayaRiceNeed>,
+    pub includes_aramaya_needs: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
