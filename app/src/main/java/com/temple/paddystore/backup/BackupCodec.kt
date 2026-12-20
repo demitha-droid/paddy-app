@@ -4,6 +4,7 @@ import com.temple.paddystore.data.BackupSnapshot
 import com.temple.paddystore.model.Commodity
 import com.temple.paddystore.model.LedgerEntry
 import com.temple.paddystore.model.LedgerKind
+import com.temple.paddystore.model.MeterReading
 import com.temple.paddystore.model.MillingRecord
 import com.temple.paddystore.model.NoticePriority
 import com.temple.paddystore.model.NoticeStatus
@@ -27,15 +28,16 @@ import kotlin.math.abs
  */
 object BackupCodec {
     private const val APP_ID = "PaddyStore"
-    private const val FORMAT_VERSION = 4
+    private const val FORMAT_VERSION = 5
     const val MAX_BACKUP_BYTES = 16 * 1024 * 1024
 
     fun encode(snapshot: BackupSnapshot): String {
         val sortedMillings = snapshot.millings.sortedBy { it.id }
         val sortedLedger = snapshot.ledgerEntries.sortedBy { it.id }
         val sortedNotices = snapshot.notices.sortedBy { it.id }
+        val sortedMeters = snapshot.meterReadings.sortedBy { it.id }
 
-        val checksum = computeChecksum(FORMAT_VERSION, sortedMillings, sortedLedger, sortedNotices)
+        val checksum = computeChecksum(FORMAT_VERSION, sortedMillings, sortedLedger, sortedNotices, sortedMeters)
 
         val root = JSONObject()
         root.put("app", APP_ID)
@@ -106,6 +108,23 @@ object BackupCodec {
         }
         root.put("notices", noticesArr)
 
+        val meterArr = JSONArray()
+        for (mr in sortedMeters) {
+            meterArr.put(
+                JSONObject().apply {
+                    put("id", mr.id)
+                    put("start_date", mr.startDate)
+                    put("end_date", mr.endDate ?: JSONObject.NULL)
+                    put("meter_start", mr.meterStart?.let { Validation.roundKg(it) } ?: JSONObject.NULL)
+                    put("meter_end", mr.meterEnd?.let { Validation.roundKg(it) } ?: JSONObject.NULL)
+                    put("kwh", Validation.roundKg(mr.kwh))
+                    put("note", mr.note ?: JSONObject.NULL)
+                    put("updated_at", mr.updatedAt)
+                }
+            )
+        }
+        root.put("meter_readings", meterArr)
+
         return root.toString(2)
     }
 
@@ -127,7 +146,7 @@ object BackupCodec {
             return OpResult.Error("Invalid backup file: not a Paddy Store backup.")
         }
         val version = root.optInt("version", -1)
-        if (version != 1 && version != 2 && version != 3 && version != FORMAT_VERSION) {
+        if (version != 1 && version != 2 && version != 3 && version != 4 && version != FORMAT_VERSION) {
             return OpResult.Error("Unsupported backup version ($version).")
         }
 
@@ -222,7 +241,59 @@ object BackupCodec {
         }
         val sortedNotices = noticesList.sortedBy { it.id }
 
-        val actualChecksum = computeChecksum(version, sortedMillings, sortedLedger, sortedNotices)
+        val meterList = ArrayList<MeterReading>()
+        val includesMeterReadings = version >= 5
+        if (includesMeterReadings) {
+            val meterArr = root.optJSONArray("meter_readings")
+                ?: return OpResult.Error("Invalid backup file: missing 'meter_readings' table.")
+            val meterIds = HashSet<String>(meterArr.length())
+            for (i in 0 until meterArr.length()) {
+                val obj = meterArr.optJSONObject(i)
+                    ?: return OpResult.Error("Invalid meter reading record at index $i.")
+                val id = optNullableString(obj, "id")
+                    ?: return OpResult.Error("Invalid meter reading id at row $i.")
+                if (!meterIds.add(id)) {
+                    return OpResult.Error("Invalid backup: duplicate meter reading id $id.")
+                }
+                val startDate = optNullableString(obj, "start_date")
+                    ?: return OpResult.Error("Invalid meter reading start_date at row $i.")
+                if (!Validation.isValidIsoDate(startDate)) {
+                    return OpResult.Error("Invalid meter reading start_date at row $i.")
+                }
+                val endDate = optNullableString(obj, "end_date")?.also {
+                    if (!Validation.isValidIsoDate(it)) {
+                        return OpResult.Error("Invalid meter reading end_date at row $i.")
+                    }
+                }
+                val meterStart = optFiniteDouble(obj, "meter_start")
+                val meterEnd = optFiniteDouble(obj, "meter_end")
+                val kwh = optFiniteDouble(obj, "kwh")
+                    ?: return OpResult.Error("Invalid meter reading kwh at row $i.")
+                if (kwh <= 0.0 || kwh > Validation.MAX_KWH) {
+                    return OpResult.Error("Invalid meter reading kwh value at row $i.")
+                }
+                val note = optNullableString(obj, "note")
+                if (note != null && note.length > 300) {
+                    return OpResult.Error("Meter reading note too long at row $i.")
+                }
+                val updatedAt = optStrictLong(obj, "updated_at") ?: 0L
+                meterList.add(
+                    MeterReading(
+                        id = id,
+                        startDate = startDate,
+                        endDate = endDate,
+                        meterStart = meterStart,
+                        meterEnd = meterEnd,
+                        kwh = Validation.roundKg(kwh),
+                        note = note,
+                        updatedAt = updatedAt
+                    )
+                )
+            }
+        }
+        val sortedMeters = meterList.sortedBy { it.id }
+
+        val actualChecksum = computeChecksum(version, sortedMillings, sortedLedger, sortedNotices, sortedMeters)
         if (!constantTimeEquals(expectedChecksum, actualChecksum)) {
             return OpResult.Error("Backup file has been modified or tampered with (checksum mismatch). Existing data kept untouched.")
         }
@@ -237,7 +308,9 @@ object BackupCodec {
                 millings = sortedMillings,
                 ledgerEntries = sortedLedger,
                 notices = sortedNotices,
-                includesNotices = includesNotices
+                includesNotices = includesNotices,
+                meterReadings = sortedMeters,
+                includesMeterReadings = includesMeterReadings
             )
         )
     }
@@ -533,14 +606,18 @@ object BackupCodec {
         version: Int,
         millings: List<MillingRecord>,
         ledger: List<LedgerEntry>,
-        notices: List<StoreNotice> = emptyList()
+        notices: List<StoreNotice> = emptyList(),
+        meterReadings: List<MeterReading> = emptyList()
     ): String {
         val md = MessageDigest.getInstance("SHA-256")
-        val sb = StringBuilder(256 + (millings.size + ledger.size + notices.size) * 64)
+        val sb = StringBuilder(256 + (millings.size + ledger.size + notices.size + meterReadings.size) * 64)
         sb.append(APP_ID).append('|').append(version).append('|')
             .append(millings.size).append('|').append(ledger.size)
         if (version >= 4) {
             sb.append('|').append(notices.size)
+        }
+        if (version >= 5) {
+            sb.append('|').append(meterReadings.size)
         }
         sb.append('\n')
 
@@ -595,6 +672,20 @@ object BackupCodec {
                     .append(n.updatedAt).append('|')
                     .append(escapeField(n.resolvedBy)).append('|')
                     .append(n.resolvedAt?.toString() ?: "~")
+                    .append('\n')
+            }
+        }
+        if (version >= 5) {
+            for (mr in meterReadings) {
+                sb.append("K|")
+                    .append(escapeField(mr.id)).append('|')
+                    .append(escapeField(mr.startDate)).append('|')
+                    .append(escapeField(mr.endDate)).append('|')
+                    .append(mr.meterStart?.let { Validation.roundKg(it).toString() } ?: "~").append('|')
+                    .append(mr.meterEnd?.let { Validation.roundKg(it).toString() } ?: "~").append('|')
+                    .append(Validation.roundKg(mr.kwh).toString()).append('|')
+                    .append(escapeField(mr.note)).append('|')
+                    .append(mr.updatedAt)
                     .append('\n')
             }
         }

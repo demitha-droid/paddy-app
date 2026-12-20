@@ -5,13 +5,14 @@ use rusqlite::{params, Connection, OptionalExtension};
 use crate::formatters;
 use crate::i18n;
 use crate::models::{
-    BackupSnapshot, Commodity, HistoryItem, Lang, LedgerEntry, LedgerKind, MillingDetail,
-    MillingRecord, NoticePriority, NoticeStatus, PeriodSummary, StockBalances, StoreNotice,
+    BackupSnapshot, Commodity, HistoryItem, KwhDisplayReading, Lang, LedgerEntry, LedgerKind,
+    MeterReading, MillingDetail, MillingRecord, NoticePriority, NoticeStatus, PeriodSummary,
+    StockBalances, StoreNotice,
 };
 use crate::validation;
 
 #[allow(dead_code)]
-pub const DB_VERSION: i32 = 4;
+pub const DB_VERSION: i32 = 5;
 pub const MACHINE_SERVICE_INTERVAL_KG: f64 = 15_000.0;
 
 pub struct StoreDb {
@@ -113,7 +114,18 @@ impl StoreDb {
                         resolved_at INTEGER
                     );
                     CREATE INDEX IF NOT EXISTS idx_notices_status_time ON notices(status, updated_at DESC);
-                    PRAGMA user_version = 4;
+                    CREATE TABLE IF NOT EXISTS meter_readings (
+                        id TEXT PRIMARY KEY,
+                        start_date TEXT NOT NULL,
+                        end_date TEXT,
+                        meter_start REAL,
+                        meter_end REAL,
+                        kwh REAL NOT NULL,
+                        note TEXT,
+                        updated_at INTEGER NOT NULL DEFAULT 0
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_meter_readings_date ON meter_readings(start_date ASC, updated_at ASC);
+                    PRAGMA user_version = 5;
                     ",
                 )
                 .map_err(|e| format!("Init v3 schema failed: {}", e))?;
@@ -208,6 +220,26 @@ impl StoreDb {
                     ",
                 )
                 .map_err(|e| format!("Migrate v4 schema failed: {}", e))?;
+        }
+        if user_version < 5 {
+            self.conn
+                .execute_batch(
+                    "
+                    CREATE TABLE IF NOT EXISTS meter_readings (
+                        id TEXT PRIMARY KEY,
+                        start_date TEXT NOT NULL,
+                        end_date TEXT,
+                        meter_start REAL,
+                        meter_end REAL,
+                        kwh REAL NOT NULL,
+                        note TEXT,
+                        updated_at INTEGER NOT NULL DEFAULT 0
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_meter_readings_date ON meter_readings(start_date ASC, updated_at ASC);
+                    PRAGMA user_version = 5;
+                    ",
+                )
+                .map_err(|e| format!("Migrate v5 schema failed: {}", e))?;
         }
         Ok(())
     }
@@ -1029,6 +1061,30 @@ impl StoreDb {
             .map_err(|e| format!("Query ledger entry failed: {}", e))
     }
 
+    /// Milling sessions with valid positive kWh meter usage (meter_end > meter_start),
+    /// ordered oldest -> newest so each new reading appends on the right in a new color.
+    pub fn get_milling_meter_readings(&self) -> Result<Vec<MillingRecord>, String> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT id, date, end_date, variety, paddy_kg, paddy_bags, rice_kg, broken_kg, husk_bags, meter_start, meter_end, service_done
+                 FROM milling
+                 WHERE meter_start IS NOT NULL
+                   AND meter_end IS NOT NULL
+                   AND meter_end > meter_start
+                 ORDER BY COALESCE(date, '') ASC, id ASC",
+            )
+            .map_err(|e| format!("Prepare meter readings failed: {}", e))?;
+        let rows = stmt
+            .query_map([], Self::map_milling_row)
+            .map_err(|e| format!("Query meter readings failed: {}", e))?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r.map_err(|e| format!("Read meter reading row failed: {}", e))?);
+        }
+        Ok(out)
+    }
+
     pub fn get_milling_detail(&self, milling_id: i64) -> Result<Option<MillingDetail>, String> {
         let record = self
             .conn
@@ -1376,26 +1432,48 @@ impl StoreDb {
             notices.push(r.map_err(|e| format!("Read notice export failed: {}", e))?);
         }
 
+        let mut mr_stmt = self
+            .conn
+            .prepare(
+                "SELECT id, start_date, end_date, meter_start, meter_end, kwh, note, updated_at
+                 FROM meter_readings ORDER BY id ASC",
+            )
+            .map_err(|e| format!("Prepare meter_readings export failed: {}", e))?;
+        let mr_rows = mr_stmt
+            .query_map([], Self::map_meter_reading_row)
+            .map_err(|e| format!("Query meter_readings export failed: {}", e))?;
+        let mut meter_readings = Vec::new();
+        for r in mr_rows {
+            meter_readings.push(r.map_err(|e| format!("Read meter_reading export failed: {}", e))?);
+        }
+
         Ok(BackupSnapshot {
             millings,
             ledger_entries,
             notices,
             includes_notices: true,
+            meter_readings,
+            includes_meter_readings: true,
         })
     }
 
     pub fn apply_validated_backup(&mut self, snapshot: &BackupSnapshot) -> Result<(), String> {
-        self.apply_snapshot_inner(snapshot, snapshot.includes_notices)
+        self.apply_snapshot_inner(
+            snapshot,
+            snapshot.includes_notices,
+            snapshot.includes_meter_readings,
+        )
     }
 
     pub fn apply_cloud_stock_snapshot(&mut self, snapshot: &BackupSnapshot) -> Result<(), String> {
-        self.apply_snapshot_inner(snapshot, false)
+        self.apply_snapshot_inner(snapshot, false, false)
     }
 
     fn apply_snapshot_inner(
         &mut self,
         snapshot: &BackupSnapshot,
         include_notices: bool,
+        include_meter_readings: bool,
     ) -> Result<(), String> {
         let tx = self
             .conn
@@ -1408,6 +1486,10 @@ impl StoreDb {
         if include_notices {
             tx.execute("DELETE FROM notices", [])
                 .map_err(|e| format!("Clear notices failed: {}", e))?;
+        }
+        if include_meter_readings {
+            tx.execute("DELETE FROM meter_readings", [])
+                .map_err(|e| format!("Clear meter_readings failed: {}", e))?;
         }
 
         for m in &snapshot.millings {
@@ -1477,6 +1559,25 @@ impl StoreDb {
                 .map_err(|e| format!("Restore notice row failed: {}", e))?;
             }
         }
+        if include_meter_readings {
+            for mr in &snapshot.meter_readings {
+                tx.execute(
+                    "INSERT INTO meter_readings (id, start_date, end_date, meter_start, meter_end, kwh, note, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    params![
+                        mr.id,
+                        mr.start_date,
+                        mr.end_date,
+                        mr.meter_start.map(validation::round_kg),
+                        mr.meter_end.map(validation::round_kg),
+                        validation::round_kg(mr.kwh),
+                        mr.note,
+                        mr.updated_at
+                    ],
+                )
+                .map_err(|e| format!("Restore meter_reading row failed: {}", e))?;
+            }
+        }
 
         tx.commit().map_err(|e| format!("Commit restore failed: {}", e))?;
         Ok(())
@@ -1541,6 +1642,173 @@ impl StoreDb {
             .execute("DELETE FROM notices WHERE id = ?1", params![id])
             .map_err(|e| format!("Delete notice failed: {}", e))?;
         Ok(())
+    }
+
+    pub fn get_standalone_meter_readings(&self) -> Result<Vec<MeterReading>, String> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT id, start_date, end_date, meter_start, meter_end, kwh, note, updated_at
+                 FROM meter_readings ORDER BY start_date ASC, updated_at ASC, id ASC",
+            )
+            .map_err(|e| format!("Prepare standalone meter_readings failed: {}", e))?;
+        let rows = stmt
+            .query_map([], Self::map_meter_reading_row)
+            .map_err(|e| format!("Query standalone meter_readings failed: {}", e))?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r.map_err(|e| format!("Read standalone meter_reading failed: {}", e))?);
+        }
+        Ok(out)
+    }
+
+    pub fn get_all_kwh_meter_readings(&self) -> Result<Vec<KwhDisplayReading>, String> {
+        let mut combined = Vec::new();
+        for m in self.get_milling_meter_readings()? {
+            if let Some(u) = m.units_used() {
+                if u > 0.0 {
+                    combined.push(KwhDisplayReading {
+                        key: format!("milling:{}", m.id),
+                        is_from_milling: true,
+                        milling_id: Some(m.id),
+                        standalone_id: None,
+                        start_date: m.date.clone(),
+                        end_date: m.end_date.clone(),
+                        meter_start: m.meter_start,
+                        meter_end: m.meter_end,
+                        kwh: validation::round_kg(u),
+                        note: m.variety.clone(),
+                        updated_at: m.id,
+                    });
+                }
+            }
+        }
+        for mr in self.get_standalone_meter_readings()? {
+            if mr.kwh > 0.0 {
+                combined.push(KwhDisplayReading {
+                    key: format!("standalone:{}", mr.id),
+                    is_from_milling: false,
+                    milling_id: None,
+                    standalone_id: Some(mr.id.clone()),
+                    start_date: Some(mr.start_date.clone()),
+                    end_date: mr.end_date.clone(),
+                    meter_start: mr.meter_start,
+                    meter_end: mr.meter_end,
+                    kwh: validation::round_kg(mr.kwh),
+                    note: mr.note.clone(),
+                    updated_at: mr.updated_at,
+                });
+            }
+        }
+        combined.sort_by(|a, b| {
+            let da = a.start_date.as_deref().unwrap_or("");
+            let db = b.start_date.as_deref().unwrap_or("");
+            da.cmp(db)
+                .then_with(|| (if a.is_from_milling { 0 } else { 1 }).cmp(&(if b.is_from_milling { 0 } else { 1 })))
+                .then_with(|| a.updated_at.cmp(&b.updated_at))
+                .then_with(|| a.key.cmp(&b.key))
+        });
+        Ok(combined)
+    }
+
+    pub fn upsert_meter_reading(&mut self, mr: &MeterReading) -> Result<(), String> {
+        self.conn
+            .execute(
+                "INSERT INTO meter_readings (id, start_date, end_date, meter_start, meter_end, kwh, note, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                 ON CONFLICT(id) DO UPDATE SET
+                    start_date = excluded.start_date,
+                    end_date = excluded.end_date,
+                    meter_start = excluded.meter_start,
+                    meter_end = excluded.meter_end,
+                    kwh = excluded.kwh,
+                    note = excluded.note,
+                    updated_at = excluded.updated_at",
+                params![
+                    mr.id,
+                    mr.start_date,
+                    mr.end_date,
+                    mr.meter_start.map(validation::round_kg),
+                    mr.meter_end.map(validation::round_kg),
+                    validation::round_kg(mr.kwh),
+                    mr.note,
+                    mr.updated_at
+                ],
+            )
+            .map_err(|e| format!("Upsert meter_reading failed: {}", e))?;
+        Ok(())
+    }
+
+    pub fn delete_meter_reading(&mut self, id: &str) -> Result<(), String> {
+        self.conn
+            .execute("DELETE FROM meter_readings WHERE id = ?1", params![id])
+            .map_err(|e| format!("Delete meter_reading failed: {}", e))?;
+        Ok(())
+    }
+
+    pub fn replace_meter_readings_from_cloud(
+        &mut self,
+        readings: &[MeterReading],
+    ) -> Result<bool, String> {
+        let mut sorted_new = readings.to_vec();
+        sorted_new.sort_by(|a, b| a.id.cmp(&b.id));
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT id, start_date, end_date, meter_start, meter_end, kwh, note, updated_at
+                 FROM meter_readings ORDER BY id ASC",
+            )
+            .map_err(|e| format!("Prepare meter_readings compare failed: {}", e))?;
+        let mut current = Vec::new();
+        let rows = stmt
+            .query_map([], Self::map_meter_reading_row)
+            .map_err(|e| format!("Query meter_readings compare failed: {}", e))?;
+        for r in rows {
+            current.push(r.map_err(|e| format!("Read meter_reading compare failed: {}", e))?);
+        }
+        drop(stmt);
+        if current == sorted_new {
+            return Ok(false);
+        }
+        let tx = self
+            .conn
+            .transaction()
+            .map_err(|e| format!("Begin meter_readings sync tx failed: {}", e))?;
+        tx.execute("DELETE FROM meter_readings", [])
+            .map_err(|e| format!("Clear meter_readings failed: {}", e))?;
+        for mr in &sorted_new {
+            tx.execute(
+                "INSERT INTO meter_readings (id, start_date, end_date, meter_start, meter_end, kwh, note, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                params![
+                    mr.id,
+                    mr.start_date,
+                    mr.end_date,
+                    mr.meter_start.map(validation::round_kg),
+                    mr.meter_end.map(validation::round_kg),
+                    validation::round_kg(mr.kwh),
+                    mr.note,
+                    mr.updated_at
+                ],
+            )
+            .map_err(|e| format!("Insert synced meter_reading failed: {}", e))?;
+        }
+        tx.commit()
+            .map_err(|e| format!("Commit meter_readings sync failed: {}", e))?;
+        Ok(true)
+    }
+
+    fn map_meter_reading_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<MeterReading> {
+        Ok(MeterReading {
+            id: row.get(0)?,
+            start_date: row.get(1)?,
+            end_date: row.get(2)?,
+            meter_start: row.get(3)?,
+            meter_end: row.get(4)?,
+            kwh: row.get(5)?,
+            note: row.get(6)?,
+            updated_at: row.get(7)?,
+        })
     }
 
     pub fn replace_notices_from_cloud(&mut self, notices: &[StoreNotice]) -> Result<bool, String> {
@@ -1869,6 +2137,8 @@ mod tests {
             ledger_entries: vec![],
             notices: vec![],
             includes_notices: false,
+            meter_readings: vec![],
+            includes_meter_readings: false,
         };
         db.apply_cloud_stock_snapshot(&empty_stock).unwrap();
         assert_eq!(db.get_notices(50).unwrap().len(), 3);
@@ -1876,5 +2146,127 @@ mod tests {
         // Delete removes cleanly
         db.delete_notice("n_1").unwrap();
         assert_eq!(db.get_notices(50).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn test_get_milling_meter_readings_chronological_and_positive() {
+        let mut db = StoreDb::open_in_memory().unwrap();
+        db.add_paddy_in(
+            Some("2026-11-30"),
+            Some("Samba"),
+            Some(40),
+            Some(2000.0),
+            "",
+            "",
+            "",
+            "Seed stock",
+            Lang::En,
+        )
+        .unwrap();
+        // Later session added first
+        db.add_milling(
+            Some("2026-12-10"),
+            Some("2026-12-14"),
+            Some("Nadu"),
+            Some(500.0),
+            None,
+            None,
+            None,
+            None,
+            Some(1200.0),
+            Some(1345.5),
+            false,
+            "",
+            Lang::En,
+        )
+        .unwrap();
+        // Earlier session added second
+        db.add_milling(
+            Some("2026-12-01"),
+            Some("2026-12-04"),
+            Some("Samba"),
+            Some(300.0),
+            None,
+            None,
+            None,
+            None,
+            Some(1000.0),
+            Some(1120.0),
+            false,
+            "",
+            Lang::En,
+        )
+        .unwrap();
+        // Session with no meter reading (excluded)
+        db.add_milling(
+            Some("2026-12-05"),
+            None,
+            None,
+            Some(100.0),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            false,
+            "",
+            Lang::En,
+        )
+        .unwrap();
+        // Session with zero delta (excluded)
+        db.add_milling(
+            Some("2026-12-06"),
+            None,
+            None,
+            Some(100.0),
+            None,
+            None,
+            None,
+            None,
+            Some(1150.0),
+            Some(1150.0),
+            false,
+            "",
+            Lang::En,
+        )
+        .unwrap();
+
+        let readings = db.get_milling_meter_readings().unwrap();
+        assert_eq!(readings.len(), 2);
+        assert_eq!(readings[0].date.as_deref(), Some("2026-12-01"));
+        assert_eq!(readings[0].units_used(), Some(120.0));
+        assert_eq!(readings[1].date.as_deref(), Some("2026-12-10"));
+        assert_eq!(readings[1].units_used(), Some(145.5));
+
+        // Standalone meter reading merges chronologically and roundtrips through backup v5
+        let mr = MeterReading {
+            id: "mr_1".to_string(),
+            start_date: "2026-12-07".to_string(),
+            end_date: Some("2026-12-09".to_string()),
+            meter_start: Some(1150.0),
+            meter_end: Some(1200.0),
+            kwh: 50.0,
+            note: Some("Manual check".to_string()),
+            updated_at: 1000,
+        };
+        db.upsert_meter_reading(&mr).unwrap();
+        let all = db.get_all_kwh_meter_readings().unwrap();
+        assert_eq!(all.len(), 3);
+        assert_eq!(all[0].start_date.as_deref(), Some("2026-12-01"));
+        assert_eq!(all[1].start_date.as_deref(), Some("2026-12-07"));
+        assert!(!all[1].is_from_milling);
+        assert_eq!(all[2].start_date.as_deref(), Some("2026-12-10"));
+
+        let snap = db.export_snapshot().unwrap();
+        let encoded = backup::encode_snapshot(&snap);
+        let decoded = backup::decode_and_validate(&encoded).unwrap();
+        assert!(decoded.includes_meter_readings);
+        assert_eq!(decoded.meter_readings.len(), 1);
+        assert_eq!(decoded.meter_readings[0].kwh, 50.0);
+
+        assert!(!db.replace_meter_readings_from_cloud(&[mr]).unwrap());
+        db.delete_meter_reading("mr_1").unwrap();
+        assert_eq!(db.get_all_kwh_meter_readings().unwrap().len(), 2);
     }
 }

@@ -1,6 +1,6 @@
 use crate::models::{
-    BackupSnapshot, Commodity, LedgerEntry, LedgerKind, MillingRecord, NoticePriority,
-    NoticeStatus, StoreNotice,
+    BackupSnapshot, Commodity, LedgerEntry, LedgerKind, MeterReading, MillingRecord,
+    NoticePriority, NoticeStatus, StoreNotice,
 };
 use crate::validation::{self, EPSILON, MAX_BAGS, MAX_KG, MAX_KWH};
 use chrono::Local;
@@ -11,7 +11,7 @@ use std::fs;
 use std::path::Path;
 
 pub const APP_ID: &str = "PaddyStore";
-pub const FORMAT_VERSION: i64 = 4;
+pub const FORMAT_VERSION: i64 = 5;
 pub const MAX_BACKUP_BYTES: usize = 16 * 1024 * 1024;
 
 fn fmt_java_double(v: f64) -> String {
@@ -54,8 +54,11 @@ pub fn compute_checksum(
     millings: &[MillingRecord],
     ledger: &[LedgerEntry],
     notices: &[StoreNotice],
+    meter_readings: &[MeterReading],
 ) -> String {
-    let mut sb = String::with_capacity(256 + (millings.len() + ledger.len() + notices.len()) * 64);
+    let mut sb = String::with_capacity(
+        256 + (millings.len() + ledger.len() + notices.len() + meter_readings.len()) * 64,
+    );
     sb.push_str(&format!(
         "{}|{}|{}|{}",
         APP_ID,
@@ -66,6 +69,10 @@ pub fn compute_checksum(
     if version >= 4 {
         sb.push('|');
         sb.push_str(&notices.len().to_string());
+    }
+    if version >= 5 {
+        sb.push('|');
+        sb.push_str(&meter_readings.len().to_string());
     }
     sb.push('\n');
     for m in millings {
@@ -136,6 +143,21 @@ pub fn compute_checksum(
             ));
         }
     }
+    if version >= 5 {
+        for mr in meter_readings {
+            sb.push_str(&format!(
+                "K|{}|{}|{}|{}|{}|{}|{}|{}\n",
+                escape_field(Some(&mr.id)),
+                escape_field(Some(&mr.start_date)),
+                escape_field(mr.end_date.as_deref()),
+                fmt_opt_double(mr.meter_start),
+                fmt_opt_double(mr.meter_end),
+                fmt_java_double(mr.kwh),
+                escape_field(mr.note.as_deref()),
+                mr.updated_at
+            ));
+        }
+    }
     let digest = Sha256::digest(sb.as_bytes());
     hex::encode(digest)
 }
@@ -147,12 +169,15 @@ pub fn encode_snapshot(snapshot: &BackupSnapshot) -> String {
     sorted_ledger.sort_by_key(|e| e.id);
     let mut sorted_notices = snapshot.notices.clone();
     sorted_notices.sort_by(|a, b| a.id.cmp(&b.id));
+    let mut sorted_meters = snapshot.meter_readings.clone();
+    sorted_meters.sort_by(|a, b| a.id.cmp(&b.id));
 
     let checksum = compute_checksum(
         FORMAT_VERSION,
         &sorted_millings,
         &sorted_ledger,
         &sorted_notices,
+        &sorted_meters,
     );
 
     let milling_arr: Vec<Value> = sorted_millings
@@ -215,6 +240,22 @@ pub fn encode_snapshot(snapshot: &BackupSnapshot) -> String {
         })
         .collect();
 
+    let meter_arr: Vec<Value> = sorted_meters
+        .iter()
+        .map(|mr| {
+            json!({
+                "id": mr.id,
+                "start_date": mr.start_date,
+                "end_date": mr.end_date,
+                "meter_start": mr.meter_start.map(validation::round_kg),
+                "meter_end": mr.meter_end.map(validation::round_kg),
+                "kwh": validation::round_kg(mr.kwh),
+                "note": mr.note,
+                "updated_at": mr.updated_at
+            })
+        })
+        .collect();
+
     let root = json!({
         "app": APP_ID,
         "version": FORMAT_VERSION,
@@ -223,6 +264,7 @@ pub fn encode_snapshot(snapshot: &BackupSnapshot) -> String {
         "milling": milling_arr,
         "ledger": ledger_arr,
         "notices": notices_arr,
+        "meter_readings": meter_arr,
     });
     serde_json::to_string_pretty(&root).unwrap_or_default()
 }
@@ -248,7 +290,7 @@ pub fn decode_and_validate(raw_json: &str) -> Result<BackupSnapshot, String> {
         .get("version")
         .and_then(|v| v.as_i64())
         .ok_or_else(|| "Unsupported backup version (-1).".to_string())?;
-    if version != 1 && version != 2 && version != 3 && version != FORMAT_VERSION {
+    if version != 1 && version != 2 && version != 3 && version != 4 && version != FORMAT_VERSION {
         return Err(format!("Unsupported backup version ({}).", version));
     }
 
@@ -359,7 +401,63 @@ pub fn decode_and_validate(raw_json: &str) -> Result<BackupSnapshot, String> {
         notices.sort_by(|a, b| a.id.cmp(&b.id));
     }
 
-    let actual_checksum = compute_checksum(version, &millings, &ledger_entries, &notices);
+    let mut meter_readings = Vec::new();
+    let includes_meter_readings = version >= 5;
+    if includes_meter_readings {
+        let mr_arr = root
+            .get("meter_readings")
+            .and_then(|v| v.as_array())
+            .ok_or_else(|| "Invalid backup file: missing 'meter_readings' table.".to_string())?;
+        let mut mr_ids = HashSet::with_capacity(mr_arr.len());
+        for (i, item) in mr_arr.iter().enumerate() {
+            let obj = item
+                .as_object()
+                .ok_or_else(|| format!("Invalid meter reading record at index {}.", i))?;
+            let id = opt_nullable_string(obj, "id")
+                .ok_or_else(|| format!("Invalid meter reading id at row {}.", i))?;
+            if !mr_ids.insert(id.clone()) {
+                return Err(format!("Invalid backup: duplicate meter reading id {}.", id));
+            }
+            let start_date = opt_nullable_string(obj, "start_date")
+                .ok_or_else(|| format!("Invalid meter reading start_date at row {}.", i))?;
+            if !validation::is_valid_iso_date(&start_date) {
+                return Err(format!("Invalid meter reading start_date at row {}.", i));
+            }
+            let end_date = opt_nullable_string(obj, "end_date");
+            if let Some(ref ed) = end_date {
+                if !validation::is_valid_iso_date(ed) {
+                    return Err(format!("Invalid meter reading end_date at row {}.", i));
+                }
+            }
+            let meter_start = opt_finite_f64(obj, "meter_start");
+            let meter_end = opt_finite_f64(obj, "meter_end");
+            let kwh = opt_finite_f64(obj, "kwh")
+                .ok_or_else(|| format!("Invalid meter reading kwh at row {}.", i))?;
+            if kwh <= 0.0 || kwh > MAX_KWH {
+                return Err(format!("Invalid meter reading kwh value at row {}.", i));
+            }
+            let note = opt_nullable_string(obj, "note");
+            if let Some(ref nt) = note {
+                if nt.chars().count() > 300 {
+                    return Err(format!("Meter reading note too long at row {}.", i));
+                }
+            }
+            let updated_at = opt_strict_i64(obj, "updated_at").unwrap_or(0);
+            meter_readings.push(MeterReading {
+                id,
+                start_date,
+                end_date,
+                meter_start,
+                meter_end,
+                kwh: validation::round_kg(kwh),
+                note,
+                updated_at,
+            });
+        }
+        meter_readings.sort_by(|a, b| a.id.cmp(&b.id));
+    }
+
+    let actual_checksum = compute_checksum(version, &millings, &ledger_entries, &notices, &meter_readings);
     if !constant_time_eq(&expected_checksum, &actual_checksum) {
         return Err("Backup file has been modified or tampered with (checksum mismatch). Existing data kept untouched.".to_string());
     }
@@ -370,6 +468,8 @@ pub fn decode_and_validate(raw_json: &str) -> Result<BackupSnapshot, String> {
         ledger_entries,
         notices,
         includes_notices,
+        meter_readings,
+        includes_meter_readings,
     })
 }
 
@@ -973,6 +1073,8 @@ mod tests {
                 resolved_at: None,
             }],
             includes_notices: true,
+            meter_readings: Vec::new(),
+            includes_meter_readings: true,
         };
         let encoded = encode_snapshot(&snap);
         let decoded = decode_and_validate(&encoded).unwrap();
@@ -1003,7 +1105,7 @@ mod tests {
             donor_phone: None,
             donor_address: None,
         }];
-        let checksum_v1 = compute_checksum(1, &millings, &entries, &[]);
+        let checksum_v1 = compute_checksum(1, &millings, &entries, &[], &[]);
         let raw_v1 = serde_json::json!({
             "app": "PaddyStore",
             "version": 1,

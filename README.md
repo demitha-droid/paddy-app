@@ -6,8 +6,8 @@ A bilingual (English / සිංහල) temple paddy and rice store stock-keepin
 
 | Platform | Download | Details |
 | --- | --- | --- |
-| **Android App** | **[Download PaddyStore-signed.apk](https://github.com/demitha-droid/paddy-app/raw/main/release/PaddyStore-signed.apk)** | Android 8.0+ (Min SDK 26 / Target SDK 34) · Signed APK · `2.30 MB` (`2,409,986 bytes`) |
-| **Windows Installer** | **[Download PaddyStore-Setup.exe](https://github.com/demitha-droid/paddy-app/raw/main/release/PaddyStore-Setup.exe)** | Windows 10/11 64-bit · Standalone Rust installer & uninstaller · `6.76 MB` (`7,086,080 bytes`) |
+| **Android App** | **[Download PaddyStore-signed.apk](https://github.com/demitha-droid/paddy-app/raw/main/release/PaddyStore-signed.apk)** | Android 8.0+ (Min SDK 26 / Target SDK 34) · Signed APK · `2.33 MB` (`2,440,752 bytes`) |
+| **Windows Installer** | **[Download PaddyStore-Setup.exe](https://github.com/demitha-droid/paddy-app/raw/main/release/PaddyStore-Setup.exe)** | Windows 10/11 64-bit · Standalone Rust installer & uninstaller · `6.80 MB` (`7,127,552 bytes`) |
 
 > **Note:** Both builds open straight into the live dashboard in **View-Only Mode** with no registration or login required. Authorized editors can unlock adding, editing, milling, and deleting via **Editor Login** (verified against `editors/{uid}` in Cloud Firestore).
 

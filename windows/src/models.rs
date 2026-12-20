@@ -36,6 +36,7 @@ pub enum Section {
     Summary,
     History,
     Report,
+    MeterReading,
     Backup,
     Settings,
 }
@@ -272,12 +273,41 @@ pub struct StoreNotice {
     pub resolved_at: Option<i64>,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MeterReading {
+    pub id: String,
+    pub start_date: String,
+    pub end_date: Option<String>,
+    pub meter_start: Option<f64>,
+    pub meter_end: Option<f64>,
+    pub kwh: f64,
+    pub note: Option<String>,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct KwhDisplayReading {
+    pub key: String,
+    pub is_from_milling: bool,
+    pub milling_id: Option<i64>,
+    pub standalone_id: Option<String>,
+    pub start_date: Option<String>,
+    pub end_date: Option<String>,
+    pub meter_start: Option<f64>,
+    pub meter_end: Option<f64>,
+    pub kwh: f64,
+    pub note: Option<String>,
+    pub updated_at: i64,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct BackupSnapshot {
     pub millings: Vec<MillingRecord>,
     pub ledger_entries: Vec<LedgerEntry>,
     pub notices: Vec<StoreNotice>,
     pub includes_notices: bool,
+    pub meter_readings: Vec<MeterReading>,
+    pub includes_meter_readings: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]

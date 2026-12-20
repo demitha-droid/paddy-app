@@ -223,3 +223,36 @@ data class StoreNotice(
     val resolvedBy: String? = null,
     val resolvedAt: Long? = null
 )
+
+/**
+ * Standalone kWh electricity meter reading (separate from milling-session meter readings).
+ * Supports a single date (endDate == null) or a date range (startDate..endDate).
+ */
+data class MeterReading(
+    val id: String,
+    val startDate: String,
+    val endDate: String? = null,
+    val meterStart: Double? = null,
+    val meterEnd: Double? = null,
+    val kwh: Double,
+    val note: String? = null,
+    val updatedAt: Long = 0L
+)
+
+/**
+ * Unified reading displayed in the kWh Meter bar and Meter Reading screen,
+ * combining milling-session meter readings and standalone meter readings.
+ */
+data class KwhDisplayReading(
+    val key: String,
+    val isFromMilling: Boolean,
+    val millingId: Long? = null,
+    val standaloneId: String? = null,
+    val startDate: String?,
+    val endDate: String?,
+    val meterStart: Double?,
+    val meterEnd: Double?,
+    val kwh: Double,
+    val note: String? = null,
+    val updatedAt: Long = 0L
+)

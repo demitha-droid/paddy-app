@@ -19,6 +19,7 @@ import com.temple.paddystore.data.StoreRepository
 import com.temple.paddystore.model.Commodity
 import com.temple.paddystore.model.LedgerEntry
 import com.temple.paddystore.model.LedgerKind
+import com.temple.paddystore.model.MeterReading
 import com.temple.paddystore.model.MillingRecord
 import com.temple.paddystore.model.NoticePriority
 import com.temple.paddystore.model.NoticeStatus
@@ -73,6 +74,7 @@ interface SyncStateListener {
     fun onAuthStateChanged(isEditor: Boolean, editorEmail: String?, unauthorizedError: Boolean)
     fun onCloudDataUpdated()
     fun onNoticesUpdated() {}
+    fun onMeterReadingsUpdated() {}
 }
 
 /**
@@ -100,6 +102,7 @@ class FirebaseSyncManager(
     private var ledgerListener: ListenerRegistration? = null
     private var balancesListener: ListenerRegistration? = null
     private var noticesListener: ListenerRegistration? = null
+    private var meterReadingsListener: ListenerRegistration? = null
 
     @Volatile
     private var latestRemoteMillings: List<MillingRecord>? = null
@@ -179,10 +182,12 @@ class FirebaseSyncManager(
         ledgerListener?.remove()
         balancesListener?.remove()
         noticesListener?.remove()
+        meterReadingsListener?.remove()
         millingsListener = null
         ledgerListener = null
         balancesListener = null
         noticesListener = null
+        meterReadingsListener = null
         ioExecutor.shutdownNow()
     }
 
@@ -345,6 +350,80 @@ class FirebaseSyncManager(
                     }
                 }
             }
+
+        meterReadingsListener = mainDoc.collection("meter_readings")
+            .addSnapshotListener { snap, err ->
+                if (err != null || snap == null) return@addSnapshotListener
+                val parsed = parseMeterReadings(snap)
+                ioExecutor.execute {
+                    val changed = repo.replaceMeterReadingsFromCloud(parsed)
+                    if (changed) {
+                        mainHandler.post {
+                            for (l in listeners) l.onMeterReadingsUpdated()
+                        }
+                    }
+                }
+            }
+    }
+
+    fun upsertMeterReading(reading: MeterReading, onDone: (Boolean, String?) -> Unit = { _, _ -> }) {
+        repo.upsertMeterReadingLocal(reading)
+        mainHandler.post {
+            for (l in listeners) l.onMeterReadingsUpdated()
+        }
+        val fbDb = firestore
+        val mainDoc = mainStoreDoc()
+        if (!isFirebaseConfigured || !isEditorAuthorized || fbDb == null || mainDoc == null) {
+            onDone(true, null)
+            return
+        }
+        val batch = fbDb.batch()
+        val data = hashMapOf<String, Any?>(
+            "id" to reading.id,
+            "startDate" to reading.startDate,
+            "endDate" to reading.endDate,
+            "meterStart" to reading.meterStart?.let { Validation.roundKg(it) },
+            "meterEnd" to reading.meterEnd?.let { Validation.roundKg(it) },
+            "kwh" to Validation.roundKg(reading.kwh),
+            "note" to reading.note,
+            "updatedAt" to reading.updatedAt
+        )
+        batch.set(mainDoc.collection("meter_readings").document(reading.id), data)
+        batch.set(
+            mainDoc.collection("meta").document("meter_readings_state"),
+            hashMapOf<String, Any?>(
+                "updatedAt" to FieldValue.serverTimestamp(),
+                "count" to repo.getStandaloneMeterReadings().size
+            )
+        )
+        batch.commit()
+            .addOnSuccessListener { onDone(true, null) }
+            .addOnFailureListener { e -> onDone(false, e.localizedMessage) }
+    }
+
+    fun deleteMeterReading(id: String, onDone: (Boolean, String?) -> Unit = { _, _ -> }) {
+        repo.deleteMeterReadingLocal(id)
+        mainHandler.post {
+            for (l in listeners) l.onMeterReadingsUpdated()
+        }
+        val fbDb = firestore
+        val mainDoc = mainStoreDoc()
+        if (!isFirebaseConfigured || !isEditorAuthorized || fbDb == null || mainDoc == null) {
+            onDone(true, null)
+            return
+        }
+        val batch = fbDb.batch()
+        batch.delete(mainDoc.collection("meter_readings").document(id))
+        batch.set(
+            mainDoc.collection("meta").document("meter_readings_state"),
+            hashMapOf<String, Any?>(
+                "updatedAt" to FieldValue.serverTimestamp(),
+                "count" to repo.getStandaloneMeterReadings().size
+            )
+        )
+        batch.commit()
+            .addOnSuccessListener { onDone(true, null) }
+            .addOnFailureListener { e -> onDone(false, e.localizedMessage) }
     }
 
     fun upsertNotice(notice: StoreNotice, onDone: (Boolean, String?) -> Unit = { _, _ -> }) {
@@ -692,6 +771,29 @@ class FirebaseSyncManager(
                     updatedAt = doc.getLong("updatedAt") ?: 0L,
                     resolvedBy = doc.getString("resolvedBy"),
                     resolvedAt = doc.getLong("resolvedAt")
+                )
+            )
+        }
+        return out.sortedBy { it.id }
+    }
+
+    private fun parseMeterReadings(snap: QuerySnapshot): List<MeterReading> {
+        val out = ArrayList<MeterReading>(snap.size())
+        for (doc in snap.documents) {
+            val id = doc.getString("id")?.takeIf { it.isNotBlank() } ?: doc.id
+            val startDate = doc.getString("startDate")?.takeIf { Validation.isValidIsoDate(it) } ?: continue
+            val kwh = doc.getDouble("kwh")?.let { Validation.roundKg(it) } ?: continue
+            if (kwh <= 0.0) continue
+            out.add(
+                MeterReading(
+                    id = id,
+                    startDate = startDate,
+                    endDate = doc.getString("endDate")?.takeIf { Validation.isValidIsoDate(it) },
+                    meterStart = doc.getDouble("meterStart")?.let { Validation.roundKg(it) },
+                    meterEnd = doc.getDouble("meterEnd")?.let { Validation.roundKg(it) },
+                    kwh = kwh,
+                    note = doc.getString("note")?.takeIf { it.isNotBlank() },
+                    updatedAt = doc.getLong("updatedAt") ?: 0L
                 )
             )
         }

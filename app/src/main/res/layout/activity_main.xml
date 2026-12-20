@@ -346,18 +346,43 @@
                         android:textStyle="bold" />
                 </LinearLayout>
 
-                <!-- Row 5: Settings -->
-                <TextView
-                    android:id="@+id/tab_settings"
+                <!-- Row 5: Meter Reading & Settings -->
+                <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="46dp"
+                    android:layout_height="wrap_content"
                     android:layout_marginTop="7dp"
-                    android:background="@drawable/bg_more_tile"
-                    android:gravity="center"
-                    android:text="@string/tab_settings"
-                    android:textColor="?attr/psTextPrimary"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/tab_meter_reading"
+                        android:layout_width="0dp"
+                        android:layout_height="46dp"
+                        android:layout_marginEnd="5dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_more_tile"
+                        android:gravity="center"
+                        android:paddingStart="8dp"
+                        android:paddingEnd="8dp"
+                        android:text="@string/tab_meter_reading"
+                        android:textColor="?attr/psTextPrimary"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tab_settings"
+                        android:layout_width="0dp"
+                        android:layout_height="46dp"
+                        android:layout_marginStart="5dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_more_tile"
+                        android:gravity="center"
+                        android:paddingStart="8dp"
+                        android:paddingEnd="8dp"
+                        android:text="@string/tab_settings"
+                        android:textColor="?attr/psTextPrimary"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
             </LinearLayout>
         </FrameLayout>
     </FrameLayout>

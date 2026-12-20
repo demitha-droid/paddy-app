@@ -15,6 +15,7 @@ enum class Section {
     SUMMARY,
     HISTORY,
     REPORT,
+    METER_READING,
     BACKUP,
     SETTINGS
 }

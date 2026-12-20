@@ -1,19 +1,24 @@
 package com.temple.paddystore.ui
 
+import android.app.AlertDialog
 import android.content.Context
 import android.graphics.PorterDuff
+import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
+import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.temple.paddystore.R
 import com.temple.paddystore.data.StoreRepository
 import com.temple.paddystore.model.Commodity
+import com.temple.paddystore.model.KwhDisplayReading
 import com.temple.paddystore.model.NoticePriority
 import com.temple.paddystore.util.Formatters
 import com.temple.paddystore.util.LocaleHelper
@@ -29,7 +34,8 @@ class DashboardSection(
     parent: ViewGroup,
     private val repo: StoreRepository,
     private val onNavigate: (Section) -> Unit,
-    private val onOpenNotices: () -> Unit = {}
+    private val onOpenNotices: () -> Unit = {},
+    private val onOpenKwhMeter: () -> Unit = {}
 ) : SectionController {
 
     override val rootView: View =
@@ -56,7 +62,15 @@ class DashboardSection(
     private val btnRiceCorrect: View = rootView.findViewById(R.id.btn_dash_rice_correct)
     private val btnBrokenCorrect: View = rootView.findViewById(R.id.btn_dash_broken_correct)
     private val btnHuskCorrect: View = rootView.findViewById(R.id.btn_dash_husk_correct)
-    private val actionsRow: View = rootView.findViewById(R.id.dash_actions_row)
+
+    private val kwhCard: View = rootView.findViewById(R.id.dash_kwh_card)
+    private val kwhTotalText: TextView = rootView.findViewById(R.id.dash_kwh_total)
+    private val kwhBar: KwhMeterBarView = rootView.findViewById(R.id.dash_kwh_bar)
+    private val kwhLatestDot: View = rootView.findViewById(R.id.dash_kwh_latest_dot)
+    private val kwhLatestText: TextView = rootView.findViewById(R.id.dash_kwh_latest)
+    private val kwhChipsScroll: View = rootView.findViewById(R.id.dash_kwh_chips_scroll)
+    private val kwhChipsContainer: LinearLayout = rootView.findViewById(R.id.dash_kwh_chips)
+    private var lastMeterReadings: List<KwhDisplayReading> = emptyList()
 
     private var isEditorMode: Boolean = false
 
@@ -93,14 +107,8 @@ class DashboardSection(
         serviceCard.setOnClickListener {
             if (isEditorMode) onNavigate(Section.MILLING)
         }
+        kwhCard.setOnClickListener { onOpenKwhMeter() }
         noticeBanner.setOnClickListener { onOpenNotices() }
-
-        rootView.findViewById<Button>(R.id.btn_dash_add_paddy).setOnClickListener {
-            if (isEditorMode) onNavigate(Section.PADDY)
-        }
-        rootView.findViewById<Button>(R.id.btn_dash_new_milling).setOnClickListener {
-            if (isEditorMode) onNavigate(Section.MILLING)
-        }
 
         btnPaddyCorrect.setOnClickListener {
             if (isEditorMode) UiHelpers.showCorrectStockDialog(context, repo, Commodity.PADDY) { refresh() }
@@ -125,7 +133,6 @@ class DashboardSection(
         btnRiceCorrect.visibility = vis
         btnBrokenCorrect.visibility = vis
         btnHuskCorrect.visibility = vis
-        actionsRow.visibility = vis
     }
 
     override fun refresh() {
@@ -175,6 +182,8 @@ class DashboardSection(
         riceKgText.text = Formatters.formatWeightWithUnit(balances.riceKg, unit, context)
         brokenKgText.text = Formatters.formatWeightWithUnit(balances.brokenKg, unit, context)
         huskBagsText.text = context.getString(R.string.stock_bags_fmt, Formatters.formatBags(balances.huskBags))
+
+        refreshKwhMeter()
 
         val recentHistory = repo.getHistoryPage(HOME_HISTORY_LIMIT, 0)
         historyAdapter.submitList(recentHistory)
@@ -249,6 +258,102 @@ class DashboardSection(
                 )
             }
         }
+    }
+
+    private fun refreshKwhMeter() {
+        val readings = repo.getAllKwhMeterReadings()
+        lastMeterReadings = readings
+        val d = context.resources.displayMetrics.density
+
+        if (readings.isEmpty()) {
+            kwhTotalText.text = context.getString(R.string.dash_kwh_total_fmt, "0")
+            kwhTotalText.setTextColor(ThemeHelper.resolveColor(context, R.attr.psTextSecondary))
+            kwhBar.setSegments(emptyList())
+            kwhLatestDot.visibility = View.GONE
+            kwhLatestText.text = context.getString(R.string.dash_kwh_empty)
+            kwhLatestText.setTextColor(ThemeHelper.resolveColor(context, R.attr.psTextSecondary))
+            kwhChipsScroll.visibility = View.GONE
+            kwhChipsContainer.removeAllViews()
+            return
+        }
+
+        val segments = ArrayList<KwhMeterBarView.Segment>(readings.size)
+        var total = 0.0
+        for (i in readings.indices) {
+            val units = readings[i].kwh
+            if (units > 0.0) {
+                segments.add(KwhMeterBarView.Segment(units, KwhMeterBarView.colorForIndex(i)))
+                total += units
+            }
+        }
+        kwhBar.setSegments(segments)
+        kwhTotalText.text = context.getString(R.string.dash_kwh_total_fmt, Formatters.formatKg(total))
+        kwhTotalText.setTextColor(ThemeHelper.resolveColor(context, R.attr.psTextPrimary))
+
+        val latestIndex = readings.lastIndex
+        val latest = readings[latestIndex]
+        val latestUnits = latest.kwh
+        val latestColor = KwhMeterBarView.colorForIndex(latestIndex)
+        val dotBg = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(latestColor)
+        }
+        kwhLatestDot.background = dotBg
+        kwhLatestDot.visibility = View.VISIBLE
+
+        val rangeLabel = MeterReadingsUi.formatDateRange(latest).takeIf { it != "—" }
+        kwhLatestText.text = if (rangeLabel != null) {
+            context.getString(R.string.dash_kwh_latest_fmt, Formatters.formatKg(latestUnits), rangeLabel)
+        } else {
+            context.getString(R.string.dash_kwh_latest_nodate_fmt, Formatters.formatKg(latestUnits))
+        }
+        kwhLatestText.setTextColor(latestColor)
+
+        kwhChipsContainer.removeAllViews()
+        val startIdx = (readings.size - 8).coerceAtLeast(0)
+        for (i in readings.lastIndex downTo startIdx) {
+            val units = readings[i].kwh
+            if (units <= 0.0) continue
+            val color = KwhMeterBarView.colorForIndex(i)
+            val chip = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 99f * d
+                    setColor((color and 0x00FFFFFF) or 0x1F000000)
+                    setStroke((1f * d).toInt().coerceAtLeast(1), (color and 0x00FFFFFF) or 0x66000000)
+                }
+                setPadding((7f * d).toInt(), (2f * d).toInt(), (7f * d).toInt(), (2f * d).toInt())
+                val lp = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    marginEnd = (5f * d).toInt()
+                }
+                layoutParams = lp
+            }
+            val dot = View(context).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(color)
+                }
+                layoutParams = LinearLayout.LayoutParams((7f * d).toInt(), (7f * d).toInt()).apply {
+                    marginEnd = (4f * d).toInt()
+                }
+            }
+            val label = TextView(context).apply {
+                text = "${Formatters.formatKg(units)} kWh"
+                textSize = 10.5f
+                includeFontPadding = false
+                setTextColor(ThemeHelper.resolveColor(context, R.attr.psTextPrimary))
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+            }
+            chip.addView(dot)
+            chip.addView(label)
+            kwhChipsContainer.addView(chip)
+        }
+        kwhChipsScroll.visibility = if (kwhChipsContainer.childCount > 0) View.VISIBLE else View.GONE
     }
 
     @Suppress("DEPRECATION")

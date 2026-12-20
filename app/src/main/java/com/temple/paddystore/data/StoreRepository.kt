@@ -12,6 +12,8 @@ import com.temple.paddystore.model.LedgerKind
 import com.temple.paddystore.model.MillingDetail
 import com.temple.paddystore.model.MillingRecord
 import com.temple.paddystore.model.NoticePriority
+import com.temple.paddystore.model.KwhDisplayReading
+import com.temple.paddystore.model.MeterReading
 import com.temple.paddystore.model.NoticeStatus
 import com.temple.paddystore.model.OpResult
 import com.temple.paddystore.model.PeriodSummary
@@ -30,7 +32,9 @@ data class BackupSnapshot(
     val millings: List<MillingRecord>,
     val ledgerEntries: List<LedgerEntry>,
     val notices: List<StoreNotice> = emptyList(),
-    val includesNotices: Boolean = false
+    val includesNotices: Boolean = false,
+    val meterReadings: List<MeterReading> = emptyList(),
+    val includesMeterReadings: Boolean = false
 )
 
 /**
@@ -879,6 +883,31 @@ class StoreRepository(
         return list
     }
 
+    /**
+     * Milling sessions that have valid positive kWh meter usage (meter_end > meter_start),
+     * ordered oldest -> newest so each new reading appends on the right in a fresh color.
+     */
+    fun getMillingMeterReadings(): List<MillingRecord> {
+        val db = dbHelper.readableDatabase
+        val list = ArrayList<MillingRecord>()
+        db.rawQuery(
+            """
+            SELECT $MILLING_COLUMNS
+            FROM milling
+            WHERE meter_start IS NOT NULL
+              AND meter_end IS NOT NULL
+              AND meter_end > meter_start
+            ORDER BY COALESCE(date, '') ASC, id ASC
+            """.trimIndent(),
+            null
+        ).use { c ->
+            while (c.moveToNext()) {
+                list.add(readMillingCursor(c))
+            }
+        }
+        return list
+    }
+
     fun getMillingDetail(millingId: Long): MillingDetail? {
         val db = dbHelper.readableDatabase
         val milling = db.rawQuery(
@@ -1347,12 +1376,22 @@ class StoreRepository(
                 while (c.moveToNext()) notices.add(readNoticeCursor(c))
             }
 
+            val meterReadings = ArrayList<MeterReading>()
+            db.rawQuery(
+                "SELECT $METER_READING_COLUMNS FROM meter_readings ORDER BY id ASC",
+                null
+            ).use { c ->
+                while (c.moveToNext()) meterReadings.add(readMeterReadingCursor(c))
+            }
+
             db.setTransactionSuccessful()
             BackupSnapshot(
                 millings = millings,
                 ledgerEntries = ledger,
                 notices = notices,
-                includesNotices = true
+                includesNotices = true,
+                meterReadings = meterReadings,
+                includesMeterReadings = true
             )
         } finally {
             db.endTransaction()
@@ -1360,7 +1399,11 @@ class StoreRepository(
     }
 
     fun applyValidatedBackup(snapshot: BackupSnapshot): OpResult<Unit> {
-        val result = replaceSnapshotInternal(snapshot, includeNotices = snapshot.includesNotices)
+        val result = replaceSnapshotInternal(
+            snapshot,
+            includeNotices = snapshot.includesNotices,
+            includeMeterReadings = snapshot.includesMeterReadings
+        )
         if (result is OpResult.Success) onDataChanged()
         return result
     }
@@ -1372,7 +1415,7 @@ class StoreRepository(
         }
         isApplyingCloudSnapshot = true
         return try {
-            val res = replaceSnapshotInternal(snapshot, includeNotices = false)
+            val res = replaceSnapshotInternal(snapshot, includeNotices = false, includeMeterReadings = false)
             if (res is OpResult.Success) {
                 onDataChanged()
                 true
@@ -1384,7 +1427,11 @@ class StoreRepository(
         }
     }
 
-    private fun replaceSnapshotInternal(snapshot: BackupSnapshot, includeNotices: Boolean): OpResult<Unit> {
+    private fun replaceSnapshotInternal(
+        snapshot: BackupSnapshot,
+        includeNotices: Boolean,
+        includeMeterReadings: Boolean
+    ): OpResult<Unit> {
         val db = dbHelper.writableDatabase
         db.beginTransaction()
         return try {
@@ -1392,6 +1439,9 @@ class StoreRepository(
             db.delete("milling", null, null)
             if (includeNotices) {
                 db.delete("notices", null, null)
+            }
+            if (includeMeterReadings) {
+                db.delete("meter_readings", null, null)
             }
 
             for (m in snapshot.millings) {
@@ -1435,6 +1485,12 @@ class StoreRepository(
             if (includeNotices) {
                 for (n in snapshot.notices) {
                     db.insertOrThrow("notices", null, noticeContentValues(n))
+                }
+            }
+
+            if (includeMeterReadings) {
+                for (mr in snapshot.meterReadings) {
+                    db.insertOrThrow("meter_readings", null, meterReadingContentValues(mr))
                 }
             }
 
@@ -1547,6 +1603,122 @@ class StoreRepository(
         updatedAt = c.getLong(7),
         resolvedBy = if (c.isNull(8)) null else c.getString(8),
         resolvedAt = if (c.isNull(9)) null else c.getLong(9)
+    )
+
+    fun getStandaloneMeterReadings(): List<MeterReading> {
+        val db = dbHelper.readableDatabase
+        val out = ArrayList<MeterReading>()
+        db.rawQuery(
+            "SELECT $METER_READING_COLUMNS FROM meter_readings ORDER BY start_date ASC, updated_at ASC, id ASC",
+            null
+        ).use { c ->
+            while (c.moveToNext()) out.add(readMeterReadingCursor(c))
+        }
+        return out
+    }
+
+    /**
+     * Unified kWh readings from both milling sessions and standalone meter readings,
+     * ordered oldest -> newest so each new reading extends the bar with a new color.
+     */
+    fun getAllKwhMeterReadings(): List<KwhDisplayReading> {
+        val combined = ArrayList<KwhDisplayReading>()
+        for (m in getMillingMeterReadings()) {
+            val u = m.unitsUsed ?: continue
+            if (u <= 0.0) continue
+            combined.add(
+                KwhDisplayReading(
+                    key = "milling:${m.id}",
+                    isFromMilling = true,
+                    millingId = m.id,
+                    startDate = m.date,
+                    endDate = m.endDate,
+                    meterStart = m.meterStart,
+                    meterEnd = m.meterEnd,
+                    kwh = Validation.roundKg(u),
+                    note = m.variety,
+                    updatedAt = m.id
+                )
+            )
+        }
+        for (mr in getStandaloneMeterReadings()) {
+            if (mr.kwh <= 0.0) continue
+            combined.add(
+                KwhDisplayReading(
+                    key = "standalone:${mr.id}",
+                    isFromMilling = false,
+                    standaloneId = mr.id,
+                    startDate = mr.startDate,
+                    endDate = mr.endDate,
+                    meterStart = mr.meterStart,
+                    meterEnd = mr.meterEnd,
+                    kwh = Validation.roundKg(mr.kwh),
+                    note = mr.note,
+                    updatedAt = mr.updatedAt
+                )
+            )
+        }
+        return combined.sortedWith(
+            compareBy<KwhDisplayReading>({ it.startDate ?: "" }, { if (it.isFromMilling) 0 else 1 }, { it.updatedAt }, { it.key })
+        )
+    }
+
+    fun upsertMeterReadingLocal(reading: MeterReading) {
+        val db = dbHelper.writableDatabase
+        db.insertWithOnConflict(
+            "meter_readings",
+            null,
+            meterReadingContentValues(reading),
+            SQLiteDatabase.CONFLICT_REPLACE
+        )
+    }
+
+    fun deleteMeterReadingLocal(id: String) {
+        val db = dbHelper.writableDatabase
+        db.delete("meter_readings", "id = ?", arrayOf(id))
+    }
+
+    fun replaceMeterReadingsFromCloud(readings: List<MeterReading>): Boolean {
+        val sortedNew = readings.sortedBy { it.id }
+        val db = dbHelper.writableDatabase
+        val current = ArrayList<MeterReading>()
+        db.rawQuery("SELECT $METER_READING_COLUMNS FROM meter_readings ORDER BY id ASC", null).use { c ->
+            while (c.moveToNext()) current.add(readMeterReadingCursor(c))
+        }
+        if (current == sortedNew) return false
+        db.beginTransaction()
+        try {
+            db.delete("meter_readings", null, null)
+            for (mr in sortedNew) {
+                db.insertOrThrow("meter_readings", null, meterReadingContentValues(mr))
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        return true
+    }
+
+    private fun meterReadingContentValues(mr: MeterReading): ContentValues = ContentValues().apply {
+        put("id", mr.id)
+        put("start_date", mr.startDate)
+        putNullableString(this, "end_date", mr.endDate)
+        putNullableDouble(this, "meter_start", mr.meterStart?.let { Validation.roundKg(it) })
+        putNullableDouble(this, "meter_end", mr.meterEnd?.let { Validation.roundKg(it) })
+        put("kwh", Validation.roundKg(mr.kwh))
+        putNullableString(this, "note", mr.note)
+        put("updated_at", mr.updatedAt)
+    }
+
+    private fun readMeterReadingCursor(c: Cursor): MeterReading = MeterReading(
+        id = c.getString(0),
+        startDate = c.getString(1),
+        endDate = if (c.isNull(2)) null else c.getString(2),
+        meterStart = if (c.isNull(3)) null else Validation.roundKg(c.getDouble(3)),
+        meterEnd = if (c.isNull(4)) null else Validation.roundKg(c.getDouble(4)),
+        kwh = Validation.roundKg(c.getDouble(5)),
+        note = if (c.isNull(6)) null else c.getString(6),
+        updatedAt = c.getLong(7)
     )
 
     fun clearAllData(): OpResult<Unit> {
@@ -1716,5 +1888,7 @@ class StoreRepository(
             "id, date, commodity, delta_kg, delta_bags, kind, variety, harvest_date, destination, note, milling_id, donor_name, donor_phone, donor_address"
         private const val NOTICE_COLUMNS =
             "id, title, note, priority, status, created_by, created_at, updated_at, resolved_by, resolved_at"
+        private const val METER_READING_COLUMNS =
+            "id, start_date, end_date, meter_start, meter_end, kwh, note, updated_at"
     }
 }

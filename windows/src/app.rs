@@ -14,8 +14,9 @@ use crate::firebase::{self, FirebaseSyncClient, SyncEvent};
 use crate::formatters;
 use crate::i18n;
 use crate::models::{
-    AppPrefs, Commodity, HistoryItem, Lang, LedgerEntry, MillingDetail, NoticePriority,
-    NoticeStatus, PeriodSummary, Section, StockBalances, StoreNotice, ThemeMode,
+    AppPrefs, Commodity, HistoryItem, KwhDisplayReading, Lang, LedgerEntry, MeterReading,
+    MillingDetail, NoticePriority, NoticeStatus, PeriodSummary, Section, StockBalances,
+    StoreNotice, ThemeMode,
 };
 use crate::report;
 use crate::sinhala_render;
@@ -101,6 +102,17 @@ struct EditNoticeState {
     error: Option<String>,
 }
 
+struct EditMeterReadingState {
+    existing: Option<MeterReading>,
+    start_date: String,
+    end_date: String,
+    kwh: String,
+    meter_start: String,
+    meter_end: String,
+    note: String,
+    error: Option<String>,
+}
+
 enum DropdownAction {
     Select(String),
     Add,
@@ -121,6 +133,7 @@ pub struct PaddyStoreApp {
 
     balances: StockBalances,
     service_progress_kg: f64,
+    meter_readings: Vec<KwhDisplayReading>,
     recent_history: Vec<HistoryItem>,
     full_history: Vec<HistoryItem>,
     current_month_summary: PeriodSummary,
@@ -150,6 +163,7 @@ pub struct PaddyStoreApp {
     show_notices_modal: bool,
     notices_show_open: bool,
     edit_notice: Option<EditNoticeState>,
+    edit_meter_reading: Option<EditMeterReadingState>,
     reset_step: u8,
 
     // Forms
@@ -230,6 +244,7 @@ impl PaddyStoreApp {
             section: Section::Dashboard,
             balances: StockBalances::default(),
             service_progress_kg: 0.0,
+            meter_readings: Vec::new(),
             recent_history: Vec::new(),
             full_history: Vec::new(),
             current_month_summary: PeriodSummary::default(),
@@ -257,6 +272,7 @@ impl PaddyStoreApp {
             show_notices_modal: false,
             notices_show_open: true,
             edit_notice: None,
+            edit_meter_reading: None,
             reset_step: 0,
 
             paddy_date: today.clone(),
@@ -362,6 +378,9 @@ impl PaddyStoreApp {
         }
         if let Ok(s) = self.db.get_machine_service_progress_kg() {
             self.service_progress_kg = s;
+        }
+        if let Ok(mr) = self.db.get_all_kwh_meter_readings() {
+            self.meter_readings = mr;
         }
         if let Ok(h) = self.db.get_history(10) {
             self.recent_history = h;
@@ -916,6 +935,21 @@ impl PaddyStoreApp {
                         }
                     }
                 }
+                SyncEvent::RemoteMeterReadings(remote_list) => {
+                    if let Ok(true) = self.db.replace_meter_readings_from_cloud(&remote_list) {
+                        if let Ok(mr) = self.db.get_all_kwh_meter_readings() {
+                            self.meter_readings = mr;
+                        }
+                        self.write_auto_backup();
+                    }
+                }
+                SyncEvent::MeterReadingOpResult { ok, error } => {
+                    if !ok {
+                        if let Some(err) = error {
+                            self.set_toast(err, true);
+                        }
+                    }
+                }
             }
         }
     }
@@ -1098,6 +1132,7 @@ impl eframe::App for PaddyStoreApp {
                             Section::Summary => self.draw_summary(ui, &p),
                             Section::History => self.draw_history(ui, &p),
                             Section::Report => self.draw_report(ui, &p),
+                            Section::MeterReading => self.draw_meter_reading(ui, &p),
                             Section::Backup => self.draw_backup(ui, &p),
                             Section::Settings => self.draw_settings(ui, &p),
                         }
@@ -1111,6 +1146,7 @@ impl eframe::App for PaddyStoreApp {
         self.draw_dropdown_modal(ctx, &p);
         self.draw_notices_modal(ctx, &p);
         self.draw_edit_notice_modal(ctx, &p);
+        self.draw_edit_meter_reading_modal(ctx, &p);
         self.draw_reset_modals(ctx, &p);
         self.draw_editor_login_modal(ctx, &p);
 
@@ -1219,6 +1255,7 @@ impl PaddyStoreApp {
                     Section::Summary,
                     Section::History,
                     Section::Report,
+                    Section::MeterReading,
                     Section::Backup,
                     Section::Settings,
                 ];
@@ -1651,7 +1688,9 @@ impl PaddyStoreApp {
             });
         }
 
-        ui.add_space(16.0);
+        ui.add_space(12.0);
+        self.draw_dashboard_kwh_meter_card(ui, p, lang);
+        ui.add_space(14.0);
 
         // Main Workspace 2-Column Split filling full canvas
         let gap = ui.spacing().item_spacing.x;
@@ -1678,6 +1717,643 @@ impl PaddyStoreApp {
             self.draw_dashboard_left_col(ui, p);
             ui.add_space(14.0);
             self.draw_dashboard_history_card(ui, p, lang);
+        }
+    }
+
+    fn kwh_segment_color(index: usize) -> Color32 {
+        const PALETTE: [Color32; 8] = [
+            Color32::from_rgb(0xD4, 0xA0, 0x17), // Amber Gold
+            Color32::from_rgb(0x25, 0x63, 0xEB), // Royal Blue
+            Color32::from_rgb(0xEA, 0x58, 0x0C), // Burnt Orange
+            Color32::from_rgb(0x16, 0xA3, 0x4A), // Emerald Green
+            Color32::from_rgb(0xDC, 0x26, 0x26), // Crimson
+            Color32::from_rgb(0x7C, 0x3A, 0xED), // Violet
+            Color32::from_rgb(0x0D, 0x94, 0x88), // Teal
+            Color32::from_rgb(0xDB, 0x27, 0x77), // Rose
+        ];
+        PALETTE[index % PALETTE.len()]
+    }
+
+    fn format_kwh_date_range(r: &KwhDisplayReading) -> Option<String> {
+        let s = r.start_date.as_deref().filter(|v| !v.trim().is_empty());
+        let e = r.end_date.as_deref().filter(|v| !v.trim().is_empty());
+        match (s, e) {
+            (Some(a), Some(b)) if a != b => Some(format!("{} → {}", a, b)),
+            (Some(a), _) => Some(a.to_string()),
+            (None, Some(b)) => Some(b.to_string()),
+            (None, None) => None,
+        }
+    }
+
+    fn draw_kwh_bar(&self, ui: &mut egui::Ui, p: &Palette, bar_h: f32, readings: &[KwhDisplayReading], total_kwh: f64) {
+        let (bar_rect, bar_resp) =
+            ui.allocate_exact_size(Vec2::new(ui.available_width(), bar_h), Sense::hover());
+        let painter = ui.painter();
+        painter.rect_filled(bar_rect, Rounding::same(bar_h / 2.0), p.pill_bg);
+
+        if !readings.is_empty() && total_kwh > 0.0 {
+            let gap = if readings.len() > 1 { 2.5_f32 } else { 0.0 };
+            let total_gap = gap * (readings.len() as f32 - 1.0);
+            let usable_w = (bar_rect.width() - total_gap).max(1.0);
+            let min_seg = if readings.len() as f32 * 8.0 <= usable_w {
+                8.0_f32
+            } else {
+                2.0_f32
+            };
+            let raw_widths: Vec<f32> = readings
+                .iter()
+                .map(|r| (((r.kwh / total_kwh) as f32) * usable_w).max(min_seg))
+                .collect();
+            let raw_sum: f32 = raw_widths.iter().sum();
+            let scale = if raw_sum > usable_w && raw_sum > 0.0 {
+                usable_w / raw_sum
+            } else {
+                1.0
+            };
+
+            let mut x = bar_rect.min.x;
+            let mut hovered_tip: Option<String> = None;
+            let pointer_pos = bar_resp.hover_pos();
+
+            for (i, r) in readings.iter().enumerate() {
+                let seg_w = if i == readings.len() - 1 {
+                    (bar_rect.max.x - x).max(1.0)
+                } else {
+                    raw_widths[i] * scale
+                };
+                let seg_rect = Rect::from_min_size(
+                    egui::pos2(x, bar_rect.min.y),
+                    Vec2::new(seg_w, bar_h),
+                );
+                let color = Self::kwh_segment_color(i);
+                let rounding = if readings.len() == 1 {
+                    Rounding::same(bar_h / 2.0)
+                } else if i == 0 {
+                    Rounding {
+                        nw: bar_h / 2.0,
+                        sw: bar_h / 2.0,
+                        ne: 2.0,
+                        se: 2.0,
+                    }
+                } else if i == readings.len() - 1 {
+                    Rounding {
+                        nw: 2.0,
+                        sw: 2.0,
+                        ne: bar_h / 2.0,
+                        se: bar_h / 2.0,
+                    }
+                } else {
+                    Rounding::same(2.0)
+                };
+                painter.rect_filled(seg_rect, rounding, color);
+
+                if let Some(pos) = pointer_pos {
+                    if seg_rect.contains(pos) {
+                        let meter_part = if let (Some(ms), Some(me)) = (r.meter_start, r.meter_end) {
+                            format!(
+                                " ({})",
+                                i18n::dash_kwh_reading_range(
+                                    &formatters::format_kg(ms),
+                                    &formatters::format_kg(me),
+                                )
+                            )
+                        } else {
+                            String::new()
+                        };
+                        let date_part = Self::format_kwh_date_range(r)
+                            .map(|d| format!(" · {}", d))
+                            .unwrap_or_default();
+                        hovered_tip = Some(format!(
+                            "{} kWh{}{}",
+                            formatters::format_kg(r.kwh),
+                            meter_part,
+                            date_part
+                        ));
+                    }
+                }
+                x += seg_w + gap;
+            }
+
+            if let Some(tip) = hovered_tip {
+                egui::show_tooltip_text(
+                    ui.ctx(),
+                    ui.layer_id(),
+                    egui::Id::new("kwh_seg_tip"),
+                    tip,
+                );
+            }
+        }
+    }
+
+    fn draw_dashboard_kwh_meter_card(&mut self, ui: &mut egui::Ui, p: &Palette, lang: Lang) {
+        let readings = self.meter_readings.clone();
+        let total_kwh: f64 = readings.iter().map(|r| r.kwh).sum();
+
+        let card_resp = card_frame(p)
+            .inner_margin(Margin::symmetric(16.0, 12.0))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    txt(ui, i18n::dash_kwh_title(lang), 14.5, true, p.text_primary);
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        let total_str = formatters::format_kg(total_kwh);
+                        txt(
+                            ui,
+                            &i18n::dash_kwh_total(lang, &total_str),
+                            13.5,
+                            true,
+                            if readings.is_empty() {
+                                p.text_muted
+                            } else {
+                                p.text_primary
+                            },
+                        );
+                    });
+                });
+
+                ui.add_space(8.0);
+                self.draw_kwh_bar(ui, p, 13.0, &readings, total_kwh);
+                ui.add_space(7.0);
+
+                if let Some((latest_idx, latest)) = readings.iter().enumerate().last() {
+                    let latest_kwh = latest.kwh;
+                    let latest_color = Self::kwh_segment_color(latest_idx);
+                    let latest_range = Self::format_kwh_date_range(latest);
+
+                    ui.horizontal_wrapped(|ui| {
+                        let (dot_rect, _) =
+                            ui.allocate_exact_size(Vec2::new(10.0, 10.0), Sense::hover());
+                        ui.painter()
+                            .circle_filled(dot_rect.center(), 4.5, latest_color);
+                        txt(
+                            ui,
+                            &i18n::dash_kwh_latest(
+                                lang,
+                                &formatters::format_kg(latest_kwh),
+                                latest_range.as_deref(),
+                            ),
+                            12.5,
+                            true,
+                            latest_color,
+                        );
+
+                        ui.add_space(10.0);
+                        let start_idx = readings.len().saturating_sub(8);
+                        for i in (start_idx..readings.len()).rev() {
+                            let units = readings[i].kwh;
+                            let c = Self::kwh_segment_color(i);
+                            Frame::none()
+                                .fill(c.gamma_multiply(0.14))
+                                .stroke(Stroke::new(1.0_f32, c.gamma_multiply(0.45)))
+                                .rounding(Rounding::same(999.0))
+                                .inner_margin(Margin::symmetric(8.0, 2.0))
+                                .show(ui, |ui| {
+                                    ui.horizontal(|ui| {
+                                        let (d_rect, _) = ui.allocate_exact_size(
+                                            Vec2::new(7.0, 7.0),
+                                            Sense::hover(),
+                                        );
+                                        ui.painter().circle_filled(d_rect.center(), 3.2, c);
+                                        txt(
+                                            ui,
+                                            &format!("{} kWh", formatters::format_kg(units)),
+                                            11.0,
+                                            true,
+                                            p.text_primary,
+                                        );
+                                    });
+                                });
+                        }
+                    });
+                } else {
+                    txt(ui, i18n::dash_kwh_empty(lang), 12.0, false, p.text_muted);
+                }
+            })
+            .response;
+
+        if card_resp.interact(Sense::click()).clicked() {
+            self.navigate_to(Section::MeterReading);
+        }
+    }
+
+    fn draw_meter_reading(&mut self, ui: &mut egui::Ui, p: &Palette) {
+        let lang = self.lang();
+        let readings = self.meter_readings.clone();
+        let total_kwh: f64 = readings.iter().map(|r| r.kwh).sum();
+
+        card_frame(p).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                txt(ui, i18n::dash_kwh_title(lang), 16.5, true, p.text_primary);
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    txt(
+                        ui,
+                        &i18n::dash_kwh_total(lang, &formatters::format_kg(total_kwh)),
+                        14.5,
+                        true,
+                        if readings.is_empty() { p.text_muted } else { p.accent_blue },
+                    );
+                });
+            });
+            ui.add_space(4.0);
+            txt(ui, i18n::meter_screen_desc(lang), 12.5, false, p.text_secondary);
+            ui.add_space(10.0);
+            self.draw_kwh_bar(ui, p, 16.0, &readings, total_kwh);
+
+            if self.is_editor {
+                ui.add_space(12.0);
+                ui.horizontal(|ui| {
+                    if auto_colored_btn(
+                        ui,
+                        i18n::meter_btn_add(lang),
+                        p.accent_gold,
+                        p.accent_gold.gamma_multiply(0.85),
+                        Stroke::NONE,
+                        13.0,
+                        true,
+                        Color32::WHITE,
+                    )
+                    .clicked()
+                    {
+                        self.edit_meter_reading = Some(EditMeterReadingState {
+                            existing: None,
+                            start_date: formatters::today_iso(),
+                            end_date: String::new(),
+                            kwh: String::new(),
+                            meter_start: String::new(),
+                            meter_end: String::new(),
+                            note: String::new(),
+                            error: None,
+                        });
+                    }
+                    ui.add_space(8.0);
+                    if auto_colored_btn(
+                        ui,
+                        i18n::meter_btn_open_milling(lang),
+                        p.pill_bg,
+                        p.card_alt_bg,
+                        Stroke::new(1.0_f32, p.card_stroke),
+                        13.0,
+                        true,
+                        p.text_primary,
+                    )
+                    .clicked()
+                    {
+                        self.navigate_to(Section::Milling);
+                    }
+                });
+            }
+        });
+
+        ui.add_space(14.0);
+
+        let mut edit_target: Option<MeterReading> = None;
+        let mut delete_target: Option<String> = None;
+
+        card_frame(p).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            if readings.is_empty() {
+                ui.add_space(14.0);
+                ui.vertical_centered(|ui| {
+                    txt(ui, i18n::dash_kwh_empty(lang), 13.5, false, p.text_muted);
+                });
+                ui.add_space(14.0);
+            } else {
+                for i in (0..readings.len()).rev() {
+                    let r = &readings[i];
+                    let color = Self::kwh_segment_color(i);
+                    let date_label = Self::format_kwh_date_range(r).unwrap_or_else(|| "—".to_string());
+                    Frame::none()
+                        .fill(color.gamma_multiply(0.09))
+                        .stroke(Stroke::new(1.1_f32, color.gamma_multiply(0.45)))
+                        .rounding(Rounding::same(10.0))
+                        .inner_margin(Margin::symmetric(12.0, 9.0))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.horizontal(|ui| {
+                                let (dot_rect, _) =
+                                    ui.allocate_exact_size(Vec2::new(10.0, 10.0), Sense::hover());
+                                ui.painter().circle_filled(dot_rect.center(), 4.5, color);
+                                ui.add_space(6.0);
+                                ui.vertical(|ui| {
+                                    ui.horizontal(|ui| {
+                                        txt(ui, &date_label, 13.5, true, p.text_primary);
+                                        ui.add_space(6.0);
+                                        let badge_bg = if r.is_from_milling { color } else { p.pill_bg };
+                                        let badge_fg = if r.is_from_milling { Color32::WHITE } else { p.text_primary };
+                                        Frame::none()
+                                            .fill(badge_bg)
+                                            .rounding(Rounding::same(999.0))
+                                            .inner_margin(Margin::symmetric(7.0, 2.0))
+                                            .show(ui, |ui| {
+                                                txt(
+                                                    ui,
+                                                    if r.is_from_milling {
+                                                        i18n::meter_badge_milling(lang)
+                                                    } else {
+                                                        i18n::meter_badge_manual(lang)
+                                                    },
+                                                    10.5,
+                                                    true,
+                                                    badge_fg,
+                                                );
+                                            });
+                                    });
+                                    if let (Some(ms), Some(me)) = (r.meter_start, r.meter_end) {
+                                        txt(
+                                            ui,
+                                            &i18n::dash_kwh_reading_range(
+                                                &formatters::format_kg(ms),
+                                                &formatters::format_kg(me),
+                                            ),
+                                            11.5,
+                                            false,
+                                            p.text_secondary,
+                                        );
+                                    }
+                                    if let Some(ref nt) = r.note {
+                                        if !nt.trim().is_empty() {
+                                            txt(ui, nt, 11.5, false, p.text_secondary);
+                                        }
+                                    }
+                                });
+                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                    if self.is_editor && !r.is_from_milling {
+                                        if let Some(ref sid) = r.standalone_id {
+                                            if auto_colored_btn(
+                                                ui,
+                                                i18n::delete_btn(lang),
+                                                p.accent_crimson.gamma_multiply(0.12),
+                                                p.accent_crimson.gamma_multiply(0.22),
+                                                Stroke::new(1.0_f32, p.accent_crimson.gamma_multiply(0.5)),
+                                                11.5,
+                                                true,
+                                                p.accent_crimson,
+                                            )
+                                            .clicked()
+                                            {
+                                                delete_target = Some(sid.clone());
+                                            }
+                                            ui.add_space(6.0);
+                                            if auto_colored_btn(
+                                                ui,
+                                                i18n::meter_btn_edit(lang),
+                                                p.pill_bg,
+                                                p.card_alt_bg,
+                                                Stroke::new(1.0_f32, p.card_stroke),
+                                                11.5,
+                                                true,
+                                                p.text_primary,
+                                            )
+                                            .clicked()
+                                            {
+                                                edit_target = Some(MeterReading {
+                                                    id: sid.clone(),
+                                                    start_date: r.start_date.clone().unwrap_or_else(formatters::today_iso),
+                                                    end_date: r.end_date.clone(),
+                                                    meter_start: r.meter_start,
+                                                    meter_end: r.meter_end,
+                                                    kwh: r.kwh,
+                                                    note: r.note.clone(),
+                                                    updated_at: r.updated_at,
+                                                });
+                                            }
+                                            ui.add_space(10.0);
+                                        }
+                                    }
+                                    txt(
+                                        ui,
+                                        &format!("{} kWh", formatters::format_kg(r.kwh)),
+                                        14.5,
+                                        true,
+                                        color,
+                                    );
+                                });
+                            });
+                        });
+                    if i > 0 {
+                        ui.add_space(8.0);
+                    }
+                }
+            }
+        });
+
+        if let Some(mr) = edit_target {
+            self.edit_meter_reading = Some(EditMeterReadingState {
+                start_date: mr.start_date.clone(),
+                end_date: mr.end_date.clone().unwrap_or_default(),
+                kwh: formatters::format_plain_kg_input(mr.kwh),
+                meter_start: mr.meter_start.map(formatters::format_plain_kg_input).unwrap_or_default(),
+                meter_end: mr.meter_end.map(formatters::format_plain_kg_input).unwrap_or_default(),
+                note: mr.note.clone().unwrap_or_default(),
+                existing: Some(mr),
+                error: None,
+            });
+        }
+        if let Some(id) = delete_target {
+            if self.db.delete_meter_reading(&id).is_ok() {
+                if let Ok(mr) = self.db.get_all_kwh_meter_readings() {
+                    self.meter_readings = mr;
+                }
+                let count = self.db.get_standalone_meter_readings().map(|v| v.len()).unwrap_or(0);
+                self.firebase.delete_meter_reading_async(id, count);
+                self.write_auto_backup();
+                self.set_toast(i18n::meter_toast_deleted(lang), false);
+            }
+        }
+    }
+
+    fn draw_edit_meter_reading_modal(&mut self, ctx: &egui::Context, p: &Palette) {
+        if self.edit_meter_reading.is_none() {
+            return;
+        }
+        let lang = self.lang();
+        let screen = ctx.screen_rect();
+        egui::Area::new(egui::Id::new("meter_reading_modal_scrim"))
+            .order(egui::Order::Middle)
+            .fixed_pos(screen.min)
+            .show(ctx, |ui| {
+                ui.allocate_response(screen.size(), Sense::click());
+                ui.painter()
+                    .rect_filled(screen, Rounding::ZERO, Color32::from_black_alpha(130));
+            });
+
+        let mut close_modal = false;
+        let mut save_record: Option<MeterReading> = None;
+
+        egui::Window::new(egui::RichText::new("meter_edit_win").size(1.0))
+            .title_bar(false)
+            .order(egui::Order::Foreground)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+            .default_width(440.0)
+            .frame(
+                Frame::none()
+                    .fill(p.card_bg)
+                    .stroke(Stroke::new(1.2_f32, p.card_stroke))
+                    .rounding(Rounding::same(14.0))
+                    .inner_margin(Margin::same(18.0)),
+            )
+            .show(ctx, |ui| {
+                if let Some(st) = self.edit_meter_reading.as_mut() {
+                    let heading = if st.existing.is_none() {
+                        i18n::meter_add_title(lang)
+                    } else {
+                        i18n::meter_edit_title(lang)
+                    };
+                    txt(ui, heading, 16.5, true, p.text_primary);
+                    ui.add_space(10.0);
+
+                    txt(ui, i18n::meter_label_start_date(lang), 12.0, true, p.text_secondary);
+                    ui.add_space(3.0);
+                    ui.add(egui::TextEdit::singleline(&mut st.start_date).desired_width(f32::INFINITY).hint_text("yyyy-MM-dd"));
+                    ui.add_space(8.0);
+
+                    txt(ui, i18n::meter_label_end_date(lang), 12.0, true, p.text_secondary);
+                    ui.add_space(3.0);
+                    ui.add(egui::TextEdit::singleline(&mut st.end_date).desired_width(f32::INFINITY).hint_text("yyyy-MM-dd"));
+                    ui.add_space(8.0);
+
+                    let prev_ms = st.meter_start.clone();
+                    let prev_me = st.meter_end.clone();
+                    ui.columns(2, |cols| {
+                        txt(&mut cols[0], i18n::meter_label_start_reading(lang), 12.0, true, p.text_secondary);
+                        cols[0].add_space(3.0);
+                        cols[0].add(egui::TextEdit::singleline(&mut st.meter_start).desired_width(f32::INFINITY));
+
+                        txt(&mut cols[1], i18n::meter_label_end_reading(lang), 12.0, true, p.text_secondary);
+                        cols[1].add_space(3.0);
+                        cols[1].add(egui::TextEdit::singleline(&mut st.meter_end).desired_width(f32::INFINITY));
+                    });
+                    if st.meter_start != prev_ms || st.meter_end != prev_me {
+                        if let (Ok(ms), Ok(me)) = (st.meter_start.trim().parse::<f64>(), st.meter_end.trim().parse::<f64>()) {
+                            if me > ms {
+                                st.kwh = formatters::format_plain_kg_input(validation::round_kg(me - ms));
+                            }
+                        }
+                    }
+                    ui.add_space(8.0);
+
+                    txt(ui, i18n::meter_label_kwh(lang), 12.0, true, p.text_secondary);
+                    ui.add_space(3.0);
+                    ui.add(egui::TextEdit::singleline(&mut st.kwh).desired_width(f32::INFINITY).hint_text("e.g. 145.5"));
+                    ui.add_space(8.0);
+
+                    txt(ui, i18n::field_note_optional(lang), 12.0, true, p.text_secondary);
+                    ui.add_space(3.0);
+                    ui.add(egui::TextEdit::singleline(&mut st.note).desired_width(f32::INFINITY));
+
+                    if let Some(ref err) = st.error {
+                        ui.add_space(8.0);
+                        txt(ui, err, 12.0, true, p.accent_crimson);
+                    }
+
+                    ui.add_space(14.0);
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if auto_colored_btn(
+                            ui,
+                            i18n::meter_btn_save(lang),
+                            p.accent_gold,
+                            p.accent_gold.gamma_multiply(0.85),
+                            Stroke::NONE,
+                            13.0,
+                            true,
+                            Color32::WHITE,
+                        )
+                        .clicked()
+                        {
+                            let s_date = st.start_date.trim().to_string();
+                            let e_raw = st.end_date.trim().to_string();
+                            let ms_raw = st.meter_start.trim();
+                            let me_raw = st.meter_end.trim();
+                            let kwh_raw = st.kwh.trim();
+                            let ms = if ms_raw.is_empty() { None } else { ms_raw.parse::<f64>().ok() };
+                            let me = if me_raw.is_empty() { None } else { me_raw.parse::<f64>().ok() };
+
+                            if !validation::is_valid_iso_date(&s_date) {
+                                st.error = Some(i18n::meter_err_date(lang).to_string());
+                            } else if !e_raw.is_empty() && !validation::is_valid_iso_date(&e_raw) {
+                                st.error = Some(i18n::meter_err_date(lang).to_string());
+                            } else if !e_raw.is_empty() && e_raw < s_date {
+                                st.error = Some(i18n::meter_err_end_before_start(lang).to_string());
+                            } else if !ms_raw.is_empty() && ms.map_or(true, |v| !v.is_finite() || v < 0.0 || v > validation::MAX_KWH) {
+                                st.error = Some(i18n::meter_err_kwh(lang).to_string());
+                            } else if !me_raw.is_empty() && me.map_or(true, |v| !v.is_finite() || v < 0.0 || v > validation::MAX_KWH) {
+                                st.error = Some(i18n::meter_err_kwh(lang).to_string());
+                            } else if ms.is_some() && me.is_some() && me.unwrap() <= ms.unwrap() {
+                                st.error = Some(i18n::meter_err_end_reading(lang).to_string());
+                            } else {
+                                let kwh_val = if !kwh_raw.is_empty() {
+                                    kwh_raw.parse::<f64>().ok()
+                                } else if let (Some(a), Some(b)) = (ms, me) {
+                                    Some(validation::round_kg(b - a))
+                                } else {
+                                    None
+                                };
+                                match kwh_val {
+                                    Some(k) if k.is_finite() && k > 0.0 && k <= validation::MAX_KWH => {
+                                        let id = st
+                                            .existing
+                                            .as_ref()
+                                            .map(|e| e.id.clone())
+                                            .unwrap_or_else(|| {
+                                                format!("mr_{}", Local::now().timestamp_millis())
+                                            });
+                                        let note_trim = st.note.trim();
+                                        let note = if note_trim.is_empty() {
+                                            None
+                                        } else {
+                                            Some(note_trim.chars().take(300).collect())
+                                        };
+                                        save_record = Some(MeterReading {
+                                            id,
+                                            start_date: s_date,
+                                            end_date: if e_raw.is_empty() { None } else { Some(e_raw) },
+                                            meter_start: ms.map(validation::round_kg),
+                                            meter_end: me.map(validation::round_kg),
+                                            kwh: validation::round_kg(k),
+                                            note,
+                                            updated_at: Local::now().timestamp_millis(),
+                                        });
+                                        close_modal = true;
+                                    }
+                                    _ => st.error = Some(i18n::meter_err_kwh(lang).to_string()),
+                                }
+                            }
+                        }
+                        ui.add_space(8.0);
+                        if auto_colored_btn(
+                            ui,
+                            i18n::cancel_btn(lang),
+                            p.pill_bg,
+                            p.card_alt_bg,
+                            Stroke::new(1.0_f32, p.card_stroke),
+                            13.0,
+                            true,
+                            p.text_primary,
+                        )
+                        .clicked()
+                        {
+                            close_modal = true;
+                        }
+                    });
+                }
+            });
+
+        if let Some(rec) = save_record {
+            if self.db.upsert_meter_reading(&rec).is_ok() {
+                if let Ok(mr) = self.db.get_all_kwh_meter_readings() {
+                    self.meter_readings = mr;
+                }
+                let count = self.db.get_standalone_meter_readings().map(|v| v.len()).unwrap_or(0);
+                self.firebase.upsert_meter_reading_async(rec, count);
+                self.write_auto_backup();
+                self.set_toast(i18n::meter_toast_saved(lang), false);
+            }
+        }
+        if close_modal {
+            self.edit_meter_reading = None;
         }
     }
 
@@ -5544,6 +6220,34 @@ fn danger_btn(ui: &mut egui::Ui, text: &str, width: f32, p: &Palette) -> egui::R
         14.0,
         true,
         Color32::WHITE,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn auto_colored_btn(
+    ui: &mut egui::Ui,
+    text: &str,
+    fill: Color32,
+    hover_fill: Color32,
+    stroke: Stroke,
+    font_size: f32,
+    bold: bool,
+    fg: Color32,
+) -> egui::Response {
+    let text_w = sinhala_render::measure_text_width(ui.ctx(), text, font_size, bold);
+    let w = (text_w + 28.0).clamp(68.0, 360.0);
+    styled_btn(
+        ui,
+        text,
+        w,
+        30.0,
+        15.0,
+        fill,
+        hover_fill,
+        stroke,
+        font_size,
+        bold,
+        fg,
     )
 }
 

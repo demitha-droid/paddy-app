@@ -11,8 +11,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 use crate::models::{
-    BackupSnapshot, Commodity, LedgerEntry, LedgerKind, MillingRecord, NoticePriority,
-    NoticeStatus, StockBalances, StoreNotice,
+    BackupSnapshot, Commodity, LedgerEntry, LedgerKind, MeterReading, MillingRecord,
+    NoticePriority, NoticeStatus, StockBalances, StoreNotice,
 };
 use crate::validation;
 use crate::winhttp;
@@ -95,6 +95,11 @@ pub enum SyncEvent {
     },
     RemoteNotices(Vec<StoreNotice>),
     NoticeOpResult {
+        ok: bool,
+        error: Option<String>,
+    },
+    RemoteMeterReadings(Vec<MeterReading>),
+    MeterReadingOpResult {
         ok: bool,
         error: Option<String>,
     },
@@ -564,6 +569,73 @@ impl FirebaseSyncClient {
         }
     }
 
+    fn pull_meter_readings_once(&self, cfg: &SharedFirebaseConfig) {
+        if let Some(list) = fetch_remote_meter_readings(cfg) {
+            let _ = self.events_tx.send(SyncEvent::RemoteMeterReadings(list));
+            self.ctx.request_repaint();
+        }
+    }
+
+    pub fn upsert_meter_reading_async(self: &Arc<Self>, reading: MeterReading, count: usize) {
+        let Some(cfg) = self.config.clone() else {
+            return;
+        };
+        let me = Arc::clone(self);
+        thread::spawn(move || {
+            let Some(mut active) = me.editor.lock().ok().and_then(|g| g.clone()) else {
+                let _ = me.events_tx.send(SyncEvent::MeterReadingOpResult {
+                    ok: false,
+                    error: Some("Sign in as editor to save meter readings.".to_string()),
+                });
+                me.ctx.request_repaint();
+                return;
+            };
+            if let Some((tok, new_ref)) = refresh_id_token(&cfg.api_key, &active.refresh_token) {
+                active.id_token = tok;
+                active.refresh_token = new_ref;
+                if let Ok(mut g) = me.editor.lock() {
+                    *g = Some(active.clone());
+                }
+            }
+            let res = push_meter_reading_commit(&cfg, &active, Some(&reading), None, count);
+            let _ = me.events_tx.send(SyncEvent::MeterReadingOpResult {
+                ok: res.is_ok(),
+                error: res.err(),
+            });
+            me.ctx.request_repaint();
+        });
+    }
+
+    pub fn delete_meter_reading_async(self: &Arc<Self>, id: String, count: usize) {
+        let Some(cfg) = self.config.clone() else {
+            return;
+        };
+        let me = Arc::clone(self);
+        thread::spawn(move || {
+            let Some(mut active) = me.editor.lock().ok().and_then(|g| g.clone()) else {
+                let _ = me.events_tx.send(SyncEvent::MeterReadingOpResult {
+                    ok: false,
+                    error: Some("Sign in as editor to delete meter readings.".to_string()),
+                });
+                me.ctx.request_repaint();
+                return;
+            };
+            if let Some((tok, new_ref)) = refresh_id_token(&cfg.api_key, &active.refresh_token) {
+                active.id_token = tok;
+                active.refresh_token = new_ref;
+                if let Ok(mut g) = me.editor.lock() {
+                    *g = Some(active.clone());
+                }
+            }
+            let res = push_meter_reading_commit(&cfg, &active, None, Some(&id), count);
+            let _ = me.events_tx.send(SyncEvent::MeterReadingOpResult {
+                ok: res.is_ok(),
+                error: res.err(),
+            });
+            me.ctx.request_repaint();
+        });
+    }
+
     pub fn upsert_notice_async(self: &Arc<Self>, notice: StoreNotice, open_count: usize) {
         let Some(cfg) = self.config.clone() else {
             return;
@@ -629,6 +701,7 @@ impl FirebaseSyncClient {
     fn realtime_sync_loop(&self, cfg: &SharedFirebaseConfig) {
         let mut last_marker: Option<String> = None;
         let mut last_notice_marker: Option<String> = None;
+        let mut last_meter_marker: Option<String> = None;
         let mut ticks_since_full = 10u32;
 
         while !self.stop_flag.load(Ordering::Relaxed) {
@@ -648,6 +721,13 @@ impl FirebaseSyncClient {
                 _ => false,
             };
 
+            let mr_marker = fetch_meter_readings_update_marker(&cfg.project_id, &cfg.api_key);
+            let mr_marker_changed = match (&last_meter_marker, &mr_marker) {
+                (Some(prev), Some(curr)) => prev != curr,
+                (None, Some(_)) => true,
+                _ => false,
+            };
+
             let full_tick = ticks_since_full >= 10;
             if marker_changed || full_tick {
                 if let Some(m) = marker {
@@ -661,7 +741,13 @@ impl FirebaseSyncClient {
                 }
                 self.pull_notices_once(cfg);
             }
-            if marker_changed || n_marker_changed || full_tick {
+            if mr_marker_changed || full_tick {
+                if let Some(mm) = mr_marker {
+                    last_meter_marker = Some(mm);
+                }
+                self.pull_meter_readings_once(cfg);
+            }
+            if marker_changed || n_marker_changed || mr_marker_changed || full_tick {
                 ticks_since_full = 0;
             } else {
                 ticks_since_full += 1;
@@ -676,6 +762,125 @@ impl FirebaseSyncClient {
             }
         }
     }
+}
+
+fn fetch_meter_readings_update_marker(project_id: &str, api_key: &str) -> Option<String> {
+    let url = format!(
+        "https://firestore.googleapis.com/v1/projects/{}/databases/(default)/documents/stores/main/meta/meter_readings_state?key={}",
+        project_id, api_key
+    );
+    let (status, resp) = winhttp::http_request("GET", &url, None, None, 8_000).ok()?;
+    if status != 200 {
+        return None;
+    }
+    let v: Value = serde_json::from_str(&resp).ok()?;
+    v.get("updateTime")
+        .and_then(|x| x.as_str())
+        .map(|s| s.to_string())
+}
+
+fn fetch_remote_meter_readings(cfg: &SharedFirebaseConfig) -> Option<Vec<MeterReading>> {
+    let docs = list_collection_docs(&cfg.project_id, &cfg.api_key, "meter_readings")?;
+    let mut out = Vec::new();
+    for doc in docs {
+        if let Some(mr) = parse_fs_meter_reading(&doc) {
+            out.push(mr);
+        }
+    }
+    out.sort_by(|a, b| a.id.cmp(&b.id));
+    Some(out)
+}
+
+fn parse_fs_meter_reading(doc: &Value) -> Option<MeterReading> {
+    let fields = doc.get("fields")?.as_object()?;
+    let id = read_fs_str(fields, "id").or_else(|| {
+        doc.get("name")
+            .and_then(|v| v.as_str())
+            .and_then(|p| p.rsplit('/').next())
+            .map(|s| s.to_string())
+    })?;
+    let start_date = read_fs_str(fields, "startDate")?;
+    if !crate::validation::is_valid_iso_date(&start_date) {
+        return None;
+    }
+    let kwh = read_fs_opt_double(fields, "kwh")?;
+    if kwh <= 0.0 {
+        return None;
+    }
+    Some(MeterReading {
+        id,
+        start_date,
+        end_date: read_fs_str(fields, "endDate").filter(|d| crate::validation::is_valid_iso_date(d)),
+        meter_start: read_fs_opt_double(fields, "meterStart"),
+        meter_end: read_fs_opt_double(fields, "meterEnd"),
+        kwh: crate::validation::round_kg(kwh),
+        note: read_fs_str(fields, "note"),
+        updated_at: read_fs_int(fields, "updatedAt").unwrap_or(0),
+    })
+}
+
+fn push_meter_reading_commit(
+    cfg: &SharedFirebaseConfig,
+    editor: &ActiveEditor,
+    upsert: Option<&MeterReading>,
+    delete_id: Option<&str>,
+    count: usize,
+) -> Result<(), String> {
+    let db_prefix = format!(
+        "projects/{}/databases/(default)/documents/stores/main",
+        cfg.project_id
+    );
+    let commit_url = format!(
+        "https://firestore.googleapis.com/v1/projects/{}/databases/(default)/documents:commit?key={}",
+        cfg.project_id, cfg.api_key
+    );
+    let mut writes: Vec<Value> = Vec::new();
+    if let Some(mr) = upsert {
+        let mut f = Map::new();
+        f.insert("id".into(), fs_str(&mr.id));
+        f.insert("startDate".into(), fs_str(&mr.start_date));
+        f.insert("endDate".into(), fs_opt_str(mr.end_date.as_deref()));
+        f.insert(
+            "meterStart".into(),
+            match mr.meter_start {
+                Some(v) => fs_double(crate::validation::round_kg(v)),
+                None => json!({ "nullValue": Value::Null }),
+            },
+        );
+        f.insert(
+            "meterEnd".into(),
+            match mr.meter_end {
+                Some(v) => fs_double(crate::validation::round_kg(v)),
+                None => json!({ "nullValue": Value::Null }),
+            },
+        );
+        f.insert("kwh".into(), fs_double(crate::validation::round_kg(mr.kwh)));
+        f.insert("note".into(), fs_opt_str(mr.note.as_deref()));
+        f.insert("updatedAt".into(), fs_int(mr.updated_at));
+        writes.push(json!({
+            "update": {
+                "name": format!("{}/meter_readings/{}", db_prefix, mr.id),
+                "fields": f
+            }
+        }));
+    } else if let Some(id) = delete_id {
+        writes.push(json!({
+            "delete": format!("{}/meter_readings/{}", db_prefix, id)
+        }));
+    }
+    let mut mf = Map::new();
+    mf.insert("count".into(), fs_int(count as i64));
+    writes.push(fs_write_with_server_time(
+        &format!("{}/meta/meter_readings_state", db_prefix),
+        mf,
+    ));
+    let body = json!({ "writes": writes }).to_string();
+    let (status, resp) =
+        winhttp::http_request("POST", &commit_url, Some(&editor.id_token), Some(&body), 15_000)?;
+    if status != 200 {
+        return Err(format!("Firestore meter reading commit {} failed: {}", status, resp));
+    }
+    Ok(())
 }
 
 fn fetch_notices_update_marker(project_id: &str, api_key: &str) -> Option<String> {
@@ -811,6 +1016,8 @@ fn fetch_remote_snapshot(cfg: &SharedFirebaseConfig) -> Option<(BackupSnapshot, 
             ledger_entries,
             notices: Vec::new(),
             includes_notices: false,
+            meter_readings: Vec::new(),
+            includes_meter_readings: false,
         },
         remote_initialized,
     ))

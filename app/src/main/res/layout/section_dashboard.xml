@@ -340,6 +340,103 @@
         </LinearLayout>
     </LinearLayout>
 
+    <!-- Row 2.5: Milling kWh Meter (new color per recorded meter reading) -->
+    <LinearLayout
+        android:id="@+id/dash_kwh_card"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/bg_card"
+        android:clickable="true"
+        android:focusable="true"
+        android:orientation="vertical"
+        android:paddingStart="12dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="8dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/dash_kwh_title"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:includeFontPadding="false"
+                android:singleLine="true"
+                android:text="@string/dash_kwh_title"
+                android:textColor="?attr/psTextPrimary"
+                android:textSize="13.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/dash_kwh_total"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:singleLine="true"
+                android:text="Total: 0 kWh"
+                android:textColor="?attr/psTextBlue"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <com.temple.paddystore.ui.KwhMeterBarView
+            android:id="@+id/dash_kwh_bar"
+            android:layout_width="match_parent"
+            android:layout_height="11dp"
+            android:layout_marginTop="6dp" />
+
+        <LinearLayout
+            android:id="@+id/dash_kwh_latest_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="5dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <View
+                android:id="@+id/dash_kwh_latest_dot"
+                android:layout_width="8dp"
+                android:layout_height="8dp"
+                android:layout_marginEnd="6dp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/dash_kwh_latest"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:singleLine="true"
+                android:text="@string/dash_kwh_empty"
+                android:textColor="?attr/psTextSecondary"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <HorizontalScrollView
+            android:id="@+id/dash_kwh_chips_scroll"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="5dp"
+            android:scrollbars="none"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:id="@+id/dash_kwh_chips"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
+    </LinearLayout>
+
     <!-- Row 3: Flexible Recent History Feed (fills vertical space down to service meter & bottom bar) -->
     <LinearLayout
         android:id="@+id/dash_history_card"
@@ -481,44 +578,6 @@
             android:textColor="?attr/psTextSecondary"
             android:textSize="12sp"
             android:textStyle="bold" />
-    </LinearLayout>
-
-    <!-- Row 5: Quick Action Dual Buttons -->
-    <LinearLayout
-        android:id="@+id/dash_actions_row"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:orientation="horizontal">
-
-        <Button
-            android:id="@+id/btn_dash_add_paddy"
-            style="@style/PrimaryButton"
-            android:layout_width="0dp"
-            android:layout_height="46dp"
-            android:layout_marginTop="0dp"
-            android:layout_marginEnd="5dp"
-            android:layout_weight="1"
-            android:minHeight="46dp"
-            android:paddingTop="6dp"
-            android:paddingBottom="6dp"
-            android:text="@string/dash_btn_add_paddy"
-            android:textSize="14.5sp" />
-
-        <Button
-            android:id="@+id/btn_dash_new_milling"
-            style="@style/PrimaryButton"
-            android:layout_width="0dp"
-            android:layout_height="46dp"
-            android:layout_marginStart="5dp"
-            android:layout_marginTop="0dp"
-            android:layout_weight="1"
-            android:background="@drawable/bg_btn_blue"
-            android:minHeight="46dp"
-            android:paddingTop="6dp"
-            android:paddingBottom="6dp"
-            android:text="@string/dash_btn_new_milling"
-            android:textSize="14.5sp" />
     </LinearLayout>
 
 </LinearLayout>

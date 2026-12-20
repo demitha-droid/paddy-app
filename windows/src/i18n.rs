@@ -42,6 +42,8 @@ pub fn section_title(lang: Lang, section: Section) -> &'static str {
         (Lang::Si, Section::History) => "ඉතිහාසය",
         (Lang::En, Section::Report) => "Report",
         (Lang::Si, Section::Report) => "වාර්තාව",
+        (Lang::En, Section::MeterReading) => "Meter Reading",
+        (Lang::Si, Section::MeterReading) => "මීටර් කියවීම",
         (Lang::En, Section::Backup) => "Backup",
         (Lang::Si, Section::Backup) => "බැකප්",
         (Lang::En, Section::Settings) => "Settings",
@@ -206,6 +208,180 @@ pub fn dash_service_title(lang: Lang) -> &'static str {
     match lang {
         Lang::En => "Machine Service Meter",
         Lang::Si => "යන්ත්‍ර සේවා මීටරය",
+    }
+}
+
+pub fn dash_kwh_title(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "kWh Meter",
+        Lang::Si => "විදුලි මීටරය (kWh)",
+    }
+}
+
+pub fn dash_kwh_total(lang: Lang, val: &str) -> String {
+    match lang {
+        Lang::En => format!("Total: {} kWh", val),
+        Lang::Si => format!("මුළු: {} kWh", val),
+    }
+}
+
+pub fn dash_kwh_latest(lang: Lang, val: &str, range: Option<&str>) -> String {
+    match (lang, range) {
+        (Lang::En, Some(r)) => format!("Latest: {} kWh · {}", val, r),
+        (Lang::En, None) => format!("Latest: {} kWh", val),
+        (Lang::Si, Some(r)) => format!("අවසන්: {} kWh · {}", val, r),
+        (Lang::Si, None) => format!("අවසන්: {} kWh", val),
+    }
+}
+
+pub fn dash_kwh_empty(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "No meter readings yet",
+        Lang::Si => "තවම මීටර් කියවීම් නැත",
+    }
+}
+
+pub fn dash_kwh_reading_range(start: &str, end: &str) -> String {
+    format!("{} → {} kWh", start, end)
+}
+
+pub fn meter_screen_desc(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Record kWh electricity readings for a single date or date range. Readings from Milling sessions also appear here.",
+        Lang::Si => "තනි දිනයක් හෝ දින පරාසයක් සඳහා kWh විදුලි කියවීම් සටහන් කරන්න. කෙටීමේ සැසි වල කියවීම් ද මෙහි පෙන්වයි.",
+    }
+}
+
+pub fn meter_btn_add(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "+ Add Meter Reading",
+        Lang::Si => "+ මීටර් කියවීමක් එක් කරන්න",
+    }
+}
+
+pub fn meter_btn_open_milling(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Open Milling",
+        Lang::Si => "කෙටීමට යන්න",
+    }
+}
+
+pub fn meter_add_title(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Add Meter Reading",
+        Lang::Si => "මීටර් කියවීමක් එක් කරන්න",
+    }
+}
+
+pub fn meter_edit_title(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Edit Meter Reading",
+        Lang::Si => "මීටර් කියවීම සංස්කරණය",
+    }
+}
+
+pub fn meter_label_start_date(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Date / Start Date (yyyy-MM-dd)",
+        Lang::Si => "දිනය / ආරම්භක දිනය (yyyy-MM-dd)",
+    }
+}
+
+pub fn meter_label_end_date(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "End Date (optional, blank = single date)",
+        Lang::Si => "අවසන් දිනය (විකල්ප, හිස්ව = තනි දිනය)",
+    }
+}
+
+pub fn meter_label_kwh(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "kWh Used (or enter start/end below)",
+        Lang::Si => "භාවිතා කළ kWh (හෝ පහත ආරම්භ/අවසන්)",
+    }
+}
+
+pub fn meter_label_start_reading(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Meter Start (optional)",
+        Lang::Si => "මීටර් ආරම්භය (විකල්ප)",
+    }
+}
+
+pub fn meter_label_end_reading(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Meter End (optional)",
+        Lang::Si => "මීටර් අවසානය (විකල්ප)",
+    }
+}
+
+pub fn meter_badge_milling(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Milling",
+        Lang::Si => "කෙටීම",
+    }
+}
+
+pub fn meter_badge_manual(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Manual",
+        Lang::Si => "අතින්",
+    }
+}
+
+pub fn meter_btn_edit(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Edit",
+        Lang::Si => "සංස්කරණය",
+    }
+}
+
+pub fn meter_btn_save(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Save",
+        Lang::Si => "සුරකින්න",
+    }
+}
+
+pub fn meter_err_date(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Enter a valid date (yyyy-MM-dd).",
+        Lang::Si => "නිවැරදි දිනයක් ඇතුළත් කරන්න (yyyy-MM-dd).",
+    }
+}
+
+pub fn meter_err_end_before_start(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "End date cannot be before start date.",
+        Lang::Si => "අවසන් දිනය ආරම්භක දිනයට පෙර විය නොහැක.",
+    }
+}
+
+pub fn meter_err_end_reading(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Meter end must be greater than meter start.",
+        Lang::Si => "අවසන් කියවීම ආරම්භක කියවීමට වඩා වැඩි විය යුතුය.",
+    }
+}
+
+pub fn meter_err_kwh(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Enter a valid positive kWh reading.",
+        Lang::Si => "නිවැරදි ධන kWh අගයක් ඇතුළත් කරන්න.",
+    }
+}
+
+pub fn meter_toast_saved(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Meter reading saved.",
+        Lang::Si => "මීටර් කියවීම සුරකින ලදී.",
+    }
+}
+
+pub fn meter_toast_deleted(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Meter reading deleted.",
+        Lang::Si => "මීටර් කියවීම මකන ලදී.",
     }
 }
 

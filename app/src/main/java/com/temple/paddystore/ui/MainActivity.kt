@@ -178,6 +178,11 @@ class MainActivity : Activity(), SyncStateListener {
         }
     }
 
+    override fun onMeterReadingsUpdated() {
+        controllers[Section.DASHBOARD]?.refresh()
+        controllers[Section.METER_READING]?.refresh()
+    }
+
     private fun openNoticesDialog() {
         NoticesUi.showNoticesDialog(this, repo, firebaseSync) {
             updateNoticesBadge()
@@ -232,6 +237,7 @@ class MainActivity : Activity(), SyncStateListener {
         moreTileViews[Section.SUMMARY] = findViewById(R.id.tab_summary)
         moreTileViews[Section.HISTORY] = findViewById(R.id.tab_history)
         moreTileViews[Section.REPORT] = findViewById(R.id.tab_report)
+        moreTileViews[Section.METER_READING] = findViewById(R.id.tab_meter_reading)
         moreTileViews[Section.BACKUP] = findViewById(R.id.tab_backup)
         moreTileViews[Section.SETTINGS] = findViewById(R.id.tab_settings)
 
@@ -388,6 +394,7 @@ class MainActivity : Activity(), SyncStateListener {
             Section.SUMMARY -> R.string.tab_summary
             Section.HISTORY -> R.string.tab_history
             Section.REPORT -> R.string.tab_report
+            Section.METER_READING -> R.string.tab_meter_reading
             Section.BACKUP -> R.string.tab_backup
             Section.SETTINGS -> R.string.tab_settings
         }
@@ -400,7 +407,19 @@ class MainActivity : Activity(), SyncStateListener {
                 parent = container,
                 repo = repo,
                 onNavigate = { target -> switchSection(target) },
-                onOpenNotices = { openNoticesDialog() }
+                onOpenNotices = { openNoticesDialog() },
+                onOpenKwhMeter = {
+                    MeterReadingsUi.showMeterReadingsDialog(
+                        context = this,
+                        repo = repo,
+                        firebaseSync = firebaseSync,
+                        onOpenMilling = { switchSection(Section.MILLING) },
+                        onChanged = {
+                            controllers[Section.DASHBOARD]?.refresh()
+                            controllers[Section.METER_READING]?.refresh()
+                        }
+                    )
+                }
             )
             Section.PADDY -> PaddySection(this, container, repo)
             Section.RICE -> RiceSection(this, container, repo)
@@ -415,6 +434,14 @@ class MainActivity : Activity(), SyncStateListener {
                 repo = repo,
                 onDownloadReport = { text -> startSaveReport(text) },
                 onSendWhatsApp = { text -> shareReportOnWhatsApp(text) }
+            )
+            Section.METER_READING -> MeterReadingSection(
+                context = this,
+                parent = container,
+                repo = repo,
+                firebaseSync = firebaseSync,
+                onOpenMilling = { switchSection(Section.MILLING) },
+                onDataChanged = { controllers[Section.DASHBOARD]?.refresh() }
             )
             Section.BACKUP -> BackupSection(
                 context = this,
@@ -471,6 +498,7 @@ class MainActivity : Activity(), SyncStateListener {
         val email = firebaseSync.editorEmail
         when (ctrl) {
             is DashboardSection -> ctrl.setEditorMode(isEditor)
+            is MeterReadingSection -> ctrl.setEditorMode(isEditor)
             is HistorySection -> ctrl.setEditorMode(isEditor)
             is BackupSection -> ctrl.setEditorMode(isEditor)
             is SettingsSection -> ctrl.setEditorMode(isEditor, email)
