@@ -187,3 +187,28 @@ pub fn format_plain_kg_input(kg: f64) -> String {
         format!("{}", clean)
     }
 }
+
+pub fn format_date_range(start: Option<&str>, end: Option<&str>) -> String {
+    let s = start.map(str::trim).unwrap_or("");
+    let e = end.map(str::trim).unwrap_or("");
+    match (s.is_empty(), e.is_empty()) {
+        (true, true) => "—".to_string(),
+        (true, false) => e.to_string(),
+        (false, true) => s.to_string(),
+        (false, false) if s == e => s.to_string(),
+        (false, false) => format!("{} – {}", s, e),
+    }
+}
+
+pub fn format_approx_bags(kg: f64) -> i64 {
+    let clean = round_kg(kg);
+    if clean <= 0.0 {
+        0
+    } else {
+        (clean / 50.0).round() as i64
+    }
+}
+
+pub fn format_kwh(kwh: f64) -> String {
+    format!("{} kWh", format_kg(kwh))
+}

@@ -62,6 +62,14 @@
             android:textStyle="bold" />
 
         <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="@string/desc_section_husk"
+            android:textColor="?attr/psTextSecondary"
+            android:textSize="13sp" />
+
+        <TextView
             style="@style/FieldLabel"
             android:text="@string/label_date" />
 
@@ -104,7 +112,7 @@
         <EditText
             android:id="@+id/husk_out_bags"
             style="@style/InputBox"
-            android:hint="@string/hint_zero"
+            android:hint="@string/hint_optional"
             android:inputType="number" />
 
         <TextView

@@ -420,11 +420,15 @@ class FirebaseSyncManager(
             val map = hashMapOf<String, Any?>(
                 "id" to m.id,
                 "date" to m.date,
-                "paddyKg" to Validation.roundKg(m.paddyKg),
+                "endDate" to m.endDate,
+                "variety" to m.variety,
+                "paddyKg" to m.paddyKg?.let { Validation.roundKg(it) },
                 "paddyBags" to m.paddyBags,
-                "riceKg" to Validation.roundKg(m.riceKg),
-                "brokenKg" to Validation.roundKg(m.brokenKg),
+                "riceKg" to m.riceKg?.let { Validation.roundKg(it) },
+                "brokenKg" to m.brokenKg?.let { Validation.roundKg(it) },
                 "huskBags" to m.huskBags,
+                "meterStart" to m.meterStart?.let { Validation.roundKg(it) },
+                "meterEnd" to m.meterEnd?.let { Validation.roundKg(it) },
                 "serviceDone" to m.serviceDone,
                 "updatedBy" to updatedBy,
                 "updatedAt" to FieldValue.serverTimestamp()
@@ -448,7 +452,7 @@ class FirebaseSyncManager(
                 "id" to e.id,
                 "date" to e.date,
                 "commodity" to e.commodity.dbValue,
-                "deltaKg" to Validation.roundKg(e.deltaKg),
+                "deltaKg" to e.deltaKg?.let { Validation.roundKg(it) },
                 "deltaBags" to e.deltaBags,
                 "kind" to e.kind.dbValue,
                 "variety" to e.variety,
@@ -469,7 +473,7 @@ class FirebaseSyncManager(
                     "ledgerId" to e.id,
                     "date" to e.date,
                     "variety" to e.variety,
-                    "kg" to Validation.roundKg(e.deltaKg),
+                    "kg" to e.deltaKg?.let { Validation.roundKg(it) },
                     "bags" to e.deltaBags,
                     "donorName" to e.donorName,
                     "donorPhone" to e.donorPhone,
@@ -504,7 +508,7 @@ class FirebaseSyncManager(
                     "date" to e.date,
                     "kind" to e.kind.dbValue,
                     "commodity" to e.commodity.dbValue,
-                    "deltaKg" to Validation.roundKg(e.deltaKg),
+                    "deltaKg" to e.deltaKg?.let { Validation.roundKg(it) },
                     "deltaBags" to e.deltaBags,
                     "destination" to e.destination,
                     "note" to e.note,
@@ -537,16 +541,20 @@ class FirebaseSyncManager(
         val out = ArrayList<MillingRecord>(snap.size())
         for (doc in snap.documents) {
             val id = doc.getLong("id") ?: continue
-            val date = doc.getString("date") ?: continue
+            val date = doc.getString("date")
             out.add(
                 MillingRecord(
                     id = id,
                     date = date,
-                    paddyKg = Validation.roundKg(doc.getDouble("paddyKg") ?: 0.0),
-                    paddyBags = doc.getLong("paddyBags") ?: 0L,
-                    riceKg = Validation.roundKg(doc.getDouble("riceKg") ?: 0.0),
-                    brokenKg = Validation.roundKg(doc.getDouble("brokenKg") ?: 0.0),
-                    huskBags = doc.getLong("huskBags") ?: 0L,
+                    endDate = doc.getString("endDate") ?: date,
+                    variety = doc.getString("variety"),
+                    paddyKg = doc.getDouble("paddyKg")?.let { Validation.roundKg(it) },
+                    paddyBags = doc.getLong("paddyBags"),
+                    riceKg = doc.getDouble("riceKg")?.let { Validation.roundKg(it) },
+                    brokenKg = doc.getDouble("brokenKg")?.let { Validation.roundKg(it) },
+                    huskBags = doc.getLong("huskBags"),
+                    meterStart = doc.getDouble("meterStart")?.let { Validation.roundKg(it) },
+                    meterEnd = doc.getDouble("meterEnd")?.let { Validation.roundKg(it) },
                     serviceDone = doc.getBoolean("serviceDone") == true
                 )
             )
@@ -558,7 +566,7 @@ class FirebaseSyncManager(
         val out = ArrayList<LedgerEntry>(snap.size())
         for (doc in snap.documents) {
             val id = doc.getLong("id") ?: continue
-            val date = doc.getString("date") ?: continue
+            val date = doc.getString("date")
             val commodity = Commodity.fromDb(doc.getString("commodity") ?: "") ?: continue
             val kind = LedgerKind.fromDb(doc.getString("kind") ?: "") ?: continue
             out.add(
@@ -566,8 +574,8 @@ class FirebaseSyncManager(
                     id = id,
                     date = date,
                     commodity = commodity,
-                    deltaKg = Validation.roundKg(doc.getDouble("deltaKg") ?: 0.0),
-                    deltaBags = doc.getLong("deltaBags") ?: 0L,
+                    deltaKg = doc.getDouble("deltaKg")?.let { Validation.roundKg(it) },
+                    deltaBags = doc.getLong("deltaBags"),
                     kind = kind,
                     variety = doc.getString("variety"),
                     harvestDate = doc.getString("harvestDate"),

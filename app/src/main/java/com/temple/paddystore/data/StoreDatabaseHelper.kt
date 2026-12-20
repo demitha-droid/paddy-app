@@ -6,6 +6,10 @@ import android.database.sqlite.SQLiteOpenHelper
 
 /**
  * SQLite database helper managing the single-source-of-truth `ledger` table and `milling` table.
+ *
+ * Schema v3:
+ * - Nullable date, quantity, and bag columns so blank/uncounted entries stay NULL (never coerced to 0).
+ * - Milling date range (`date` = start date, `end_date`), `variety`, and kWh `meter_start`/`meter_end`.
  */
 class StoreDatabaseHelper(context: Context) : SQLiteOpenHelper(
     context.applicationContext,
@@ -19,16 +23,92 @@ class StoreDatabaseHelper(context: Context) : SQLiteOpenHelper(
     }
 
     override fun onCreate(db: SQLiteDatabase) {
+        createTablesV3(db)
+        createIndexes(db)
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE ledger ADD COLUMN donor_name TEXT")
+            db.execSQL("ALTER TABLE ledger ADD COLUMN donor_phone TEXT")
+            db.execSQL("ALTER TABLE ledger ADD COLUMN donor_address TEXT")
+        }
+        if (oldVersion < 3) {
+            db.execSQL(
+                """
+                CREATE TABLE milling_v3 (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    date TEXT,
+                    end_date TEXT,
+                    variety TEXT,
+                    paddy_kg REAL,
+                    paddy_bags INTEGER,
+                    rice_kg REAL,
+                    broken_kg REAL,
+                    husk_bags INTEGER,
+                    meter_start REAL,
+                    meter_end REAL,
+                    service_done INTEGER NOT NULL DEFAULT 0
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                CREATE TABLE ledger_v3 (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    date TEXT,
+                    commodity TEXT NOT NULL,
+                    delta_kg REAL,
+                    delta_bags INTEGER,
+                    kind TEXT NOT NULL,
+                    variety TEXT,
+                    harvest_date TEXT,
+                    destination TEXT,
+                    note TEXT,
+                    milling_id INTEGER REFERENCES milling_v3(id),
+                    donor_name TEXT,
+                    donor_phone TEXT,
+                    donor_address TEXT
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                INSERT INTO milling_v3 (id, date, end_date, variety, paddy_kg, paddy_bags, rice_kg, broken_kg, husk_bags, meter_start, meter_end, service_done)
+                SELECT id, date, date, NULL, paddy_kg, paddy_bags, rice_kg, broken_kg, husk_bags, NULL, NULL, service_done
+                FROM milling
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                INSERT INTO ledger_v3 (id, date, commodity, delta_kg, delta_bags, kind, variety, harvest_date, destination, note, milling_id, donor_name, donor_phone, donor_address)
+                SELECT id, date, commodity, delta_kg, delta_bags, kind, variety, harvest_date, destination, note, milling_id, donor_name, donor_phone, donor_address
+                FROM ledger
+                """.trimIndent()
+            )
+            db.execSQL("DROP TABLE ledger")
+            db.execSQL("DROP TABLE milling")
+            db.execSQL("ALTER TABLE milling_v3 RENAME TO milling")
+            db.execSQL("ALTER TABLE ledger_v3 RENAME TO ledger")
+            createIndexes(db)
+        }
+    }
+
+    private fun createTablesV3(db: SQLiteDatabase) {
         db.execSQL(
             """
             CREATE TABLE milling (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                date TEXT NOT NULL,
-                paddy_kg REAL NOT NULL,
-                paddy_bags INTEGER NOT NULL,
-                rice_kg REAL NOT NULL,
-                broken_kg REAL NOT NULL,
-                husk_bags INTEGER NOT NULL,
+                date TEXT,
+                end_date TEXT,
+                variety TEXT,
+                paddy_kg REAL,
+                paddy_bags INTEGER,
+                rice_kg REAL,
+                broken_kg REAL,
+                husk_bags INTEGER,
+                meter_start REAL,
+                meter_end REAL,
                 service_done INTEGER NOT NULL DEFAULT 0
             )
             """.trimIndent()
@@ -37,10 +117,10 @@ class StoreDatabaseHelper(context: Context) : SQLiteOpenHelper(
             """
             CREATE TABLE ledger (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                date TEXT NOT NULL,
+                date TEXT,
                 commodity TEXT NOT NULL,
-                delta_kg REAL NOT NULL DEFAULT 0,
-                delta_bags INTEGER NOT NULL DEFAULT 0,
+                delta_kg REAL,
+                delta_bags INTEGER,
                 kind TEXT NOT NULL,
                 variety TEXT,
                 harvest_date TEXT,
@@ -53,22 +133,17 @@ class StoreDatabaseHelper(context: Context) : SQLiteOpenHelper(
             )
             """.trimIndent()
         )
-        db.execSQL("CREATE INDEX idx_ledger_date ON ledger(date)")
-        db.execSQL("CREATE INDEX idx_ledger_commodity ON ledger(commodity)")
-        db.execSQL("CREATE INDEX idx_ledger_milling_id ON ledger(milling_id)")
-        db.execSQL("CREATE INDEX idx_milling_date ON milling(date)")
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        if (oldVersion < 2) {
-            db.execSQL("ALTER TABLE ledger ADD COLUMN donor_name TEXT")
-            db.execSQL("ALTER TABLE ledger ADD COLUMN donor_phone TEXT")
-            db.execSQL("ALTER TABLE ledger ADD COLUMN donor_address TEXT")
-        }
+    private fun createIndexes(db: SQLiteDatabase) {
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_ledger_date ON ledger(date)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_ledger_commodity ON ledger(commodity)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_ledger_milling_id ON ledger(milling_id)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_milling_date ON milling(date)")
     }
 
     companion object {
         const val DB_NAME = "paddy_store.db"
-        const val DB_VERSION = 2
+        const val DB_VERSION = 3
     }
 }

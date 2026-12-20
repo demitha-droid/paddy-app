@@ -7,16 +7,25 @@ import com.temple.paddystore.model.PeriodSummary
 import com.temple.paddystore.model.WeightUnit
 import com.temple.paddystore.util.Formatters
 import com.temple.paddystore.util.LocaleHelper
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.Year
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
+import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 
 /**
- * Builds the plain-text stock report for the current month and current year plus store stock.
+ * Builds the plain-text stock report for Today, This Week (with date range),
+ * This Month, and This Year, plus current store balances and milling session date ranges.
  */
 object ReportGenerator {
+
+    fun currentWeekRange(today: LocalDate = LocalDate.now()): Pair<LocalDate, LocalDate> {
+        val start = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val end = start.plusDays(6)
+        return start to end
+    }
 
     fun generateCurrentReport(repository: StoreRepository, context: Context? = null): String {
         val locale = context?.let { LocaleHelper.getAppLocale(it) } ?: Locale.US
@@ -25,27 +34,52 @@ object ReportGenerator {
 
         fun fmtW(kg: Double): String = Formatters.formatWeightWithUnit(kg, unit, context)
 
-        val nowMonth = YearMonth.now()
-        val nowYear = Year.now()
+        val today = LocalDate.now()
+        val (weekStart, weekEnd) = currentWeekRange(today)
+        val nowMonth = YearMonth.from(today)
+        val nowYear = Year.from(today)
 
-        val monthStart = nowMonth.atDay(1).toString()
-        val monthEnd = nowMonth.atEndOfMonth().toString()
-        val yearStart = nowYear.atDay(1).toString()
-        val yearEnd = nowYear.atMonth(12).atEndOfMonth().toString()
-
-        val monthSummary = repository.getPeriodSummary(monthStart, monthEnd)
-        val yearSummary = repository.getPeriodSummary(yearStart, yearEnd)
+        val todaySummary = repository.getPeriodSummary(today.toString(), today.toString())
+        val weekSummary = repository.getPeriodSummary(weekStart.toString(), weekEnd.toString())
+        val monthSummary = repository.getPeriodSummary(
+            nowMonth.atDay(1).toString(),
+            nowMonth.atEndOfMonth().toString()
+        )
+        val yearSummary = repository.getPeriodSummary(
+            nowYear.atDay(1).toString(),
+            nowYear.atMonth(12).atEndOfMonth().toString()
+        )
         val balances = yearSummary.balances
 
-        val sb = StringBuilder(1024)
+        val sb = StringBuilder(2048)
         sb.appendLine(
             context?.getString(R.string.report_header_title) ?: "PADDY STORE - STOCK REPORT"
         )
         sb.appendLine(
-            context?.getString(R.string.report_generated, LocalDate.now().toString())
-                ?: "Generated: ${LocalDate.now()}"
+            context?.getString(R.string.report_generated, today.toString())
+                ?: "Generated: $today"
         )
         sb.appendLine("========================================")
+        sb.appendLine()
+
+        appendPeriodBlock(
+            sb,
+            context?.getString(R.string.report_today, today.toString()) ?: "TODAY ($today)",
+            todaySummary,
+            unit,
+            context
+        )
+        sb.appendLine()
+
+        val weekRangeText = Formatters.formatDateRange(weekStart.toString(), weekEnd.toString())
+        appendPeriodBlock(
+            sb,
+            context?.getString(R.string.report_this_week, weekRangeText)
+                ?: "THIS WEEK ($weekRangeText)",
+            weekSummary,
+            unit,
+            context
+        )
         sb.appendLine()
 
         val monthLabel = nowMonth.format(monthTitleFormat)
@@ -117,58 +151,64 @@ object ReportGenerator {
         unit: WeightUnit,
         context: Context?
     ) {
-        fun fmtW(kg: Double): String = Formatters.formatWeightWithUnit(kg, unit, context)
+        val notCounted = context?.getString(R.string.label_not_counted) ?: "not counted"
+        val bagsWord = context?.getString(R.string.unit_bags) ?: "bags"
+        fun fmtWOpt(kg: Double?): String = kg?.let { Formatters.formatWeightWithUnit(it, unit, context) } ?: notCounted
+        fun fmtBOpt(bags: Long?): String = bags?.let { "${Formatters.formatBags(it)} $bagsWord" } ?: notCounted
+        fun fmtKwhOpt(u: Double?): String = u?.let { Formatters.formatKwh(it) } ?: notCounted
 
         sb.appendLine(title)
         sb.appendLine("----------------------------------------")
         sb.appendLine(
             context?.getString(
-                R.string.report_paddy_in,
-                fmtW(s.paddyInKg),
-                Formatters.formatBags(s.paddyInBags)
-            ) ?: "Paddy In: ${fmtW(s.paddyInKg)} (${Formatters.formatBags(s.paddyInBags)} bags)"
+                R.string.report_paddy_in_opt,
+                fmtWOpt(s.paddyInKg),
+                fmtBOpt(s.paddyInBags)
+            ) ?: "Paddy In: ${fmtWOpt(s.paddyInKg)} (${fmtBOpt(s.paddyInBags)})"
         )
-        val riceInBagsSuffix = if (s.riceInBags > 0L) {
-            if (context != null) {
-                " (${context.getString(R.string.stock_bags_fmt, Formatters.formatBags(s.riceInBags))})"
-            } else {
-                " (${Formatters.formatBags(s.riceInBags)} bags)"
-            }
-        } else ""
+        val riceInBagsSuffix = if (s.riceInBags != null) " (${fmtBOpt(s.riceInBags)})" else ""
         sb.appendLine(
-            context?.getString(R.string.report_rice_in, fmtW(s.riceInKg), riceInBagsSuffix)
-                ?: "Rice In (Offering): ${fmtW(s.riceInKg)}$riceInBagsSuffix"
+            context?.getString(R.string.report_rice_in, fmtWOpt(s.riceInKg), riceInBagsSuffix)
+                ?: "Rice In (Offering): ${fmtWOpt(s.riceInKg)}$riceInBagsSuffix"
         )
         sb.appendLine(
-            context?.getString(R.string.report_rice_out, fmtW(s.riceOutKg))
-                ?: "Rice Out: ${fmtW(s.riceOutKg)}"
+            context?.getString(R.string.report_rice_out, fmtWOpt(s.riceOutKg))
+                ?: "Rice Out: ${fmtWOpt(s.riceOutKg)}"
         )
         sb.appendLine(
             context?.getString(
                 R.string.report_broken_totals,
-                fmtW(s.brokenProducedKg),
-                fmtW(s.brokenOutKg)
-            ) ?: "Rice Dust Totals: Produced ${fmtW(s.brokenProducedKg)} | Out ${fmtW(s.brokenOutKg)}"
+                fmtWOpt(s.brokenProducedKg),
+                fmtWOpt(s.brokenOutKg)
+            ) ?: "Rice Dust Totals: Produced ${fmtWOpt(s.brokenProducedKg)} | Out ${fmtWOpt(s.brokenOutKg)}"
         )
         sb.appendLine(
-            context?.getString(R.string.report_husk_out, Formatters.formatBags(s.huskOutBags))
-                ?: "Husk Out: ${Formatters.formatBags(s.huskOutBags)} bags"
+            context?.getString(R.string.report_husk_totals_opt, fmtBOpt(s.millingHuskBags), fmtBOpt(s.huskOutBags))
+                ?: "Husk: Produced ${fmtBOpt(s.millingHuskBags)} | Out ${fmtBOpt(s.huskOutBags)}"
         )
         sb.appendLine(
             context?.getString(
-                R.string.report_milling_totals,
+                R.string.report_milling_totals_opt,
                 s.millingCount.toString(),
-                fmtW(s.millingPaddyKg),
-                Formatters.formatBags(s.millingPaddyBags),
-                fmtW(s.millingRiceKg),
-                fmtW(s.millingBrokenKg),
-                Formatters.formatBags(s.millingHuskBags)
-            ) ?: "Milling Totals (${s.millingCount} runs): " +
-                "Paddy ${fmtW(s.millingPaddyKg)} (${Formatters.formatBags(s.millingPaddyBags)} bags) -> " +
-                "Rice ${fmtW(s.millingRiceKg)}, " +
-                "Rice Dust ${fmtW(s.millingBrokenKg)}, " +
-                "Husk ${Formatters.formatBags(s.millingHuskBags)} bags"
+                fmtWOpt(s.millingPaddyKg),
+                fmtBOpt(s.millingPaddyBags),
+                fmtWOpt(s.millingRiceKg),
+                fmtWOpt(s.millingBrokenKg),
+                fmtBOpt(s.millingHuskBags)
+            ) ?: "Milling Totals (${s.millingCount} sessions): Paddy ${fmtWOpt(s.millingPaddyKg)} (${fmtBOpt(s.millingPaddyBags)}) -> Rice ${fmtWOpt(s.millingRiceKg)}, Rice Dust ${fmtWOpt(s.millingBrokenKg)}, Husk ${fmtBOpt(s.millingHuskBags)}"
         )
+        sb.appendLine(
+            context?.getString(R.string.report_meter_units, fmtKwhOpt(s.millingUnitsUsed))
+                ?: "Electricity Meter Units Used: ${fmtKwhOpt(s.millingUnitsUsed)}"
+        )
+        for (m in s.millingSessions) {
+            val range = Formatters.formatDateRange(m.date, m.endDate)
+            val varTag = if (!m.variety.isNullOrBlank()) " [${m.variety}]" else ""
+            val unitsTag = m.unitsUsed?.let { " | ${Formatters.formatKwh(it)}" } ?: ""
+            sb.appendLine(
+                "  • $range$varTag: ${fmtWOpt(m.paddyKg)} -> Rice ${fmtWOpt(m.riceKg)}, Dust ${fmtWOpt(m.brokenKg)}, Husk ${fmtBOpt(m.huskBags)}$unitsTag"
+            )
+        }
         if (s.serviceCount > 0L) {
             sb.appendLine(
                 context?.getString(R.string.report_services_done, s.serviceCount.toString())

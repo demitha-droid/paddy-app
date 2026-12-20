@@ -128,10 +128,10 @@ pub struct StockBalances {
 #[derive(Debug, Clone, PartialEq)]
 pub struct LedgerEntry {
     pub id: i64,
-    pub date: String,
+    pub date: Option<String>,
     pub commodity: Commodity,
-    pub delta_kg: f64,
-    pub delta_bags: i64,
+    pub delta_kg: Option<f64>,
+    pub delta_bags: Option<i64>,
     pub kind: LedgerKind,
     pub variety: Option<String>,
     pub harvest_date: Option<String>,
@@ -146,13 +146,29 @@ pub struct LedgerEntry {
 #[derive(Debug, Clone, PartialEq)]
 pub struct MillingRecord {
     pub id: i64,
-    pub date: String,
-    pub paddy_kg: f64,
-    pub paddy_bags: i64,
-    pub rice_kg: f64,
-    pub broken_kg: f64,
-    pub husk_bags: i64,
+    pub date: Option<String>,
+    pub end_date: Option<String>,
+    pub variety: Option<String>,
+    pub paddy_kg: Option<f64>,
+    pub paddy_bags: Option<i64>,
+    pub rice_kg: Option<f64>,
+    pub broken_kg: Option<f64>,
+    pub husk_bags: Option<i64>,
+    pub meter_start: Option<f64>,
+    pub meter_end: Option<f64>,
     pub service_done: bool,
+}
+
+impl MillingRecord {
+    pub fn units_used(&self) -> Option<f64> {
+        let s = self.meter_start?;
+        let e = self.meter_end?;
+        if e >= s {
+            Some(((e - s) * 1000.0).round() / 1000.0)
+        } else {
+            None
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -175,23 +191,25 @@ pub enum HistoryItem {
 pub struct PeriodSummary {
     pub start_date: String,
     pub end_date: String,
-    pub paddy_in_kg: f64,
-    pub paddy_in_bags: i64,
-    pub rice_in_kg: f64,
-    pub rice_in_bags: i64,
-    pub rice_out_kg: f64,
-    pub broken_produced_kg: f64,
-    pub broken_out_kg: f64,
-    pub husk_out_bags: i64,
+    pub paddy_in_kg: Option<f64>,
+    pub paddy_in_bags: Option<i64>,
+    pub rice_in_kg: Option<f64>,
+    pub rice_in_bags: Option<i64>,
+    pub rice_out_kg: Option<f64>,
+    pub broken_produced_kg: Option<f64>,
+    pub broken_out_kg: Option<f64>,
+    pub husk_out_bags: Option<i64>,
     pub milling_count: i64,
-    pub milling_paddy_kg: f64,
-    pub milling_paddy_bags: i64,
-    pub milling_rice_kg: f64,
-    pub milling_broken_kg: f64,
-    pub milling_husk_bags: i64,
+    pub milling_paddy_kg: Option<f64>,
+    pub milling_paddy_bags: Option<i64>,
+    pub milling_rice_kg: Option<f64>,
+    pub milling_broken_kg: Option<f64>,
+    pub milling_husk_bags: Option<i64>,
+    pub milling_units_used: Option<f64>,
     pub service_count: i64,
     pub balances: StockBalances,
     pub milled_since_last_service_kg: f64,
+    pub milling_sessions: Vec<MillingRecord>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -204,4 +222,8 @@ pub struct BackupSnapshot {
 pub struct AppPrefs {
     pub lang: Lang,
     pub theme: ThemeMode,
+    #[serde(default)]
+    pub custom_paddy_varieties: Vec<String>,
+    #[serde(default)]
+    pub custom_rice_varieties: Vec<String>,
 }

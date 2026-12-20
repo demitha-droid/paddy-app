@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use chrono::{Datelike, Local};
+use chrono::{Datelike, Duration as ChronoDuration, Local, NaiveDate};
 use eframe::egui::epaint::PathShape;
 use eframe::egui::{
     self, Align, Color32, Frame, Key, Layout, Margin, Pos2, Rect, Rounding, Sense, Stroke, Vec2,
@@ -30,6 +30,8 @@ enum RiceFormMode {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SummaryMode {
+    Today,
+    Week,
     Monthly,
     Yearly,
 }
@@ -59,6 +61,22 @@ struct CorrectDialogState {
     error: Option<String>,
 }
 
+struct EditMillingState {
+    id: i64,
+    start_date: String,
+    end_date: String,
+    variety: String,
+    paddy_kg: String,
+    paddy_bags: String,
+    rice_kg: String,
+    broken_kg: String,
+    husk_bags: String,
+    meter_start: String,
+    meter_end: String,
+    service_done: bool,
+    error: Option<String>,
+}
+
 enum DetailModal {
     Ledger(LedgerEntry),
     Milling(MillingDetail),
@@ -76,6 +94,7 @@ pub struct PaddyStoreApp {
     full_history: Vec<HistoryItem>,
     current_month_summary: PeriodSummary,
     varieties: Vec<String>,
+    rice_varieties: Vec<String>,
     destinations: Vec<String>,
     donor_names: Vec<String>,
 
@@ -93,6 +112,7 @@ pub struct PaddyStoreApp {
     correct_dialog: Option<CorrectDialogState>,
     detail_modal: Option<DetailModal>,
     detail_error: Option<String>,
+    edit_milling: Option<EditMillingState>,
     reset_step: u8,
 
     // Forms
@@ -104,12 +124,16 @@ pub struct PaddyStoreApp {
     paddy_donor_phone: String,
     paddy_donor_address: String,
     paddy_note: String,
+    new_paddy_variety: String,
 
     rice_mode: RiceFormMode,
     rice_date: String,
     rice_label: String,
+    rice_variety: String,
+    rice_bags: String,
     rice_kg: String,
     rice_note: String,
+    new_rice_variety: String,
 
     broken_date: String,
     broken_dest: String,
@@ -122,11 +146,15 @@ pub struct PaddyStoreApp {
     husk_note: String,
 
     mill_date: String,
+    mill_end_date: String,
+    mill_variety: String,
     mill_paddy_kg: String,
     mill_paddy_bags: String,
     mill_rice_kg: String,
     mill_broken_kg: String,
     mill_husk_bags: String,
+    mill_meter_start: String,
+    mill_meter_end: String,
     mill_service_done: bool,
     mill_note: String,
 
@@ -136,6 +164,7 @@ pub struct PaddyStoreApp {
 
     // Summary & Report
     summary_mode: SummaryMode,
+    summary_date: NaiveDate,
     summary_year: i32,
     summary_month: u32,
     summary_data: PeriodSummary,
@@ -170,6 +199,7 @@ impl PaddyStoreApp {
             full_history: Vec::new(),
             current_month_summary: PeriodSummary::default(),
             varieties: Vec::new(),
+            rice_varieties: Vec::new(),
             destinations: Vec::new(),
             donor_names: Vec::new(),
 
@@ -185,6 +215,7 @@ impl PaddyStoreApp {
             correct_dialog: None,
             detail_modal: None,
             detail_error: None,
+            edit_milling: None,
             reset_step: 0,
 
             paddy_date: today.clone(),
@@ -195,12 +226,16 @@ impl PaddyStoreApp {
             paddy_donor_phone: String::new(),
             paddy_donor_address: String::new(),
             paddy_note: String::new(),
+            new_paddy_variety: String::new(),
 
             rice_mode: RiceFormMode::OfferingIn,
             rice_date: today.clone(),
             rice_label: String::new(),
+            rice_variety: String::new(),
+            rice_bags: String::new(),
             rice_kg: String::new(),
             rice_note: String::new(),
+            new_rice_variety: String::new(),
 
             broken_date: today.clone(),
             broken_dest: String::new(),
@@ -213,11 +248,15 @@ impl PaddyStoreApp {
             husk_note: String::new(),
 
             mill_date: today,
+            mill_end_date: String::new(),
+            mill_variety: String::new(),
             mill_paddy_kg: String::new(),
             mill_paddy_bags: String::new(),
             mill_rice_kg: String::new(),
             mill_broken_kg: String::new(),
             mill_husk_bags: String::new(),
+            mill_meter_start: String::new(),
+            mill_meter_end: String::new(),
             mill_service_done: false,
             mill_note: String::new(),
 
@@ -225,6 +264,7 @@ impl PaddyStoreApp {
             history_search: String::new(),
 
             summary_mode: SummaryMode::Monthly,
+            summary_date: now.date_naive(),
             summary_year: now.year(),
             summary_month: now.month(),
             summary_data: PeriodSummary::default(),
@@ -290,8 +330,23 @@ impl PaddyStoreApp {
         if let Ok(all) = self.db.get_history(400) {
             self.full_history = all;
         }
-        if let Ok(v) = self.db.get_distinct_varieties() {
+        if let Ok(mut v) = self.db.get_distinct_varieties_for(Commodity::Paddy) {
+            for c in &self.prefs.custom_paddy_varieties {
+                if !c.trim().is_empty() && !v.iter().any(|x| x.eq_ignore_ascii_case(c)) {
+                    v.push(c.clone());
+                }
+            }
+            v.sort_by_key(|a| a.to_lowercase());
             self.varieties = v;
+        }
+        if let Ok(mut rv) = self.db.get_distinct_varieties_for(Commodity::Rice) {
+            for c in &self.prefs.custom_rice_varieties {
+                if !c.trim().is_empty() && !rv.iter().any(|x| x.eq_ignore_ascii_case(c)) {
+                    rv.push(c.clone());
+                }
+            }
+            rv.sort_by_key(|a| a.to_lowercase());
+            self.rice_varieties = rv;
         }
         if let Ok(d) = self.db.get_distinct_destinations() {
             self.destinations = d;
@@ -303,17 +358,47 @@ impl PaddyStoreApp {
     }
 
     fn refresh_summary_and_report(&mut self) {
-        let prefix = match self.summary_mode {
-            SummaryMode::Monthly => format!("{:04}-{:02}", self.summary_year, self.summary_month),
-            SummaryMode::Yearly => format!("{:04}", self.summary_year),
+        let (sel_start, sel_end) = match self.summary_mode {
+            SummaryMode::Today => {
+                let d = self.summary_date.format("%Y-%m-%d").to_string();
+                (d.clone(), d)
+            }
+            SummaryMode::Week => {
+                let days_from_mon = self.summary_date.weekday().num_days_from_monday() as i64;
+                let mon = self.summary_date - ChronoDuration::days(days_from_mon);
+                let sun = mon + ChronoDuration::days(6);
+                (
+                    mon.format("%Y-%m-%d").to_string(),
+                    sun.format("%Y-%m-%d").to_string(),
+                )
+            }
+            SummaryMode::Monthly => (
+                format!("{:04}-{:02}-01", self.summary_year, self.summary_month),
+                format!("{:04}-{:02}-31", self.summary_year, self.summary_month),
+            ),
+            SummaryMode::Yearly => (
+                format!("{:04}-01-01", self.summary_year),
+                format!("{:04}-12-31", self.summary_year),
+            ),
         };
-        if let Ok(s) = self.db.get_period_summary(&prefix) {
+        if let Ok(s) = self.db.get_period_summary_range(&sel_start, &sel_end) {
             self.summary_data = s;
         }
 
         let now = Local::now();
+        let today_d = now.date_naive();
+        let today_iso = formatters::today_iso();
+        let days_from_mon = today_d.weekday().num_days_from_monday() as i64;
+        let wk_start = (today_d - ChronoDuration::days(days_from_mon)).format("%Y-%m-%d").to_string();
+        let wk_end = (today_d - ChronoDuration::days(days_from_mon) + ChronoDuration::days(6))
+            .format("%Y-%m-%d")
+            .to_string();
+        let week_label = formatters::format_date_range(Some(&wk_start), Some(&wk_end));
+
         let cur_month_prefix = format!("{:04}-{:02}", now.year(), now.month());
         let cur_year_prefix = format!("{:04}", now.year());
+        let today_sum = self.db.get_period_summary_range(&today_iso, &today_iso).unwrap_or_default();
+        let weekly = self.db.get_period_summary_range(&wk_start, &wk_end).unwrap_or_default();
         let monthly = self.db.get_period_summary(&cur_month_prefix).unwrap_or_default();
         self.current_month_summary = monthly.clone();
         let yearly = self.db.get_period_summary(&cur_year_prefix).unwrap_or_default();
@@ -324,9 +409,12 @@ impl PaddyStoreApp {
         );
         self.cached_report_text = report::generate_report(
             self.lang(),
-            &formatters::today_iso(),
+            &today_iso,
+            &week_label,
             &month_label,
             &cur_year_prefix,
+            &today_sum,
+            &weekly,
             &monthly,
             &yearly,
             &self.balances,
@@ -628,6 +716,7 @@ impl eframe::App for PaddyStoreApp {
 
         self.draw_correct_modal(ctx, &p);
         self.draw_detail_modal(ctx, &p);
+        self.draw_edit_milling_modal(ctx, &p);
         self.draw_reset_modals(ctx, &p);
         self.draw_editor_login_modal(ctx, &p);
 
@@ -1142,18 +1231,25 @@ impl PaddyStoreApp {
             ui.add_space(10.0);
 
             let m = &self.current_month_summary;
+            let nc = i18n::label_not_counted(lang);
+            let fmt_opt = |v: Option<f64>| -> String {
+                match v {
+                    Some(x) => formatters::format_kg_unit(x),
+                    None => nc.to_string(),
+                }
+            };
             ui.columns(2, |cols| {
                 mini_stat(
                     &mut cols[0],
                     i18n::summary_paddy_in(lang),
-                    &formatters::format_kg_unit(m.paddy_in_kg),
+                    &fmt_opt(m.paddy_in_kg),
                     p.accent_gold,
                     p,
                 );
                 mini_stat(
                     &mut cols[1],
                     i18n::summary_paddy_milled(lang),
-                    &formatters::format_kg_unit(m.milling_paddy_kg),
+                    &fmt_opt(m.milling_paddy_kg),
                     p.accent_orange,
                     p,
                 );
@@ -1163,14 +1259,14 @@ impl PaddyStoreApp {
                 mini_stat(
                     &mut cols[0],
                     i18n::summary_rice_milled(lang),
-                    &formatters::format_kg_unit(m.milling_rice_kg),
+                    &fmt_opt(m.milling_rice_kg),
                     p.accent_green,
                     p,
                 );
                 mini_stat(
                     &mut cols[1],
                     i18n::summary_rice_out(lang),
-                    &formatters::format_kg_unit(m.rice_out_kg),
+                    &fmt_opt(m.rice_out_kg),
                     p.accent_blue,
                     p,
                 );
@@ -1329,32 +1425,68 @@ impl PaddyStoreApp {
 
     fn draw_history_row(&mut self, ui: &mut egui::Ui, item: &HistoryItem, p: &Palette) {
         let lang = self.lang();
+        let nc = i18n::label_not_counted(lang);
+        let fmt_kg_opt = |v: Option<f64>| v.map(formatters::format_kg_unit).unwrap_or_else(|| nc.to_string());
+        let fmt_bags_opt = |v: Option<i64>| {
+            v.map(|b| i18n::bags_fmt(lang, &formatters::format_bags(b)))
+                .unwrap_or_else(|| nc.to_string())
+        };
         let (title, sub_note, amount_text, amount_color, date_str) = match item {
-            HistoryItem::Milling { milling, .. } => (
-                i18n::section_title(lang, Section::Milling).to_string(),
-                format!(
-                    "{} -> {}",
-                    i18n::bags_fmt(lang, &formatters::format_bags(milling.paddy_bags)),
-                    formatters::format_kg_unit(milling.broken_kg)
-                ),
-                format!(
-                    "-{} · +{}",
-                    formatters::format_kg_unit(milling.paddy_kg),
-                    formatters::format_kg_unit(milling.rice_kg)
-                ),
-                p.accent_gold,
-                milling.date.clone(),
-            ),
-            HistoryItem::Ledger(entry) => {
-                let mut t = i18n::kind_label(lang, entry.kind).to_string();
-                let detail = entry
-                    .variety
-                    .as_deref()
-                    .or(entry.destination.as_deref())
-                    .unwrap_or("");
-                if !detail.is_empty() {
-                    t.push_str(&format!(" · {}", detail));
+            HistoryItem::Milling { milling, .. } => {
+                let range = formatters::format_date_range(milling.date.as_deref(), milling.end_date.as_deref());
+                let mut t = match lang {
+                    Lang::En => format!("Milled {} paddy", fmt_kg_opt(milling.paddy_kg)),
+                    Lang::Si => format!("වී {} කෙටුවා", fmt_kg_opt(milling.paddy_kg)),
+                };
+                if let Some(v) = milling.variety.as_deref().filter(|s| !s.is_empty()) {
+                    t.push_str(&format!(" ({})", v));
                 }
+                let mut sub = format!(
+                    "Rice {} · Dust {} · Husk {}",
+                    fmt_kg_opt(milling.rice_kg),
+                    fmt_kg_opt(milling.broken_kg),
+                    fmt_bags_opt(milling.husk_bags)
+                );
+                if let Some(u) = milling.units_used() {
+                    sub.push_str(&format!(" · {}", formatters::format_kwh(u)));
+                }
+                let amt = format!("{} → {}", fmt_kg_opt(milling.paddy_kg), fmt_kg_opt(milling.rice_kg));
+                (t, sub, amt, p.accent_gold, range)
+            }
+            HistoryItem::Ledger(entry) => {
+                let d_str = entry.date.clone().unwrap_or_else(|| "—".to_string());
+                let dest = entry.destination.as_deref().filter(|s| !s.is_empty()).unwrap_or("—");
+                let t = match entry.kind {
+                    crate::models::LedgerKind::PaddyIn => match lang {
+                        Lang::En => format!(
+                            "Brought in {} paddy{}",
+                            fmt_kg_opt(entry.delta_kg),
+                            entry.variety.as_deref().filter(|s| !s.is_empty()).map(|v| format!(" ({})", v)).unwrap_or_default()
+                        ),
+                        Lang::Si => format!(
+                            "වී {} ගෙන ආවා{}",
+                            fmt_kg_opt(entry.delta_kg),
+                            entry.variety.as_deref().filter(|s| !s.is_empty()).map(|v| format!(" ({})", v)).unwrap_or_default()
+                        ),
+                    },
+                    crate::models::LedgerKind::RiceIn => match lang {
+                        Lang::En => format!("Received {} rice offering", fmt_kg_opt(entry.delta_kg)),
+                        Lang::Si => format!("දාන සහල් {} ලැබුණා", fmt_kg_opt(entry.delta_kg)),
+                    },
+                    crate::models::LedgerKind::RiceOut => match lang {
+                        Lang::En => format!("Sent {} rice to {}", fmt_kg_opt(entry.delta_kg.map(f64::abs)), dest),
+                        Lang::Si => format!("සහල් {} {} වෙත යැව්වා", fmt_kg_opt(entry.delta_kg.map(f64::abs)), dest),
+                    },
+                    crate::models::LedgerKind::BrokenOut => match lang {
+                        Lang::En => format!("Sent {} rice dust to {}", fmt_kg_opt(entry.delta_kg.map(f64::abs)), dest),
+                        Lang::Si => format!("සහල් කුඩු {} {} වෙත යැව්වා", fmt_kg_opt(entry.delta_kg.map(f64::abs)), dest),
+                    },
+                    crate::models::LedgerKind::HuskOut => match lang {
+                        Lang::En => format!("Sent {} husk to {}", fmt_bags_opt(entry.delta_bags.map(i64::abs)), dest),
+                        Lang::Si => format!("දහයියා {} {} වෙත යැව්වා", fmt_bags_opt(entry.delta_bags.map(i64::abs)), dest),
+                    },
+                    _ => format!("{} ({})", i18n::kind_label(lang, entry.kind), i18n::commodity_label(lang, entry.commodity)),
+                };
                 let mut extra = String::new();
                 if let Some(dn) = &entry.donor_name {
                     if !dn.is_empty() {
@@ -1370,28 +1502,22 @@ impl PaddyStoreApp {
                     }
                 }
                 let qty = if entry.commodity == Commodity::Husk {
-                    i18n::bags_fmt(lang, &formatters::format_signed_bags(entry.delta_bags))
+                    entry.delta_bags.map(|b| i18n::bags_fmt(lang, &formatters::format_signed_bags(b))).unwrap_or_else(|| nc.to_string())
                 } else if entry.commodity == Commodity::Paddy {
-                    if entry.delta_kg.abs() > validation::EPSILON {
-                        format!(
-                            "{} / {}",
-                            formatters::format_signed_kg_unit(entry.delta_kg),
-                            i18n::bags_fmt(lang, &formatters::format_signed_bags(entry.delta_bags))
-                        )
-                    } else {
-                        i18n::bags_fmt(lang, &formatters::format_signed_bags(entry.delta_bags))
-                    }
+                    let kg_s = entry.delta_kg.map(formatters::format_signed_kg_unit).unwrap_or_else(|| nc.to_string());
+                    let b_s = entry.delta_bags.map(|b| i18n::bags_fmt(lang, &formatters::format_signed_bags(b))).unwrap_or_else(|| nc.to_string());
+                    format!("{} / {}", kg_s, b_s)
                 } else {
-                    formatters::format_signed_kg_unit(entry.delta_kg)
+                    entry.delta_kg.map(formatters::format_signed_kg_unit).unwrap_or_else(|| nc.to_string())
                 };
-                let color = if entry.delta_kg > validation::EPSILON || entry.delta_bags > 0 {
+                let color = if entry.delta_kg.unwrap_or(0.0) > validation::EPSILON || entry.delta_bags.unwrap_or(0) > 0 {
                     p.accent_green
-                } else if entry.delta_kg < -validation::EPSILON || entry.delta_bags < 0 {
+                } else if entry.delta_kg.unwrap_or(0.0) < -validation::EPSILON || entry.delta_bags.unwrap_or(0) < 0 {
                     p.accent_orange
                 } else {
                     p.text_secondary
                 };
-                (t, extra, qty, color, entry.date.clone())
+                (t, extra, qty, color, d_str)
             }
         };
 
@@ -1500,27 +1626,59 @@ impl PaddyStoreApp {
         let draw_form = |app: &mut Self, ui: &mut egui::Ui| {
             card_frame(p).show(ui, |ui| {
                 ui.set_width(ui.available_width());
+                txt(ui, i18n::desc_section_paddy(lang), 12.5, false, p.text_secondary);
+                ui.add_space(8.0);
                 ui.columns(2, |cols| {
                     field_row(&mut cols[0], i18n::field_date(lang), &mut app.paddy_date, p);
-                    field_row(
-                        &mut cols[1],
-                        i18n::field_paddy_variety(lang),
-                        &mut app.paddy_variety,
-                        p,
-                    );
+                    cols[1].vertical(|ui| {
+                        txt(ui, i18n::field_paddy_variety(lang), 12.0, true, p.text_secondary);
+                        ui.add_space(3.0);
+                        egui::ComboBox::from_id_salt("paddy_variety_dd")
+                            .width(ui.available_width())
+                            .selected_text(if app.paddy_variety.is_empty() { "—" } else { &app.paddy_variety })
+                            .show_ui(ui, |ui| {
+                                if ui.selectable_label(app.paddy_variety.is_empty(), "—").clicked() {
+                                    app.paddy_variety.clear();
+                                }
+                                for v in &app.varieties.clone() {
+                                    if ui.selectable_label(app.paddy_variety == *v, v).clicked() {
+                                        app.paddy_variety = v.clone();
+                                    }
+                                }
+                            });
+                    });
                 });
-                suggestion_chips(
-                    ui,
-                    i18n::quick_suggestions(lang),
-                    &app.varieties.clone(),
-                    &mut app.paddy_variety,
-                    p,
-                );
+                ui.horizontal(|ui| {
+                    ui.add(egui::TextEdit::singleline(&mut app.new_paddy_variety).hint_text(i18n::label_add_new_variety(lang)).desired_width(180.0));
+                    if small_pill_btn(ui, "+", p).clicked() {
+                        let nv = app.new_paddy_variety.trim().to_string();
+                        if !nv.is_empty() {
+                            if !app.prefs.custom_paddy_varieties.iter().any(|x| x.eq_ignore_ascii_case(&nv)) {
+                                app.prefs.custom_paddy_varieties.push(nv.clone());
+                                save_prefs(&app.data_dir, &app.prefs);
+                            }
+                            if !app.varieties.iter().any(|x| x.eq_ignore_ascii_case(&nv)) {
+                                app.varieties.push(nv.clone());
+                                app.varieties.sort_by_key(|a| a.to_lowercase());
+                            }
+                            app.paddy_variety = nv;
+                            app.new_paddy_variety.clear();
+                        }
+                    }
+                });
                 ui.add_space(6.0);
                 ui.columns(2, |cols| {
                     field_row(&mut cols[0], i18n::field_bags(lang), &mut app.paddy_bags, p);
                     field_row(&mut cols[1], i18n::field_weight_kg(lang), &mut app.paddy_kg, p);
                 });
+                if app.paddy_bags.trim().is_empty() {
+                    if let Ok(kg) = app.paddy_kg.trim().parse::<f64>() {
+                        if kg.is_finite() && kg > 0.0 {
+                            let approx = formatters::format_approx_bags(kg);
+                            txt(ui, &i18n::label_approx_bags(lang, &formatters::format_bags(approx)), 12.0, false, p.text_secondary);
+                        }
+                    }
+                }
 
                 ui.add_space(10.0);
                 ui.separator();
@@ -1566,39 +1724,35 @@ impl PaddyStoreApp {
                 ui.add_space(14.0);
                 if primary_btn(ui, i18n::save_paddy_in_btn(lang), ui.available_width(), p).clicked()
                 {
-                    match (
-                        validation::parse_positive_bags(&app.paddy_bags, i18n::field_bags(lang), lang),
-                        validation::parse_positive_kg(
-                            &app.paddy_kg,
-                            i18n::field_weight_kg(lang),
+                    let res = (|| -> Result<(), String> {
+                        let bags = validation::parse_optional_non_negative_bags(&app.paddy_bags, i18n::field_bags(lang), lang)?;
+                        let kg = validation::parse_optional_non_negative_kg(&app.paddy_kg, i18n::field_weight_kg(lang), lang)?;
+                        let d_opt = if app.paddy_date.trim().is_empty() { None } else { Some(app.paddy_date.as_str()) };
+                        let v_opt = if app.paddy_variety.trim().is_empty() { None } else { Some(app.paddy_variety.as_str()) };
+                        app.db.add_paddy_in(
+                            d_opt,
+                            v_opt,
+                            bags,
+                            kg,
+                            &app.paddy_donor_name,
+                            &app.paddy_donor_phone,
+                            &app.paddy_donor_address,
+                            &app.paddy_note,
                             lang,
-                        ),
-                    ) {
-                        (Ok(bags), Ok(kg)) => {
-                            match app.db.add_paddy_in(
-                                &app.paddy_date,
-                                &app.paddy_variety,
-                                bags,
-                                kg,
-                                &app.paddy_donor_name,
-                                &app.paddy_donor_phone,
-                                &app.paddy_donor_address,
-                                &app.paddy_note,
-                                lang,
-                            ) {
-                                Ok(_) => {
-                                    app.paddy_bags.clear();
-                                    app.paddy_kg.clear();
-                                    app.paddy_donor_name.clear();
-                                    app.paddy_donor_phone.clear();
-                                    app.paddy_donor_address.clear();
-                                    app.paddy_note.clear();
-                                    app.after_mutation(i18n::toast_saved(lang));
-                                }
-                                Err(e) => app.set_toast(e, true),
-                            }
+                        )?;
+                        Ok(())
+                    })();
+                    match res {
+                        Ok(()) => {
+                            app.paddy_bags.clear();
+                            app.paddy_kg.clear();
+                            app.paddy_donor_name.clear();
+                            app.paddy_donor_phone.clear();
+                            app.paddy_donor_address.clear();
+                            app.paddy_note.clear();
+                            app.after_mutation(i18n::toast_saved(lang));
                         }
-                        (Err(e), _) | (_, Err(e)) => app.set_toast(e, true),
+                        Err(e) => app.set_toast(e, true),
                     }
                 }
             });
@@ -1687,33 +1841,104 @@ impl PaddyStoreApp {
                         app.rice_mode = RiceFormMode::IssueOut;
                     }
                 });
-                ui.add_space(10.0);
+                ui.add_space(8.0);
+                let desc = match app.rice_mode {
+                    RiceFormMode::OfferingIn => i18n::desc_section_rice_in(lang),
+                    RiceFormMode::IssueOut => i18n::desc_section_rice_out(lang),
+                };
+                txt(ui, desc, 12.5, false, p.text_secondary);
+                ui.add_space(8.0);
 
                 ui.columns(2, |cols| {
                     field_row(&mut cols[0], i18n::field_date(lang), &mut app.rice_date, p);
-                    let lbl_title = match app.rice_mode {
-                        RiceFormMode::OfferingIn => i18n::field_rice_source(lang),
-                        RiceFormMode::IssueOut => i18n::field_destination(lang),
-                    };
-                    field_row(&mut cols[1], lbl_title, &mut app.rice_label, p);
+                    match app.rice_mode {
+                        RiceFormMode::OfferingIn => {
+                            cols[1].vertical(|ui| {
+                                txt(ui, i18n::label_rice_variety(lang), 12.0, true, p.text_secondary);
+                                ui.add_space(3.0);
+                                egui::ComboBox::from_id_salt("rice_variety_dd")
+                                    .width(ui.available_width())
+                                    .selected_text(if app.rice_variety.is_empty() { "—" } else { &app.rice_variety })
+                                    .show_ui(ui, |ui| {
+                                        if ui.selectable_label(app.rice_variety.is_empty(), "—").clicked() {
+                                            app.rice_variety.clear();
+                                        }
+                                        for v in &app.rice_varieties.clone() {
+                                            if ui.selectable_label(app.rice_variety == *v, v).clicked() {
+                                                app.rice_variety = v.clone();
+                                            }
+                                        }
+                                    });
+                            });
+                        }
+                        RiceFormMode::IssueOut => {
+                            cols[1].vertical(|ui| {
+                                txt(ui, i18n::field_destination(lang), 12.0, true, p.text_secondary);
+                                ui.add_space(3.0);
+                                egui::ComboBox::from_id_salt("rice_dest_dd")
+                                    .width(ui.available_width())
+                                    .selected_text(if app.rice_label.is_empty() { "—" } else { &app.rice_label })
+                                    .show_ui(ui, |ui| {
+                                        if ui.selectable_label(app.rice_label.is_empty(), "—").clicked() {
+                                            app.rice_label.clear();
+                                        }
+                                        for opt in ["Aramaya", "Kitchen"] {
+                                            if ui.selectable_label(app.rice_label == opt, opt).clicked() {
+                                                app.rice_label = opt.to_string();
+                                            }
+                                        }
+                                    });
+                            });
+                        }
+                    }
                 });
-                suggestion_chips(
-                    ui,
-                    i18n::quick_suggestions(lang),
-                    &app.destinations.clone(),
-                    &mut app.rice_label,
-                    p,
-                );
+                if app.rice_mode == RiceFormMode::OfferingIn {
+                    ui.horizontal(|ui| {
+                        ui.add(egui::TextEdit::singleline(&mut app.new_rice_variety).hint_text(i18n::label_add_new_variety(lang)).desired_width(180.0));
+                        if small_pill_btn(ui, "+", p).clicked() {
+                            let nv = app.new_rice_variety.trim().to_string();
+                            if !nv.is_empty() {
+                                if !app.prefs.custom_rice_varieties.iter().any(|x| x.eq_ignore_ascii_case(&nv)) {
+                                    app.prefs.custom_rice_varieties.push(nv.clone());
+                                    save_prefs(&app.data_dir, &app.prefs);
+                                }
+                                if !app.rice_varieties.iter().any(|x| x.eq_ignore_ascii_case(&nv)) {
+                                    app.rice_varieties.push(nv.clone());
+                                    app.rice_varieties.sort_by_key(|a| a.to_lowercase());
+                                }
+                                app.rice_variety = nv;
+                                app.new_rice_variety.clear();
+                            }
+                        }
+                    });
+                }
                 ui.add_space(6.0);
-                ui.columns(2, |cols| {
-                    field_row(&mut cols[0], i18n::field_weight_kg(lang), &mut app.rice_kg, p);
-                    field_row(
-                        &mut cols[1],
-                        i18n::field_note_optional(lang),
-                        &mut app.rice_note,
-                        p,
-                    );
-                });
+                if app.rice_mode == RiceFormMode::OfferingIn {
+                    ui.columns(2, |cols| {
+                        field_row(&mut cols[0], i18n::field_weight_kg(lang), &mut app.rice_kg, p);
+                        field_row(&mut cols[1], i18n::field_bags(lang), &mut app.rice_bags, p);
+                    });
+                    if app.rice_bags.trim().is_empty() {
+                        if let Ok(kg) = app.rice_kg.trim().parse::<f64>() {
+                            if kg.is_finite() && kg > 0.0 {
+                                let approx = formatters::format_approx_bags(kg);
+                                txt(ui, &i18n::label_approx_bags(lang, &formatters::format_bags(approx)), 12.0, false, p.text_secondary);
+                            }
+                        }
+                    }
+                    ui.add_space(6.0);
+                    field_row(ui, i18n::field_note_optional(lang), &mut app.rice_note, p);
+                } else {
+                    ui.columns(2, |cols| {
+                        field_row(&mut cols[0], i18n::field_weight_kg(lang), &mut app.rice_kg, p);
+                        field_row(
+                            &mut cols[1],
+                            i18n::field_note_optional(lang),
+                            &mut app.rice_note,
+                            p,
+                        );
+                    });
+                }
 
                 if app.rice_mode == RiceFormMode::IssueOut {
                     if let Ok(req) = app.rice_kg.trim().parse::<f64>() {
@@ -1750,36 +1975,30 @@ impl PaddyStoreApp {
                     RiceFormMode::IssueOut => i18n::save_rice_out_btn(lang),
                 };
                 if primary_btn(ui, btn_label, ui.available_width(), p).clicked() {
-                    match validation::parse_positive_kg(
-                        &app.rice_kg,
-                        i18n::field_weight_kg(lang),
-                        lang,
-                    ) {
-                        Ok(kg) => {
-                            let res = match app.rice_mode {
-                                RiceFormMode::OfferingIn => app.db.add_rice_in(
-                                    &app.rice_date,
-                                    &app.rice_label,
-                                    kg,
-                                    &app.rice_note,
-                                    lang,
-                                ),
-                                RiceFormMode::IssueOut => app.db.add_rice_out(
-                                    &app.rice_date,
-                                    &app.rice_label,
-                                    kg,
-                                    &app.rice_note,
-                                    lang,
-                                ),
-                            };
-                            match res {
-                                Ok(_) => {
-                                    app.rice_kg.clear();
-                                    app.rice_note.clear();
-                                    app.after_mutation(i18n::toast_saved(lang));
-                                }
-                                Err(e) => app.set_toast(e, true),
+                    let res = (|| -> Result<(), String> {
+                        let kg = validation::parse_optional_non_negative_kg(&app.rice_kg, i18n::field_weight_kg(lang), lang)?;
+                        let d_opt = if app.rice_date.trim().is_empty() { None } else { Some(app.rice_date.as_str()) };
+                        match app.rice_mode {
+                            RiceFormMode::OfferingIn => {
+                                let bags = validation::parse_optional_non_negative_bags(&app.rice_bags, i18n::field_bags(lang), lang)?;
+                                let v_opt = if app.rice_variety.trim().is_empty() { None } else { Some(app.rice_variety.as_str()) };
+                                app.db.add_rice_in(d_opt, None, v_opt, kg, bags, &app.rice_note, lang)?;
                             }
+                            RiceFormMode::IssueOut => {
+                                let dest_opt = if app.rice_label.trim().is_empty() { None } else { Some(app.rice_label.as_str()) };
+                                app.db.add_rice_out(d_opt, dest_opt, kg, &app.rice_note, lang)?;
+                            }
+                        }
+                        Ok(())
+                    })();
+                    match res {
+                        Ok(()) => {
+                            app.rice_kg.clear();
+                            app.rice_bags.clear();
+                            app.rice_variety.clear();
+                            app.rice_label.clear();
+                            app.rice_note.clear();
+                            app.after_mutation(i18n::toast_saved(lang));
                         }
                         Err(e) => app.set_toast(e, true),
                     }
@@ -1838,6 +2057,8 @@ impl PaddyStoreApp {
         let draw_form = |app: &mut Self, ui: &mut egui::Ui| {
             card_frame(p).show(ui, |ui| {
                 ui.set_width(ui.available_width());
+                txt(ui, i18n::desc_section_broken(lang), 12.5, false, p.text_secondary);
+                ui.add_space(8.0);
                 ui.columns(2, |cols| {
                     field_row(&mut cols[0], i18n::field_date(lang), &mut app.broken_date, p);
                     field_row(
@@ -1874,25 +2095,20 @@ impl PaddyStoreApp {
                 if primary_btn(ui, i18n::save_broken_out_btn(lang), ui.available_width(), p)
                     .clicked()
                 {
-                    match validation::parse_positive_kg(
-                        &app.broken_kg,
-                        i18n::field_weight_kg(lang),
-                        lang,
-                    ) {
-                        Ok(kg) => match app.db.add_broken_out(
-                            &app.broken_date,
-                            &app.broken_dest,
-                            kg,
-                            &app.broken_note,
-                            lang,
-                        ) {
-                            Ok(_) => {
-                                app.broken_kg.clear();
-                                app.broken_note.clear();
-                                app.after_mutation(i18n::toast_saved(lang));
-                            }
-                            Err(e) => app.set_toast(e, true),
-                        },
+                    let res = (|| -> Result<(), String> {
+                        let kg = validation::parse_optional_non_negative_kg(&app.broken_kg, i18n::field_weight_kg(lang), lang)?;
+                        let d_opt = if app.broken_date.trim().is_empty() { None } else { Some(app.broken_date.as_str()) };
+                        let dest_opt = if app.broken_dest.trim().is_empty() { None } else { Some(app.broken_dest.as_str()) };
+                        app.db.add_broken_out(d_opt, dest_opt, kg, &app.broken_note, lang)?;
+                        Ok(())
+                    })();
+                    match res {
+                        Ok(()) => {
+                            app.broken_dest.clear();
+                            app.broken_kg.clear();
+                            app.broken_note.clear();
+                            app.after_mutation(i18n::toast_saved(lang));
+                        }
                         Err(e) => app.set_toast(e, true),
                     }
                 }
@@ -1950,6 +2166,8 @@ impl PaddyStoreApp {
         let draw_form = |app: &mut Self, ui: &mut egui::Ui| {
             card_frame(p).show(ui, |ui| {
                 ui.set_width(ui.available_width());
+                txt(ui, i18n::desc_section_husk(lang), 12.5, false, p.text_secondary);
+                ui.add_space(8.0);
                 ui.columns(2, |cols| {
                     field_row(&mut cols[0], i18n::field_date(lang), &mut app.husk_date, p);
                     field_row(
@@ -1981,25 +2199,20 @@ impl PaddyStoreApp {
                 if primary_btn(ui, i18n::save_husk_out_btn(lang), ui.available_width(), p)
                     .clicked()
                 {
-                    match validation::parse_positive_bags(
-                        &app.husk_bags,
-                        i18n::field_bags(lang),
-                        lang,
-                    ) {
-                        Ok(bags) => match app.db.add_husk_out(
-                            &app.husk_date,
-                            &app.husk_dest,
-                            bags,
-                            &app.husk_note,
-                            lang,
-                        ) {
-                            Ok(_) => {
-                                app.husk_bags.clear();
-                                app.husk_note.clear();
-                                app.after_mutation(i18n::toast_saved(lang));
-                            }
-                            Err(e) => app.set_toast(e, true),
-                        },
+                    let res = (|| -> Result<(), String> {
+                        let bags = validation::parse_optional_non_negative_bags(&app.husk_bags, i18n::field_bags(lang), lang)?;
+                        let d_opt = if app.husk_date.trim().is_empty() { None } else { Some(app.husk_date.as_str()) };
+                        let dest_opt = if app.husk_dest.trim().is_empty() { None } else { Some(app.husk_dest.as_str()) };
+                        app.db.add_husk_out(d_opt, dest_opt, bags, &app.husk_note, lang)?;
+                        Ok(())
+                    })();
+                    match res {
+                        Ok(()) => {
+                            app.husk_dest.clear();
+                            app.husk_bags.clear();
+                            app.husk_note.clear();
+                            app.after_mutation(i18n::toast_saved(lang));
+                        }
                         Err(e) => app.set_toast(e, true),
                     }
                 }
@@ -2057,14 +2270,68 @@ impl PaddyStoreApp {
         let draw_form = |app: &mut Self, ui: &mut egui::Ui| {
             card_frame(p).show(ui, |ui| {
                 ui.set_width(ui.available_width());
+                txt(ui, i18n::desc_section_milling(lang), 12.5, false, p.text_secondary);
+                ui.add_space(8.0);
                 ui.columns(2, |cols| {
-                    field_row(&mut cols[0], i18n::field_date(lang), &mut app.mill_date, p);
+                    field_row(&mut cols[0], i18n::label_start_date(lang), &mut app.mill_date, p);
+                    field_row(&mut cols[1], i18n::label_end_date(lang), &mut app.mill_end_date, p);
+                });
+                ui.add_space(6.0);
+                ui.columns(2, |cols| {
+                    cols[0].vertical(|ui| {
+                        txt(ui, i18n::field_paddy_variety(lang), 12.0, true, p.text_secondary);
+                        ui.add_space(3.0);
+                        egui::ComboBox::from_id_salt("mill_variety_dd")
+                            .width(ui.available_width())
+                            .selected_text(if app.mill_variety.is_empty() {
+                                "—"
+                            } else {
+                                &app.mill_variety
+                            })
+                            .show_ui(ui, |ui| {
+                                if ui.selectable_label(app.mill_variety.is_empty(), "—").clicked() {
+                                    app.mill_variety.clear();
+                                }
+                                for v in &app.varieties.clone() {
+                                    if ui.selectable_label(app.mill_variety == *v, v).clicked() {
+                                        app.mill_variety = v.clone();
+                                    }
+                                }
+                            });
+                    });
                     field_row(
                         &mut cols[1],
                         i18n::field_note_optional(lang),
                         &mut app.mill_note,
                         p,
                     );
+                });
+                ui.horizontal(|ui| {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut app.new_paddy_variety)
+                            .hint_text(i18n::label_add_new_variety(lang))
+                            .desired_width(180.0),
+                    );
+                    if small_pill_btn(ui, "+", p).clicked() {
+                        let nv = app.new_paddy_variety.trim().to_string();
+                        if !nv.is_empty() {
+                            if !app
+                                .prefs
+                                .custom_paddy_varieties
+                                .iter()
+                                .any(|x| x.eq_ignore_ascii_case(&nv))
+                            {
+                                app.prefs.custom_paddy_varieties.push(nv.clone());
+                                save_prefs(&app.data_dir, &app.prefs);
+                            }
+                            if !app.varieties.iter().any(|x| x.eq_ignore_ascii_case(&nv)) {
+                                app.varieties.push(nv.clone());
+                                app.varieties.sort_by_key(|a| a.to_lowercase());
+                            }
+                            app.mill_variety = nv;
+                            app.new_paddy_variety.clear();
+                        }
+                    }
                 });
                 ui.add_space(6.0);
                 ui.columns(2, |cols| {
@@ -2081,6 +2348,20 @@ impl PaddyStoreApp {
                         p,
                     );
                 });
+                if app.mill_paddy_bags.trim().is_empty() {
+                    if let Ok(kg) = app.mill_paddy_kg.trim().parse::<f64>() {
+                        if kg.is_finite() && kg > 0.0 {
+                            let approx = formatters::format_approx_bags(kg);
+                            txt(
+                                ui,
+                                &i18n::label_approx_bags(lang, &formatters::format_bags(approx)),
+                                12.0,
+                                false,
+                                p.text_secondary,
+                            );
+                        }
+                    }
+                }
                 ui.add_space(6.0);
                 ui.columns(3, |cols| {
                     field_row(
@@ -2102,51 +2383,133 @@ impl PaddyStoreApp {
                         p,
                     );
                 });
+                ui.add_space(6.0);
+                ui.columns(2, |cols| {
+                    field_row(
+                        &mut cols[0],
+                        i18n::label_meter_start(lang),
+                        &mut app.mill_meter_start,
+                        p,
+                    );
+                    field_row(
+                        &mut cols[1],
+                        i18n::label_meter_end(lang),
+                        &mut app.mill_meter_end,
+                        p,
+                    );
+                });
+                if let (Ok(ms), Ok(me)) = (
+                    app.mill_meter_start.trim().parse::<f64>(),
+                    app.mill_meter_end.trim().parse::<f64>(),
+                ) {
+                    if ms.is_finite() && me.is_finite() && ms >= 0.0 && me >= 0.0 {
+                        if me >= ms {
+                            let used = validation::round_kg(me - ms);
+                            txt(
+                                ui,
+                                &format!(
+                                    "{}: {}",
+                                    i18n::summary_meter_units(lang),
+                                    formatters::format_kwh(used)
+                                ),
+                                12.5,
+                                true,
+                                p.accent_green,
+                            );
+                        } else {
+                            txt(
+                                ui,
+                                i18n::err_meter_end_before_start(lang),
+                                12.0,
+                                false,
+                                p.accent_crimson,
+                            );
+                        }
+                    }
+                }
 
                 ui.add_space(10.0);
                 ui.horizontal(|ui| {
                     ui.checkbox(&mut app.mill_service_done, "");
                     txt(ui, i18n::field_service_done(lang), 13.5, false, p.text_primary);
                 });
+                txt(ui, i18n::desc_service_done(lang), 11.5, false, p.text_muted);
                 ui.add_space(12.0);
 
                 if primary_btn(ui, i18n::save_milling_btn(lang), ui.available_width(), p).clicked()
                 {
                     let res = (|| -> Result<(), String> {
-                        let p_kg = validation::parse_positive_kg(
+                        let start_date = validation::parse_optional_date(
+                            &app.mill_date,
+                            i18n::label_start_date(lang),
+                            lang,
+                        )?;
+                        let end_date = validation::parse_optional_date(
+                            &app.mill_end_date,
+                            i18n::label_end_date(lang),
+                            lang,
+                        )?;
+                        if let (Some(s), Some(e)) = (start_date.as_deref(), end_date.as_deref()) {
+                            if e < s {
+                                return Err(i18n::err_end_before_start(lang).to_string());
+                            }
+                        }
+                        let variety = if app.mill_variety.trim().is_empty() {
+                            None
+                        } else {
+                            Some(app.mill_variety.trim())
+                        };
+                        let p_kg = validation::parse_optional_non_negative_kg(
                             &app.mill_paddy_kg,
                             i18n::field_paddy_taken_kg(lang),
                             lang,
                         )?;
-                        let p_bags = validation::parse_positive_bags(
+                        let p_bags = validation::parse_optional_non_negative_bags(
                             &app.mill_paddy_bags,
                             i18n::field_paddy_taken_bags(lang),
                             lang,
                         )?;
-                        let r_kg = validation::parse_positive_kg(
+                        let r_kg = validation::parse_optional_non_negative_kg(
                             &app.mill_rice_kg,
                             i18n::field_rice_produced_kg(lang),
                             lang,
                         )?;
-                        let b_kg = validation::parse_non_negative_kg(
+                        let b_kg = validation::parse_optional_non_negative_kg(
                             &app.mill_broken_kg,
                             i18n::field_broken_produced_kg(lang),
-                            true,
                             lang,
                         )?;
-                        let h_bags = validation::parse_non_negative_bags(
+                        let h_bags = validation::parse_optional_non_negative_bags(
                             &app.mill_husk_bags,
                             i18n::field_husk_produced_bags(lang),
-                            true,
                             lang,
                         )?;
+                        let m_start = validation::parse_optional_meter_reading(
+                            &app.mill_meter_start,
+                            i18n::label_meter_start(lang),
+                            lang,
+                        )?;
+                        let m_end = validation::parse_optional_meter_reading(
+                            &app.mill_meter_end,
+                            i18n::label_meter_end(lang),
+                            lang,
+                        )?;
+                        if let (Some(s), Some(e)) = (m_start, m_end) {
+                            if e < s {
+                                return Err(i18n::err_meter_end_before_start(lang).to_string());
+                            }
+                        }
                         app.db.add_milling(
-                            &app.mill_date,
+                            start_date.as_deref(),
+                            end_date.as_deref(),
+                            variety,
                             p_kg,
                             p_bags,
                             r_kg,
                             b_kg,
                             h_bags,
+                            m_start,
+                            m_end,
                             app.mill_service_done,
                             &app.mill_note,
                             lang,
@@ -2156,11 +2519,15 @@ impl PaddyStoreApp {
 
                     match res {
                         Ok(()) => {
+                            app.mill_end_date.clear();
+                            app.mill_variety.clear();
                             app.mill_paddy_kg.clear();
                             app.mill_paddy_bags.clear();
                             app.mill_rice_kg.clear();
                             app.mill_broken_kg.clear();
                             app.mill_husk_bags.clear();
+                            app.mill_meter_start.clear();
+                            app.mill_meter_end.clear();
                             app.mill_service_done = false;
                             app.mill_note.clear();
                             app.after_mutation(i18n::toast_saved(lang));
@@ -2183,20 +2550,21 @@ impl PaddyStoreApp {
                 ),
             );
             ui.add_space(12.0);
-            if let (Ok(pk), Ok(rk)) = (
-                app.mill_paddy_kg.trim().parse::<f64>(),
-                app.mill_rice_kg.trim().parse::<f64>(),
-            ) {
-                if pk > 0.0 && rk >= 0.0 {
+            if let Ok(pk) = app.mill_paddy_kg.trim().parse::<f64>() {
+                if pk > 0.0 {
                     card_frame(p).show(ui, |ui| {
                         ui.set_width(ui.available_width());
-                        let rec = (rk / pk) * 100.0;
-                        detail_kv(
-                            ui,
-                            i18n::detail_recovery(lang),
-                            &format!("{:.1}%", rec),
-                            p,
-                        );
+                        if let Ok(rk) = app.mill_rice_kg.trim().parse::<f64>() {
+                            if rk >= 0.0 {
+                                let rec = (rk / pk) * 100.0;
+                                detail_kv(
+                                    ui,
+                                    i18n::detail_recovery(lang),
+                                    &format!("{:.1}%", rec),
+                                    p,
+                                );
+                            }
+                        }
                         let next_svc = if app.mill_service_done {
                             0.0
                         } else {
@@ -2246,15 +2614,70 @@ impl PaddyStoreApp {
 
     fn draw_summary(&mut self, ui: &mut egui::Ui, p: &Palette) {
         let lang = self.lang();
+        let nc = i18n::label_not_counted(lang);
+        let fmt_opt_kg_unit = |v: Option<f64>| -> String {
+            match v {
+                Some(x) => formatters::format_kg_unit(x),
+                None => nc.to_string(),
+            }
+        };
+        let fmt_opt_bags = |v: Option<i64>| -> String {
+            match v {
+                Some(x) => i18n::bags_fmt(lang, &formatters::format_bags(x)),
+                None => nc.to_string(),
+            }
+        };
+        let fmt_opt_kg_bags = |kg: Option<f64>, bags: Option<i64>| -> String {
+            let k = match kg {
+                Some(x) => format!("{} kg", formatters::format_kg(x)),
+                None => nc.to_string(),
+            };
+            let b = match bags {
+                Some(x) => i18n::bags_fmt(lang, &formatters::format_bags(x)),
+                None => nc.to_string(),
+            };
+            format!("{} ({})", k, b)
+        };
+        let fmt_opt_kwh = |v: Option<f64>| -> String {
+            match v {
+                Some(x) => formatters::format_kwh(x),
+                None => nc.to_string(),
+            }
+        };
+
         card_frame(p).show(ui, |ui| {
             ui.set_width(ui.available_width());
             let mut changed = false;
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
+                if option_chip(
+                    ui,
+                    i18n::period_today(lang),
+                    self.summary_mode == SummaryMode::Today,
+                    90.0,
+                    p,
+                )
+                .clicked()
+                {
+                    self.summary_mode = SummaryMode::Today;
+                    changed = true;
+                }
+                if option_chip(
+                    ui,
+                    i18n::period_week(lang),
+                    self.summary_mode == SummaryMode::Week,
+                    110.0,
+                    p,
+                )
+                .clicked()
+                {
+                    self.summary_mode = SummaryMode::Week;
+                    changed = true;
+                }
                 if option_chip(
                     ui,
                     i18n::period_monthly(lang),
                     self.summary_mode == SummaryMode::Monthly,
-                    110.0,
+                    100.0,
                     p,
                 )
                 .clicked()
@@ -2266,7 +2689,7 @@ impl PaddyStoreApp {
                     ui,
                     i18n::period_yearly(lang),
                     self.summary_mode == SummaryMode::Yearly,
-                    110.0,
+                    100.0,
                     p,
                 )
                 .clicked()
@@ -2278,6 +2701,12 @@ impl PaddyStoreApp {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if small_pill_btn(ui, ">", p).clicked() {
                         match self.summary_mode {
+                            SummaryMode::Today => {
+                                self.summary_date += ChronoDuration::days(1);
+                            }
+                            SummaryMode::Week => {
+                                self.summary_date += ChronoDuration::days(7);
+                            }
                             SummaryMode::Monthly => {
                                 if self.summary_month == 12 {
                                     self.summary_month = 1;
@@ -2291,6 +2720,19 @@ impl PaddyStoreApp {
                         changed = true;
                     }
                     let label = match self.summary_mode {
+                        SummaryMode::Today => self.summary_date.format("%Y-%m-%d").to_string(),
+                        SummaryMode::Week => {
+                            let days_from_mon =
+                                self.summary_date.weekday().num_days_from_monday() as i64;
+                            let mon = (self.summary_date - ChronoDuration::days(days_from_mon))
+                                .format("%Y-%m-%d")
+                                .to_string();
+                            let sun = (self.summary_date - ChronoDuration::days(days_from_mon)
+                                + ChronoDuration::days(6))
+                            .format("%Y-%m-%d")
+                            .to_string();
+                            formatters::format_date_range(Some(&mon), Some(&sun))
+                        }
                         SummaryMode::Monthly => format!(
                             "{} {}",
                             formatters::month_full(lang, self.summary_month),
@@ -2298,9 +2740,15 @@ impl PaddyStoreApp {
                         ),
                         SummaryMode::Yearly => format!("{}", self.summary_year),
                     };
-                    txt(ui, &label, 16.0, true, p.text_primary);
+                    txt(ui, &label, 15.0, true, p.text_primary);
                     if small_pill_btn(ui, "<", p).clicked() {
                         match self.summary_mode {
+                            SummaryMode::Today => {
+                                self.summary_date -= ChronoDuration::days(1);
+                            }
+                            SummaryMode::Week => {
+                                self.summary_date -= ChronoDuration::days(7);
+                            }
                             SummaryMode::Monthly => {
                                 if self.summary_month == 1 {
                                     self.summary_month = 12;
@@ -2329,21 +2777,17 @@ impl PaddyStoreApp {
                 vec![
                     (
                         i18n::summary_paddy_in(lang),
-                        i18n::stock_kg_bags_fmt(
-                            lang,
-                            &formatters::format_kg(s.paddy_in_kg),
-                            &formatters::format_bags(s.paddy_in_bags),
-                        ),
+                        fmt_opt_kg_bags(s.paddy_in_kg, s.paddy_in_bags),
                     ),
                     (
                         i18n::summary_paddy_milled(lang),
-                        i18n::stock_kg_bags_fmt(
-                            lang,
-                            &formatters::format_kg(s.milling_paddy_kg),
-                            &formatters::format_bags(s.milling_paddy_bags),
-                        ),
+                        fmt_opt_kg_bags(s.milling_paddy_kg, s.milling_paddy_bags),
                     ),
                     (i18n::summary_milling_count(lang), s.milling_count.to_string()),
+                    (
+                        i18n::summary_meter_units(lang),
+                        fmt_opt_kwh(s.milling_units_used),
+                    ),
                     (i18n::summary_service_count(lang), s.service_count.to_string()),
                 ],
             ),
@@ -2353,15 +2797,15 @@ impl PaddyStoreApp {
                 vec![
                     (
                         i18n::summary_rice_milled(lang),
-                        formatters::format_kg_unit(s.milling_rice_kg),
+                        fmt_opt_kg_unit(s.milling_rice_kg),
                     ),
                     (
                         i18n::summary_rice_offering(lang),
-                        formatters::format_kg_unit(s.rice_in_kg),
+                        fmt_opt_kg_unit(s.rice_in_kg),
                     ),
                     (
                         i18n::summary_rice_out(lang),
-                        formatters::format_kg_unit(s.rice_out_kg),
+                        fmt_opt_kg_unit(s.rice_out_kg),
                     ),
                 ],
             ),
@@ -2374,19 +2818,19 @@ impl PaddyStoreApp {
                 vec![
                     (
                         i18n::summary_broken_in(lang),
-                        formatters::format_kg_unit(s.milling_broken_kg),
+                        fmt_opt_kg_unit(s.milling_broken_kg),
                     ),
                     (
                         i18n::summary_broken_out(lang),
-                        formatters::format_kg_unit(s.broken_out_kg),
+                        fmt_opt_kg_unit(s.broken_out_kg),
                     ),
                     (
                         i18n::summary_husk_in(lang),
-                        i18n::bags_fmt(lang, &formatters::format_bags(s.milling_husk_bags)),
+                        fmt_opt_bags(s.milling_husk_bags),
                     ),
                     (
                         i18n::summary_husk_out(lang),
-                        i18n::bags_fmt(lang, &formatters::format_bags(s.husk_out_bags)),
+                        fmt_opt_bags(s.husk_out_bags),
                     ),
                 ],
             ),
@@ -2408,6 +2852,35 @@ impl PaddyStoreApp {
                 summary_group_card(ui, title, *color, rows, p);
                 ui.add_space(10.0);
             }
+        }
+
+        if !s.milling_sessions.is_empty() {
+            ui.add_space(14.0);
+            card_frame(p).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                txt(ui, i18n::section_title(lang, Section::Milling), 14.5, true, p.accent_gold);
+                ui.add_space(6.0);
+                for m in &s.milling_sessions {
+                    let range = formatters::format_date_range(m.date.as_deref(), m.end_date.as_deref());
+                    let var = m.variety.as_deref().filter(|v| !v.is_empty()).unwrap_or("");
+                    let title = if var.is_empty() {
+                        range
+                    } else {
+                        format!("{} · {}", range, var)
+                    };
+                    let units = m
+                        .units_used()
+                        .map(formatters::format_kwh)
+                        .unwrap_or_else(|| nc.to_string());
+                    let val = format!(
+                        "{} → {} ({})",
+                        fmt_opt_kg_unit(m.paddy_kg),
+                        fmt_opt_kg_unit(m.rice_kg),
+                        units
+                    );
+                    detail_kv(ui, &title, &val, p);
+                }
+            });
         }
     }
 
@@ -2869,29 +3342,32 @@ impl PaddyStoreApp {
                                 dlg.commodity,
                                 Commodity::Paddy | Commodity::Rice | Commodity::Broken
                             ) {
-                                Some(validation::parse_non_negative_kg(
+                                validation::parse_optional_non_negative_kg(
                                     &dlg.kg_input,
                                     i18n::field_counted_kg(lang),
-                                    false,
                                     lang,
-                                )?)
+                                )?
                             } else {
                                 None
                             };
                             let new_bags =
                                 if matches!(dlg.commodity, Commodity::Paddy | Commodity::Husk) {
-                                    Some(validation::parse_non_negative_bags(
+                                    validation::parse_optional_non_negative_bags(
                                         &dlg.bags_input,
                                         i18n::field_counted_bags(lang),
-                                        false,
                                         lang,
-                                    )?)
+                                    )?
                                 } else {
                                     None
                                 };
+                            let date_opt = if dlg.date.trim().is_empty() {
+                                None
+                            } else {
+                                Some(dlg.date.as_str())
+                            };
                             self.db.correct_stock(
                                 dlg.commodity,
-                                &dlg.date,
+                                date_opt,
                                 new_kg,
                                 new_bags,
                                 &dlg.note,
@@ -2919,6 +3395,7 @@ impl PaddyStoreApp {
             return;
         };
         let lang = self.lang();
+        let nc = i18n::label_not_counted(lang);
         let mut keep_open = true;
 
         match &modal {
@@ -2932,7 +3409,12 @@ impl PaddyStoreApp {
                     .show(ctx, |ui| {
                         txt(ui, i18n::detail_entry_title(lang), 16.0, true, p.text_primary);
                         ui.add_space(6.0);
-                        detail_kv(ui, i18n::detail_date(lang), &entry.date, p);
+                        detail_kv(
+                            ui,
+                            i18n::detail_date(lang),
+                            entry.date.as_deref().unwrap_or("—"),
+                            p,
+                        );
                         detail_kv(ui, i18n::detail_type(lang), i18n::kind_label(lang, entry.kind), p);
                         detail_kv(
                             ui,
@@ -2940,24 +3422,25 @@ impl PaddyStoreApp {
                             i18n::commodity_label(lang, entry.commodity),
                             p,
                         );
-                        if entry.delta_kg.abs() > validation::EPSILON {
-                            detail_kv(
-                                ui,
-                                i18n::detail_weight(lang),
-                                &formatters::format_signed_kg_unit(entry.delta_kg),
-                                p,
-                            );
+                        if let Some(kg) = entry.delta_kg {
+                            if kg.abs() > validation::EPSILON {
+                                detail_kv(
+                                    ui,
+                                    i18n::detail_weight(lang),
+                                    &formatters::format_signed_kg_unit(kg),
+                                    p,
+                                );
+                            }
                         }
-                        if entry.delta_bags != 0 {
-                            detail_kv(
-                                ui,
-                                i18n::detail_bags_label(lang),
-                                &i18n::bags_fmt(
-                                    lang,
-                                    &formatters::format_signed_bags(entry.delta_bags),
-                                ),
-                                p,
-                            );
+                        if let Some(bags) = entry.delta_bags {
+                            if bags != 0 {
+                                detail_kv(
+                                    ui,
+                                    i18n::detail_bags_label(lang),
+                                    &i18n::bags_fmt(lang, &formatters::format_signed_bags(bags)),
+                                    p,
+                                );
+                            }
                         }
                         if let Some(v) = entry.variety.as_deref().or(entry.destination.as_deref())
                         {
@@ -3018,51 +3501,89 @@ impl PaddyStoreApp {
             }
             DetailModal::Milling(detail) => {
                 let m = &detail.milling;
+                let range = formatters::format_date_range(m.date.as_deref(), m.end_date.as_deref());
+                let paddy_str = format!(
+                    "{} ({})",
+                    m.paddy_kg
+                        .map(formatters::format_kg_unit)
+                        .unwrap_or_else(|| nc.to_string()),
+                    m.paddy_bags
+                        .map(|b| i18n::bags_fmt(lang, &formatters::format_bags(b)))
+                        .unwrap_or_else(|| nc.to_string()),
+                );
                 egui::Window::new(i18n::detail_milling_title(lang))
                     .collapsible(false)
                     .resizable(false)
                     .title_bar(false)
                     .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
-                    .fixed_size(Vec2::new(430.0, 360.0))
+                    .fixed_size(Vec2::new(470.0, 420.0))
                     .show(ctx, |ui| {
                         txt(ui, i18n::detail_milling_title(lang), 16.0, true, p.text_primary);
                         ui.add_space(6.0);
-                        detail_kv(ui, i18n::detail_date(lang), &m.date, p);
-                        detail_kv(
-                            ui,
-                            i18n::field_paddy_taken_kg(lang),
-                            &i18n::stock_kg_bags_fmt(
-                                lang,
-                                &formatters::format_kg(m.paddy_kg),
-                                &formatters::format_bags(m.paddy_bags),
-                            ),
-                            p,
-                        );
+                        detail_kv(ui, i18n::detail_date(lang), &range, p);
+                        if let Some(v) = m.variety.as_deref() {
+                            if !v.is_empty() {
+                                detail_kv(ui, i18n::field_paddy_variety(lang), v, p);
+                            }
+                        }
+                        detail_kv(ui, i18n::field_paddy_taken_kg(lang), &paddy_str, p);
                         detail_kv(
                             ui,
                             i18n::field_rice_produced_kg(lang),
-                            &formatters::format_kg_unit(m.rice_kg),
+                            &m.rice_kg
+                                .map(formatters::format_kg_unit)
+                                .unwrap_or_else(|| nc.to_string()),
                             p,
                         );
                         detail_kv(
                             ui,
                             i18n::field_broken_produced_kg(lang),
-                            &formatters::format_kg_unit(m.broken_kg),
+                            &m.broken_kg
+                                .map(formatters::format_kg_unit)
+                                .unwrap_or_else(|| nc.to_string()),
                             p,
                         );
                         detail_kv(
                             ui,
                             i18n::field_husk_produced_bags(lang),
-                            &i18n::bags_fmt(lang, &formatters::format_bags(m.husk_bags)),
+                            &m.husk_bags
+                                .map(|b| i18n::bags_fmt(lang, &formatters::format_bags(b)))
+                                .unwrap_or_else(|| nc.to_string()),
                             p,
                         );
-                        if m.paddy_kg > 0.0 {
+                        if m.meter_start.is_some() || m.meter_end.is_some() {
+                            let ms = m
+                                .meter_start
+                                .map(formatters::format_kwh)
+                                .unwrap_or_else(|| "—".to_string());
+                            let me = m
+                                .meter_end
+                                .map(formatters::format_kwh)
+                                .unwrap_or_else(|| "—".to_string());
                             detail_kv(
                                 ui,
-                                i18n::detail_recovery(lang),
-                                &format!("{:.1}%", (m.rice_kg / m.paddy_kg) * 100.0),
+                                i18n::summary_meter_units(lang),
+                                &match m.units_used() {
+                                    Some(u) => format!(
+                                        "{} ({} → {})",
+                                        formatters::format_kwh(u),
+                                        ms,
+                                        me
+                                    ),
+                                    None => format!("{} → {}", ms, me),
+                                },
                                 p,
                             );
+                        }
+                        if let (Some(pk), Some(rk)) = (m.paddy_kg, m.rice_kg) {
+                            if pk > 0.0 {
+                                detail_kv(
+                                    ui,
+                                    i18n::detail_recovery(lang),
+                                    &format!("{:.1}%", (rk / pk) * 100.0),
+                                    p,
+                                );
+                            }
                         }
                         if m.service_done {
                             detail_kv(
@@ -3087,13 +3608,54 @@ impl PaddyStoreApp {
                         }
                         ui.add_space(10.0);
                         if self.is_editor {
-                            ui.columns(2, |cols| {
+                            ui.columns(3, |cols| {
                                 if secondary_btn(&mut cols[0], i18n::close_label(lang), 0.0, p)
                                     .clicked()
                                 {
                                     keep_open = false;
                                 }
-                                if danger_btn(&mut cols[1], i18n::delete_btn(lang), 0.0, p)
+                                if primary_btn(&mut cols[1], i18n::btn_edit_milling(lang), 0.0, p)
+                                    .clicked()
+                                {
+                                    self.edit_milling = Some(EditMillingState {
+                                        id: m.id,
+                                        start_date: m.date.clone().unwrap_or_default(),
+                                        end_date: m.end_date.clone().unwrap_or_default(),
+                                        variety: m.variety.clone().unwrap_or_default(),
+                                        paddy_kg: m
+                                            .paddy_kg
+                                            .map(formatters::format_plain_kg_input)
+                                            .unwrap_or_default(),
+                                        paddy_bags: m
+                                            .paddy_bags
+                                            .map(|b| b.to_string())
+                                            .unwrap_or_default(),
+                                        rice_kg: m
+                                            .rice_kg
+                                            .map(formatters::format_plain_kg_input)
+                                            .unwrap_or_default(),
+                                        broken_kg: m
+                                            .broken_kg
+                                            .map(formatters::format_plain_kg_input)
+                                            .unwrap_or_default(),
+                                        husk_bags: m
+                                            .husk_bags
+                                            .map(|b| b.to_string())
+                                            .unwrap_or_default(),
+                                        meter_start: m
+                                            .meter_start
+                                            .map(formatters::format_plain_kg_input)
+                                            .unwrap_or_default(),
+                                        meter_end: m
+                                            .meter_end
+                                            .map(formatters::format_plain_kg_input)
+                                            .unwrap_or_default(),
+                                        service_done: m.service_done,
+                                        error: None,
+                                    });
+                                    keep_open = false;
+                                }
+                                if danger_btn(&mut cols[2], i18n::delete_btn(lang), 0.0, p)
                                     .clicked()
                                 {
                                     match self.db.delete_milling(m.id, lang) {
@@ -3118,6 +3680,253 @@ impl PaddyStoreApp {
             self.detail_modal = Some(modal);
         } else {
             self.detail_error = None;
+        }
+    }
+
+    fn draw_edit_milling_modal(&mut self, ctx: &egui::Context, p: &Palette) {
+        let Some(mut dlg) = self.edit_milling.take() else {
+            return;
+        };
+        let lang = self.lang();
+        let mut keep_open = true;
+
+        egui::Window::new(i18n::btn_edit_milling(lang))
+            .collapsible(false)
+            .resizable(false)
+            .title_bar(false)
+            .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+            .fixed_size(Vec2::new(500.0, 500.0))
+            .show(ctx, |ui| {
+                txt(ui, i18n::btn_edit_milling(lang), 16.0, true, p.text_primary);
+                txt(ui, i18n::desc_section_milling(lang), 11.5, false, p.text_secondary);
+                ui.add_space(6.0);
+                ui.columns(2, |cols| {
+                    field_row(&mut cols[0], i18n::label_start_date(lang), &mut dlg.start_date, p);
+                    field_row(&mut cols[1], i18n::label_end_date(lang), &mut dlg.end_date, p);
+                });
+                ui.add_space(4.0);
+                txt(ui, i18n::field_paddy_variety(lang), 12.0, true, p.text_secondary);
+                ui.add_space(2.0);
+                egui::ComboBox::from_id_salt("edit_mill_variety_dd")
+                    .width(ui.available_width())
+                    .selected_text(if dlg.variety.is_empty() {
+                        "—"
+                    } else {
+                        &dlg.variety
+                    })
+                    .show_ui(ui, |ui| {
+                        if ui.selectable_label(dlg.variety.is_empty(), "—").clicked() {
+                            dlg.variety.clear();
+                        }
+                        for v in &self.varieties.clone() {
+                            if ui.selectable_label(dlg.variety == *v, v).clicked() {
+                                dlg.variety = v.clone();
+                            }
+                        }
+                    });
+                ui.add_space(6.0);
+                ui.columns(2, |cols| {
+                    field_row(
+                        &mut cols[0],
+                        i18n::field_paddy_taken_kg(lang),
+                        &mut dlg.paddy_kg,
+                        p,
+                    );
+                    field_row(
+                        &mut cols[1],
+                        i18n::field_paddy_taken_bags(lang),
+                        &mut dlg.paddy_bags,
+                        p,
+                    );
+                });
+                if dlg.paddy_bags.trim().is_empty() {
+                    if let Ok(kg) = dlg.paddy_kg.trim().parse::<f64>() {
+                        if kg.is_finite() && kg > 0.0 {
+                            let approx = formatters::format_approx_bags(kg);
+                            txt(
+                                ui,
+                                &i18n::label_approx_bags(lang, &formatters::format_bags(approx)),
+                                11.5,
+                                false,
+                                p.text_secondary,
+                            );
+                        }
+                    }
+                }
+                ui.add_space(4.0);
+                ui.columns(3, |cols| {
+                    field_row(
+                        &mut cols[0],
+                        i18n::field_rice_produced_kg(lang),
+                        &mut dlg.rice_kg,
+                        p,
+                    );
+                    field_row(
+                        &mut cols[1],
+                        i18n::field_broken_produced_kg(lang),
+                        &mut dlg.broken_kg,
+                        p,
+                    );
+                    field_row(
+                        &mut cols[2],
+                        i18n::field_husk_produced_bags(lang),
+                        &mut dlg.husk_bags,
+                        p,
+                    );
+                });
+                ui.add_space(4.0);
+                ui.columns(2, |cols| {
+                    field_row(
+                        &mut cols[0],
+                        i18n::label_meter_start(lang),
+                        &mut dlg.meter_start,
+                        p,
+                    );
+                    field_row(
+                        &mut cols[1],
+                        i18n::label_meter_end(lang),
+                        &mut dlg.meter_end,
+                        p,
+                    );
+                });
+                if let (Ok(ms), Ok(me)) = (
+                    dlg.meter_start.trim().parse::<f64>(),
+                    dlg.meter_end.trim().parse::<f64>(),
+                ) {
+                    if ms.is_finite() && me.is_finite() && ms >= 0.0 && me >= 0.0 {
+                        if me >= ms {
+                            txt(
+                                ui,
+                                &format!(
+                                    "{}: {}",
+                                    i18n::summary_meter_units(lang),
+                                    formatters::format_kwh(validation::round_kg(me - ms))
+                                ),
+                                12.0,
+                                true,
+                                p.accent_green,
+                            );
+                        } else {
+                            txt(
+                                ui,
+                                i18n::err_meter_end_before_start(lang),
+                                12.0,
+                                false,
+                                p.accent_crimson,
+                            );
+                        }
+                    }
+                }
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    ui.checkbox(&mut dlg.service_done, "");
+                    txt(ui, i18n::field_service_done(lang), 13.0, false, p.text_primary);
+                });
+                txt(ui, i18n::desc_service_done(lang), 11.0, false, p.text_muted);
+
+                if let Some(err) = &dlg.error {
+                    ui.add_space(4.0);
+                    txt(ui, err, 12.0, false, p.accent_crimson);
+                }
+                ui.add_space(10.0);
+                ui.columns(2, |cols| {
+                    if secondary_btn(&mut cols[0], i18n::cancel_btn(lang), 0.0, p).clicked() {
+                        keep_open = false;
+                    }
+                    if primary_btn(&mut cols[1], i18n::btn_save_changes(lang), 0.0, p).clicked() {
+                        let res = (|| -> Result<(), String> {
+                            let start_date = validation::parse_optional_date(
+                                &dlg.start_date,
+                                i18n::label_start_date(lang),
+                                lang,
+                            )?;
+                            let end_date = validation::parse_optional_date(
+                                &dlg.end_date,
+                                i18n::label_end_date(lang),
+                                lang,
+                            )?;
+                            if let (Some(s), Some(e)) =
+                                (start_date.as_deref(), end_date.as_deref())
+                            {
+                                if e < s {
+                                    return Err(i18n::err_end_before_start(lang).to_string());
+                                }
+                            }
+                            let variety = if dlg.variety.trim().is_empty() {
+                                None
+                            } else {
+                                Some(dlg.variety.trim())
+                            };
+                            let p_kg = validation::parse_optional_non_negative_kg(
+                                &dlg.paddy_kg,
+                                i18n::field_paddy_taken_kg(lang),
+                                lang,
+                            )?;
+                            let p_bags = validation::parse_optional_non_negative_bags(
+                                &dlg.paddy_bags,
+                                i18n::field_paddy_taken_bags(lang),
+                                lang,
+                            )?;
+                            let r_kg = validation::parse_optional_non_negative_kg(
+                                &dlg.rice_kg,
+                                i18n::field_rice_produced_kg(lang),
+                                lang,
+                            )?;
+                            let b_kg = validation::parse_optional_non_negative_kg(
+                                &dlg.broken_kg,
+                                i18n::field_broken_produced_kg(lang),
+                                lang,
+                            )?;
+                            let h_bags = validation::parse_optional_non_negative_bags(
+                                &dlg.husk_bags,
+                                i18n::field_husk_produced_bags(lang),
+                                lang,
+                            )?;
+                            let m_start = validation::parse_optional_meter_reading(
+                                &dlg.meter_start,
+                                i18n::label_meter_start(lang),
+                                lang,
+                            )?;
+                            let m_end = validation::parse_optional_meter_reading(
+                                &dlg.meter_end,
+                                i18n::label_meter_end(lang),
+                                lang,
+                            )?;
+                            if let (Some(s), Some(e)) = (m_start, m_end) {
+                                if e < s {
+                                    return Err(i18n::err_meter_end_before_start(lang).to_string());
+                                }
+                            }
+                            self.db.update_milling(
+                                dlg.id,
+                                start_date.as_deref(),
+                                end_date.as_deref(),
+                                variety,
+                                p_kg,
+                                p_bags,
+                                r_kg,
+                                b_kg,
+                                h_bags,
+                                m_start,
+                                m_end,
+                                dlg.service_done,
+                                lang,
+                            )?;
+                            Ok(())
+                        })();
+                        match res {
+                            Ok(()) => {
+                                keep_open = false;
+                                self.after_mutation(i18n::toast_milling_updated(lang));
+                            }
+                            Err(e) => dlg.error = Some(e),
+                        }
+                    }
+                });
+            });
+
+        if keep_open {
+            self.edit_milling = Some(dlg);
         }
     }
 
@@ -3307,9 +4116,13 @@ fn matches_filter(item: &HistoryItem, filter: HistoryFilter) -> bool {
 
 fn matches_search(item: &HistoryItem, q: &str) -> bool {
     match item {
-        HistoryItem::Milling { milling, .. } => milling.date.to_lowercase().contains(q),
+        HistoryItem::Milling { milling, .. } => {
+            milling.date.as_deref().unwrap_or("").to_lowercase().contains(q)
+                || milling.end_date.as_deref().unwrap_or("").to_lowercase().contains(q)
+                || milling.variety.as_deref().unwrap_or("").to_lowercase().contains(q)
+        }
         HistoryItem::Ledger(e) => {
-            e.date.to_lowercase().contains(q)
+            e.date.as_deref().unwrap_or("").to_lowercase().contains(q)
                 || e.variety.as_deref().unwrap_or("").to_lowercase().contains(q)
                 || e.destination.as_deref().unwrap_or("").to_lowercase().contains(q)
                 || e.donor_name.as_deref().unwrap_or("").to_lowercase().contains(q)

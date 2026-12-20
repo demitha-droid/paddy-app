@@ -124,4 +124,22 @@ object Formatters {
             .atZone(ZoneId.systemDefault())
             .format(timestampFormatter)
     }
+
+    fun formatDateRange(startDate: String?, endDate: String?): String {
+        val s = startDate?.trim().orEmpty()
+        val e = endDate?.trim().orEmpty()
+        return when {
+            s.isEmpty() && e.isEmpty() -> "—"
+            s.isEmpty() -> e
+            e.isEmpty() || s == e -> s
+            else -> "$s – $e"
+        }
+    }
+
+    fun formatApproxBags(kg: Double): Long {
+        val clean = Validation.roundKg(kg)
+        return if (clean <= 0.0) 0L else kotlin.math.round(clean / 50.0).toLong()
+    }
+
+    fun formatKwh(kwh: Double): String = "${formatKg(kwh)} kWh"
 }

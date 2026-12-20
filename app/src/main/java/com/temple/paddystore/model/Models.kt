@@ -69,13 +69,14 @@ data class StockBalances(
 
 /**
  * One row from the SQLite `ledger` table.
+ * Numeric and date fields are nullable so uncounted/blank entries stay blank rather than 0.
  */
 data class LedgerEntry(
     val id: Long,
-    val date: String,
+    val date: String?,
     val commodity: Commodity,
-    val deltaKg: Double,
-    val deltaBags: Long,
+    val deltaKg: Double?,
+    val deltaBags: Long?,
     val kind: LedgerKind,
     val variety: String?,
     val harvestDate: String?,
@@ -89,17 +90,37 @@ data class LedgerEntry(
 
 /**
  * One row from the SQLite `milling` table.
+ * A milling session spans start date (`date`) through optional `endDate`.
+ * All quantity, variety, and kWh meter reading fields are nullable so outcomes can be entered in parts.
  */
 data class MillingRecord(
     val id: Long,
-    val date: String,
-    val paddyKg: Double,
-    val paddyBags: Long,
-    val riceKg: Double,
-    val brokenKg: Double,
-    val huskBags: Long,
-    val serviceDone: Boolean
-)
+    val date: String?,
+    val paddyKg: Double?,
+    val paddyBags: Long?,
+    val riceKg: Double?,
+    val brokenKg: Double?,
+    val huskBags: Long?,
+    val serviceDone: Boolean,
+    val endDate: String? = null,
+    val variety: String? = null,
+    val meterStart: Double? = null,
+    val meterEnd: Double? = null
+) {
+    /**
+     * Computed kWh units used (end - start) when both readings are entered and valid.
+     */
+    val unitsUsed: Double?
+        get() {
+            val s = meterStart ?: return null
+            val e = meterEnd ?: return null
+            return if (e >= s) {
+                ((e - s) * 1000.0).toLong().let { Math.round((e - s) * 1000.0) / 1000.0 }
+            } else {
+                null
+            }
+        }
+}
 
 /**
  * Detailed view model for a single milling event including service counter context.
@@ -121,7 +142,7 @@ sealed class HistoryItem {
     data class LedgerItem(
         val entry: LedgerEntry
     ) : HistoryItem() {
-        override val sortDate: String get() = entry.date
+        override val sortDate: String get() = entry.date ?: ""
         override val sortSeq: Long get() = entry.id
     }
 
@@ -129,34 +150,37 @@ sealed class HistoryItem {
         val milling: MillingRecord,
         val maxLedgerId: Long
     ) : HistoryItem() {
-        override val sortDate: String get() = milling.date
+        override val sortDate: String get() = milling.date ?: ""
         override val sortSeq: Long get() = maxLedgerId
     }
 }
 
 /**
- * Aggregated monthly or yearly figures for Summary and plain-text Report.
+ * Aggregated period figures for Summary and plain-text Report.
+ * Nullable totals preserve the distinction between 0 and "not counted" (no counted entries).
  */
 data class PeriodSummary(
     val startDate: String,
     val endDate: String,
-    val paddyInKg: Double,
-    val paddyInBags: Long,
-    val riceInKg: Double,
-    val riceInBags: Long,
-    val riceOutKg: Double,
-    val brokenProducedKg: Double,
-    val brokenOutKg: Double,
-    val huskOutBags: Long,
+    val paddyInKg: Double?,
+    val paddyInBags: Long?,
+    val riceInKg: Double?,
+    val riceInBags: Long?,
+    val riceOutKg: Double?,
+    val brokenProducedKg: Double?,
+    val brokenOutKg: Double?,
+    val huskOutBags: Long?,
     val millingCount: Long,
-    val millingPaddyKg: Double,
-    val millingPaddyBags: Long,
-    val millingRiceKg: Double,
-    val millingBrokenKg: Double,
-    val millingHuskBags: Long,
+    val millingPaddyKg: Double?,
+    val millingPaddyBags: Long?,
+    val millingRiceKg: Double?,
+    val millingBrokenKg: Double?,
+    val millingHuskBags: Long?,
+    val millingUnitsUsed: Double?,
     val serviceCount: Long,
     val balances: StockBalances,
-    val milledSinceLastServiceKg: Double
+    val milledSinceLastServiceKg: Double,
+    val millingSessions: List<MillingRecord> = emptyList()
 )
 
 /**

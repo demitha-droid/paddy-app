@@ -18,6 +18,7 @@ object Validation {
     const val MAX_KG: Double = 1_000_000.0
     const val MAX_TONS: Double = 1_000.0
     const val MAX_BAGS: Long = 100_000L
+    const val MAX_KWH: Double = 10_000_000.0
     const val EPSILON: Double = 1e-6
 
     private val strictIsoDate: DateTimeFormatter =
@@ -211,6 +212,68 @@ object Validation {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return null
         return if (trimmed.length <= maxLen) trimmed else trimmed.substring(0, maxLen)
+    }
+
+    fun parseOptionalDate(raw: String, label: String, context: Context? = null): ParseResult<String?> {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ParseResult.Ok(null)
+        return when (val r = parseDate(trimmed, label, context)) {
+            is ParseResult.Ok -> ParseResult.Ok(r.value)
+            is ParseResult.Err -> r
+        }
+    }
+
+    fun parseOptionalNonNegativeWeight(
+        raw: String,
+        label: String,
+        unit: WeightUnit,
+        context: Context? = null
+    ): ParseResult<Double?> {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ParseResult.Ok(null)
+        return when (val r = parseNonNegativeWeight(trimmed, label, unit, allowEmptyAsZero = false, context = context)) {
+            is ParseResult.Ok -> ParseResult.Ok(r.value)
+            is ParseResult.Err -> r
+        }
+    }
+
+    fun parseOptionalNonNegativeBags(
+        raw: String,
+        label: String,
+        context: Context? = null
+    ): ParseResult<Long?> {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ParseResult.Ok(null)
+        return when (val r = parseNonNegativeBags(trimmed, label, allowEmptyAsZero = false, context = context)) {
+            is ParseResult.Ok -> ParseResult.Ok(r.value)
+            is ParseResult.Err -> r
+        }
+    }
+
+    fun parseOptionalMeterReading(
+        raw: String,
+        label: String,
+        context: Context? = null
+    ): ParseResult<Double?> {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ParseResult.Ok(null)
+        val parsed = trimmed.toDoubleOrNull()
+            ?: return ParseResult.Err(msg(context, R.string.err_valid_number, "$label must be a valid number.", label))
+        if (!parsed.isFinite()) {
+            return ParseResult.Err(msg(context, R.string.err_valid_number, "$label must be a valid number.", label))
+        }
+        if (parsed < 0.0) {
+            return ParseResult.Err(msg(context, R.string.err_negative, "$label cannot be negative.", label))
+        }
+        if (parsed > MAX_KWH + EPSILON) {
+            val maxStr = Formatters.formatKg(MAX_KWH)
+            return ParseResult.Err(msg(context, R.string.err_max_kwh, "$label cannot exceed $maxStr kWh.", label, maxStr))
+        }
+        val dotIdx = trimmed.indexOf('.')
+        if (dotIdx >= 0 && trimmed.length - dotIdx - 1 > 3) {
+            return ParseResult.Err(msg(context, R.string.err_decimal_places, "$label can have at most 3 decimal places.", label))
+        }
+        return ParseResult.Ok(roundKg(parsed))
     }
 
     private fun msg(context: Context?, resId: Int, fallback: String, vararg args: Any): String {

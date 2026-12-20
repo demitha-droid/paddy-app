@@ -55,9 +55,10 @@ class LedgerEntryAdapter(
         val item = getItem(position)
         val ctx = holder.itemView.context
 
-        holder.title.text = "${item.date} · ${item.kind.label(ctx)}"
+        holder.title.text = "${item.date ?: "—"} · ${item.kind.label(ctx)}"
         holder.delta.text = formatLedgerDelta(ctx, item)
-        val isPositive = item.deltaKg > 0.0 || (item.deltaKg == 0.0 && item.deltaBags > 0L)
+        val isPositive = (item.deltaKg ?: 0.0) > 0.0 ||
+            ((item.deltaKg ?: 0.0) == 0.0 && (item.deltaBags ?: 0L) > 0L)
         val colorAttr = if (isPositive) R.attr.psDeltaPositive else R.attr.psDeltaNegative
         holder.delta.setTextColor(ThemeHelper.resolveColor(ctx, colorAttr))
 
@@ -85,17 +86,22 @@ class LedgerEntryAdapter(
         fun formatLedgerDelta(ctx: Context, e: LedgerEntry): String {
             val unit = LocaleHelper.getWeightUnit(ctx)
             val bags = ctx.getString(R.string.unit_bags)
+            val dash = ctx.getString(R.string.label_not_counted)
             return when (e.commodity) {
-                Commodity.PADDY ->
-                    "${Formatters.formatSignedWeightWithUnit(e.deltaKg, unit, ctx)} (${Formatters.formatSignedBags(e.deltaBags)} $bags)"
+                Commodity.PADDY -> {
+                    val kgPart = e.deltaKg?.let { Formatters.formatSignedWeightWithUnit(it, unit, ctx) } ?: dash
+                    val bagsPart = e.deltaBags?.let { "${Formatters.formatSignedBags(it)} $bags" } ?: dash
+                    "$kgPart ($bagsPart)"
+                }
                 Commodity.RICE -> {
-                    val bagsPart = if (e.deltaBags != 0L) {
+                    val kgPart = e.deltaKg?.let { Formatters.formatSignedWeightWithUnit(it, unit, ctx) } ?: dash
+                    val bagsPart = if (e.deltaBags != null && e.deltaBags != 0L) {
                         " (${Formatters.formatSignedBags(e.deltaBags)} $bags)"
                     } else ""
-                    "${Formatters.formatSignedWeightWithUnit(e.deltaKg, unit, ctx)}$bagsPart"
+                    "$kgPart$bagsPart"
                 }
-                Commodity.BROKEN -> Formatters.formatSignedWeightWithUnit(e.deltaKg, unit, ctx)
-                Commodity.HUSK -> "${Formatters.formatSignedBags(e.deltaBags)} $bags"
+                Commodity.BROKEN -> e.deltaKg?.let { Formatters.formatSignedWeightWithUnit(it, unit, ctx) } ?: dash
+                Commodity.HUSK -> e.deltaBags?.let { "${Formatters.formatSignedBags(it)} $bags" } ?: dash
             }
         }
 
@@ -135,20 +141,22 @@ class MillingEntryAdapter(
         val m = getItem(position)
         val ctx = holder.itemView.context
         val unit = LocaleHelper.getWeightUnit(ctx)
+        val notCounted = ctx.getString(R.string.label_not_counted)
+        val bagsWord = ctx.getString(R.string.unit_bags)
 
-        holder.date.text = m.date
+        val range = Formatters.formatDateRange(m.date, m.endDate)
+        holder.date.text = if (!m.variety.isNullOrBlank()) "$range · ${m.variety}" else range
         holder.badge.visibility = if (m.serviceDone) View.VISIBLE else View.GONE
-        holder.input.text = ctx.getString(
-            R.string.milling_row_input,
-            Formatters.formatWeightWithUnit(m.paddyKg, unit, ctx),
-            Formatters.formatBags(m.paddyBags)
-        )
-        holder.output.text = ctx.getString(
-            R.string.milling_row_output,
-            Formatters.formatWeightWithUnit(m.riceKg, unit, ctx),
-            Formatters.formatWeightWithUnit(m.brokenKg, unit, ctx),
-            Formatters.formatBags(m.huskBags)
-        )
+
+        val pKg = m.paddyKg?.let { Formatters.formatWeightWithUnit(it, unit, ctx) } ?: notCounted
+        val pBags = m.paddyBags?.let { "${Formatters.formatBags(it)} $bagsWord" } ?: notCounted
+        holder.input.text = ctx.getString(R.string.milling_row_range_input, range, pKg, pBags)
+
+        val rKg = m.riceKg?.let { Formatters.formatWeightWithUnit(it, unit, ctx) } ?: notCounted
+        val bKg = m.brokenKg?.let { Formatters.formatWeightWithUnit(it, unit, ctx) } ?: notCounted
+        val hBags = m.huskBags?.let { "${Formatters.formatBags(it)} $bagsWord" } ?: notCounted
+        val unitsTag = m.unitsUsed?.let { " · ${Formatters.formatKwh(it)}" } ?: ""
+        holder.output.text = ctx.getString(R.string.milling_row_range_output, rKg, bKg, hBags, unitsTag)
 
         holder.itemView.setOnClickListener { onClick(m) }
         holder.itemView.setOnLongClickListener {
@@ -211,38 +219,79 @@ class HistoryAdapter(
 
         fun formatSingleLine(ctx: Context, item: HistoryItem): String {
             val unit = LocaleHelper.getWeightUnit(ctx)
+            val notCounted = ctx.getString(R.string.label_not_counted)
+            val bagsWord = ctx.getString(R.string.unit_bags)
+            fun fmtW(v: Double?): String = v?.let { Formatters.formatWeightWithUnit(it, unit, ctx) } ?: notCounted
+            fun fmtB(v: Long?): String = v?.let { "${Formatters.formatBags(it)} $bagsWord" } ?: notCounted
+
             return when (item) {
                 is HistoryItem.MillingItem -> {
                     val m = item.milling
+                    val range = Formatters.formatDateRange(m.date, m.endDate)
+                    val varTag = if (!m.variety.isNullOrBlank()) " (${m.variety})" else ""
+                    val unitsTag = m.unitsUsed?.let { " · ${Formatters.formatKwh(it)}" } ?: ""
                     val svc = if (m.serviceDone) ctx.getString(R.string.history_serviced_tag) else ""
                     ctx.getString(
-                        R.string.history_milling_line,
-                        m.date,
-                        Formatters.formatWeightWithUnit(m.paddyKg, unit, ctx),
-                        Formatters.formatBags(m.paddyBags),
-                        Formatters.formatWeightWithUnit(m.riceKg, unit, ctx),
-                        Formatters.formatWeightWithUnit(m.brokenKg, unit, ctx),
-                        Formatters.formatBags(m.huskBags),
+                        R.string.history_plain_milling,
+                        range,
+                        fmtW(m.paddyKg),
+                        varTag,
+                        fmtW(m.riceKg),
+                        fmtW(m.brokenKg),
+                        fmtB(m.huskBags),
+                        unitsTag,
                         svc
                     )
                 }
                 is HistoryItem.LedgerItem -> {
                     val e = item.entry
-                    val delta = LedgerEntryAdapter.formatLedgerDelta(ctx, e)
-                    val detail = when (e.kind) {
-                        LedgerKind.PADDY_IN -> listOfNotNull(e.variety, e.donorName, e.note).joinToString(" · ")
-                        LedgerKind.RICE_IN -> e.note ?: ""
-                        LedgerKind.RICE_OUT, LedgerKind.BROKEN_OUT, LedgerKind.HUSK_OUT -> e.destination ?: ""
-                        LedgerKind.CORRECTION -> "${e.commodity.label(ctx)}: ${e.note ?: ""}"
-                        else -> ""
+                    val dateStr = e.date ?: "—"
+                    val destStr = e.destination?.takeIf { it.isNotBlank() } ?: "—"
+                    when (e.kind) {
+                        LedgerKind.PADDY_IN -> {
+                            val extras = listOfNotNull(
+                                e.variety?.takeIf { it.isNotBlank() },
+                                e.deltaBags?.let { "${Formatters.formatBags(it)} $bagsWord" },
+                                e.donorName?.takeIf { it.isNotBlank() },
+                                e.note?.takeIf { it.isNotBlank() }
+                            ).joinToString(", ")
+                            val suffix = if (extras.isNotEmpty()) " ($extras)" else ""
+                            ctx.getString(R.string.history_plain_paddy_in, dateStr, fmtW(e.deltaKg), suffix)
+                        }
+                        LedgerKind.RICE_IN -> {
+                            val extras = listOfNotNull(
+                                e.variety?.takeIf { it.isNotBlank() },
+                                e.deltaBags?.let { "${Formatters.formatBags(it)} $bagsWord" },
+                                e.note?.takeIf { it.isNotBlank() }
+                            ).joinToString(", ")
+                            val suffix = if (extras.isNotEmpty()) " ($extras)" else ""
+                            ctx.getString(R.string.history_plain_rice_in, dateStr, fmtW(e.deltaKg), suffix)
+                        }
+                        LedgerKind.RICE_OUT -> {
+                            val varSuffix = if (!e.variety.isNullOrBlank()) " (${e.variety})" else ""
+                            ctx.getString(R.string.history_plain_rice_out, dateStr, fmtW(e.deltaKg?.let { kotlin.math.abs(it) }), destStr, varSuffix)
+                        }
+                        LedgerKind.BROKEN_OUT -> {
+                            ctx.getString(R.string.history_plain_broken_out, dateStr, fmtW(e.deltaKg?.let { kotlin.math.abs(it) }), destStr)
+                        }
+                        LedgerKind.HUSK_OUT -> {
+                            ctx.getString(R.string.history_plain_husk_out, dateStr, fmtB(e.deltaBags?.let { kotlin.math.abs(it) }), destStr)
+                        }
+                        LedgerKind.CORRECTION -> {
+                            val noteSuffix = if (!e.note.isNullOrBlank()) " · ${e.note}" else ""
+                            ctx.getString(
+                                R.string.history_plain_correction,
+                                dateStr,
+                                e.commodity.label(ctx),
+                                LedgerEntryAdapter.formatLedgerDelta(ctx, e),
+                                noteSuffix
+                            )
+                        }
+                        else -> {
+                            val delta = LedgerEntryAdapter.formatLedgerDelta(ctx, e)
+                            "$dateStr · ${e.kind.label(ctx)} $delta"
+                        }
                     }
-                    val suffix = if (detail.isNotBlank()) " · $detail" else ""
-                    val label = if (e.kind == LedgerKind.CORRECTION) {
-                        ctx.getString(R.string.history_correction_label)
-                    } else {
-                        e.kind.label(ctx)
-                    }
-                    "${e.date} · $label $delta$suffix"
                 }
             }
         }

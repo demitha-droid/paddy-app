@@ -1161,3 +1161,178 @@ pub fn msg_password_reset_sent(lang: Lang) -> &'static str {
         Lang::Si => "මුරපදය යළි සැකසීමේ විද්‍යුත් තැපෑල යවන ලදී. ඔබගේ inbox පරීක්ෂා කරන්න.",
     }
 }
+
+pub fn label_not_counted(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "not counted",
+        Lang::Si => "ගණන් නොගත්",
+    }
+}
+
+pub fn label_approx_bags(lang: Lang, approx: &str) -> String {
+    match lang {
+        Lang::En => format!("approx. {} bags (at 50 kg/bag)", approx),
+        Lang::Si => format!("ආසන්න වශයෙන් මලු {} (50 kg/මල්ලක්)", approx),
+    }
+}
+
+pub fn desc_section_paddy(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Paddy brought into the store (variety and quantity brought). Every field is optional.",
+        Lang::Si => "ගබඩාවට ගෙන එන ලද වී (වී වර්ගය සහ ප්‍රමාණය). සියලුම කොටු හිස්ව තබා සුරැකිය හැක.",
+    }
+}
+
+pub fn desc_section_rice_in(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Rice received as offerings. Every field is optional.",
+        Lang::Si => "දාන ලෙස ලැබුණු සහල්. සියලුම කොටු හිස්ව තබා සුරැකිය හැක.",
+    }
+}
+
+pub fn desc_section_rice_out(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Rice sent to the Aramaya or the Kitchen. Every field is optional.",
+        Lang::Si => "ආරාමයට හෝ මුළුතැන්ගෙයට යැවූ සහල්. සියලුම කොටු හිස්ව තබා සුරැකිය හැක.",
+    }
+}
+
+pub fn desc_section_broken(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Rice dust / broken rice produced at milling, and dust sent out (destination, date, weight).",
+        Lang::Si => "කෙටීමෙන් ලැබුණු සහල් කුඩු සහ පිටතට යැවූ සහල් කුඩු (ගමනාන්තය, දිනය, බර).",
+    }
+}
+
+pub fn desc_section_husk(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Husk produced at milling, and husk sent out (destination, date, bags).",
+        Lang::Si => "කෙටීමෙන් ලැබුණු දහයියා සහ පිටතට යැවූ දහයියා (ගමනාන්තය, දිනය, මලු).",
+    }
+}
+
+pub fn desc_section_milling(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Paddy taken out for milling, and what came out of it (rice, rice dust, husk). You can save now and add outcomes later.",
+        Lang::Si => "කෙටීමට ගත් වී සහ ඉන් ලැබුණු ප්‍රතිඵල (සහල්, සහල් කුඩු, දහයියා). දැන් සුරැක පසුව ප්‍රතිඵල එකතු කළ හැක.",
+    }
+}
+
+pub fn desc_service_done(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Tick this if the machine was serviced during this milling so servicing is not forgotten and the milled-since-service counter restarts.",
+        Lang::Si => "මෙම කෙටීමේදී යන්ත්‍රය සේවා කළේ නම් සලකුණු කරන්න. සේවා කිරීම අමතක නොවීමට සහ සේවා මීටරය නැවත 0 සිට ආරම්භ කිරීමට මෙය උපකාරී වේ.",
+    }
+}
+
+pub fn label_start_date(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Start Date",
+        Lang::Si => "ආරම්භක දිනය",
+    }
+}
+
+pub fn label_end_date(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "End Date (optional)",
+        Lang::Si => "අවසන් දිනය (අත්‍යවශ්‍ය නොවේ)",
+    }
+}
+
+pub fn label_rice_variety(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Rice Variety (optional)",
+        Lang::Si => "සහල් වර්ගය (අත්‍යවශ්‍ය නොවේ)",
+    }
+}
+
+pub fn label_add_new_variety(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "+ Add new variety…",
+        Lang::Si => "+ නව වර්ගයක් එකතු කරන්න…",
+    }
+}
+
+pub fn label_meter_start(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "kWh Meter Start (optional)",
+        Lang::Si => "kWh මීටර ආරම්භය",
+    }
+}
+
+pub fn label_meter_end(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "kWh Meter End (optional)",
+        Lang::Si => "kWh මීටර අවසානය",
+    }
+}
+
+pub fn summary_meter_units(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "kWh Meter Units Used",
+        Lang::Si => "භාවිතා කළ kWh ඒකක",
+    }
+}
+
+pub fn period_today(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Today",
+        Lang::Si => "අද",
+    }
+}
+
+pub fn period_week(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "This Week",
+        Lang::Si => "මෙම සතිය",
+    }
+}
+
+pub fn btn_edit_milling(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Edit / Add Outcomes",
+        Lang::Si => "සංස්කරණය / ප්‍රතිඵල එකතු කරන්න",
+    }
+}
+
+pub fn btn_save_changes(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Save Changes",
+        Lang::Si => "වෙනස්කම් සුරකින්න",
+    }
+}
+
+pub fn toast_milling_updated(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Milling updated.",
+        Lang::Si => "කෙටීම් වාර්තාව යාවත්කාලීන කරන ලදී.",
+    }
+}
+
+pub fn err_max_kwh(lang: Lang, label: &str, max_str: &str) -> String {
+    match lang {
+        Lang::En => format!("{} cannot exceed {} kWh.", label, max_str),
+        Lang::Si => format!("{} සඳහා උපරිමය {} kWh වේ.", label, max_str),
+    }
+}
+
+pub fn err_update_milling_negative(lang: Lang, item: &str) -> String {
+    match lang {
+        Lang::En => format!("Cannot update milling: {} stock would become negative.", item),
+        Lang::Si => format!("කෙටීම යාවත්කාලීන කළ නොහැක: {} තොගය සෘණ වේ.", item),
+    }
+}
+
+pub fn err_end_before_start(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "End date cannot be earlier than start date.",
+        Lang::Si => "අවසන් දිනය ආරම්භක දිනයට වඩා කලින් විය නොහැක.",
+    }
+}
+
+pub fn err_meter_end_before_start(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Meter end reading cannot be lower than start reading.",
+        Lang::Si => "අවසන් මීටර කියවීම ආරම්භක කියවීමට වඩා අඩු විය නොහැක.",
+    }
+}

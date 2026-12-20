@@ -112,22 +112,26 @@ pub struct QueuedBalancesDto {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct QueuedMillingDto {
     pub id: i64,
-    pub date: String,
-    pub paddy_kg: f64,
-    pub paddy_bags: i64,
-    pub rice_kg: f64,
-    pub broken_kg: f64,
-    pub husk_bags: i64,
+    pub date: Option<String>,
+    pub end_date: Option<String>,
+    pub variety: Option<String>,
+    pub paddy_kg: Option<f64>,
+    pub paddy_bags: Option<i64>,
+    pub rice_kg: Option<f64>,
+    pub broken_kg: Option<f64>,
+    pub husk_bags: Option<i64>,
+    pub meter_start: Option<f64>,
+    pub meter_end: Option<f64>,
     pub service_done: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct QueuedLedgerDto {
     pub id: i64,
-    pub date: String,
+    pub date: Option<String>,
     pub commodity: String,
-    pub delta_kg: f64,
-    pub delta_bags: i64,
+    pub delta_kg: Option<f64>,
+    pub delta_bags: Option<i64>,
     pub kind: String,
     pub variety: Option<String>,
     pub harvest_date: Option<String>,
@@ -154,11 +158,15 @@ impl QueuedSnapshotDto {
                 .map(|m| QueuedMillingDto {
                     id: m.id,
                     date: m.date.clone(),
-                    paddy_kg: validation::round_kg(m.paddy_kg),
+                    end_date: m.end_date.clone(),
+                    variety: m.variety.clone(),
+                    paddy_kg: m.paddy_kg.map(validation::round_kg),
                     paddy_bags: m.paddy_bags,
-                    rice_kg: validation::round_kg(m.rice_kg),
-                    broken_kg: validation::round_kg(m.broken_kg),
+                    rice_kg: m.rice_kg.map(validation::round_kg),
+                    broken_kg: m.broken_kg.map(validation::round_kg),
                     husk_bags: m.husk_bags,
+                    meter_start: m.meter_start.map(validation::round_kg),
+                    meter_end: m.meter_end.map(validation::round_kg),
                     service_done: m.service_done,
                 })
                 .collect(),
@@ -169,7 +177,7 @@ impl QueuedSnapshotDto {
                     id: e.id,
                     date: e.date.clone(),
                     commodity: e.commodity.db_value().to_string(),
-                    delta_kg: validation::round_kg(e.delta_kg),
+                    delta_kg: e.delta_kg.map(validation::round_kg),
                     delta_bags: e.delta_bags,
                     kind: e.kind.db_value().to_string(),
                     variety: e.variety.clone(),
@@ -773,12 +781,16 @@ fn push_commit_to_firestore(
     for m in &payload.snapshot.millings {
         let mut f = Map::new();
         f.insert("id".into(), fs_int(m.id));
-        f.insert("date".into(), fs_str(&m.date));
-        f.insert("paddyKg".into(), fs_double(m.paddy_kg));
-        f.insert("paddyBags".into(), fs_int(m.paddy_bags));
-        f.insert("riceKg".into(), fs_double(m.rice_kg));
-        f.insert("brokenKg".into(), fs_double(m.broken_kg));
-        f.insert("huskBags".into(), fs_int(m.husk_bags));
+        f.insert("date".into(), fs_opt_str(m.date.as_deref()));
+        f.insert("endDate".into(), fs_opt_str(m.end_date.as_deref()));
+        f.insert("variety".into(), fs_opt_str(m.variety.as_deref()));
+        f.insert("paddyKg".into(), fs_opt_double(m.paddy_kg));
+        f.insert("paddyBags".into(), fs_opt_int(m.paddy_bags));
+        f.insert("riceKg".into(), fs_opt_double(m.rice_kg));
+        f.insert("brokenKg".into(), fs_opt_double(m.broken_kg));
+        f.insert("huskBags".into(), fs_opt_int(m.husk_bags));
+        f.insert("meterStart".into(), fs_opt_double(m.meter_start));
+        f.insert("meterEnd".into(), fs_opt_double(m.meter_end));
         f.insert("serviceDone".into(), json!({ "booleanValue": m.service_done }));
         f.insert("updatedBy".into(), fs_str(&payload.editor_email));
         writes.push(fs_write_with_server_time(
@@ -791,19 +803,16 @@ fn push_commit_to_firestore(
     for e in &payload.snapshot.ledger_entries {
         let mut f = Map::new();
         f.insert("id".into(), fs_int(e.id));
-        f.insert("date".into(), fs_str(&e.date));
+        f.insert("date".into(), fs_opt_str(e.date.as_deref()));
         f.insert("commodity".into(), fs_str(&e.commodity));
-        f.insert("deltaKg".into(), fs_double(e.delta_kg));
-        f.insert("deltaBags".into(), fs_int(e.delta_bags));
+        f.insert("deltaKg".into(), fs_opt_double(e.delta_kg));
+        f.insert("deltaBags".into(), fs_opt_int(e.delta_bags));
         f.insert("kind".into(), fs_str(&e.kind));
         f.insert("variety".into(), fs_opt_str(e.variety.as_deref()));
         f.insert("harvestDate".into(), fs_opt_str(e.harvest_date.as_deref()));
         f.insert("destination".into(), fs_opt_str(e.destination.as_deref()));
         f.insert("note".into(), fs_opt_str(e.note.as_deref()));
-        f.insert(
-            "millingId".into(),
-            e.milling_id.map(fs_int).unwrap_or_else(|| json!({ "nullValue": null })),
-        );
+        f.insert("millingId".into(), fs_opt_int(e.milling_id));
         f.insert("donorName".into(), fs_opt_str(e.donor_name.as_deref()));
         f.insert("donorPhone".into(), fs_opt_str(e.donor_phone.as_deref()));
         f.insert("donorAddress".into(), fs_opt_str(e.donor_address.as_deref()));
@@ -816,10 +825,10 @@ fn push_commit_to_firestore(
         if e.kind == "PADDY_IN" {
             let mut pf = Map::new();
             pf.insert("ledgerId".into(), fs_int(e.id));
-            pf.insert("date".into(), fs_str(&e.date));
+            pf.insert("date".into(), fs_opt_str(e.date.as_deref()));
             pf.insert("variety".into(), fs_opt_str(e.variety.as_deref()));
-            pf.insert("kg".into(), fs_double(e.delta_kg));
-            pf.insert("bags".into(), fs_int(e.delta_bags));
+            pf.insert("kg".into(), fs_opt_double(e.delta_kg));
+            pf.insert("bags".into(), fs_opt_int(e.delta_bags));
             pf.insert("donorName".into(), fs_opt_str(e.donor_name.as_deref()));
             pf.insert("donorPhone".into(), fs_opt_str(e.donor_phone.as_deref()));
             pf.insert("donorAddress".into(), fs_opt_str(e.donor_address.as_deref()));
@@ -848,7 +857,7 @@ fn push_commit_to_firestore(
                     ff.insert("name".into(), fs_str(trimmed));
                     ff.insert("phone".into(), fs_opt_str(e.donor_phone.as_deref()));
                     ff.insert("address".into(), fs_opt_str(e.donor_address.as_deref()));
-                    ff.insert("lastDate".into(), fs_str(&e.date));
+                    ff.insert("lastDate".into(), fs_opt_str(e.date.as_deref()));
                     ff.insert("updatedBy".into(), fs_str(&payload.editor_email));
                     writes.push(fs_write_with_server_time(
                         &format!("{}/farmers/{}", db_prefix, farmer_id),
@@ -859,11 +868,11 @@ fn push_commit_to_firestore(
         } else if matches!(e.kind.as_str(), "RICE_IN" | "RICE_OUT" | "BROKEN_OUT" | "HUSK_OUT") {
             let mut sf = Map::new();
             sf.insert("ledgerId".into(), fs_int(e.id));
-            sf.insert("date".into(), fs_str(&e.date));
+            sf.insert("date".into(), fs_opt_str(e.date.as_deref()));
             sf.insert("kind".into(), fs_str(&e.kind));
             sf.insert("commodity".into(), fs_str(&e.commodity));
-            sf.insert("deltaKg".into(), fs_double(e.delta_kg));
-            sf.insert("deltaBags".into(), fs_int(e.delta_bags));
+            sf.insert("deltaKg".into(), fs_opt_double(e.delta_kg));
+            sf.insert("deltaBags".into(), fs_opt_int(e.delta_bags));
             sf.insert("destination".into(), fs_opt_str(e.destination.as_deref()));
             sf.insert("note".into(), fs_opt_str(e.note.as_deref()));
             sf.insert("updatedBy".into(), fs_str(&payload.editor_email));
@@ -915,8 +924,22 @@ fn fs_int(v: i64) -> Value {
     json!({ "integerValue": v.to_string() })
 }
 
+fn fs_opt_int(v: Option<i64>) -> Value {
+    match v {
+        Some(n) => fs_int(n),
+        None => json!({ "nullValue": null }),
+    }
+}
+
 fn fs_double(v: f64) -> Value {
     json!({ "doubleValue": validation::round_kg(v) })
+}
+
+fn fs_opt_double(v: Option<f64>) -> Value {
+    match v {
+        Some(d) => fs_double(d),
+        None => json!({ "nullValue": null }),
+    }
 }
 
 fn read_fs_int(fields: &Map<String, Value>, key: &str) -> Option<i64> {
@@ -927,14 +950,15 @@ fn read_fs_int(fields: &Map<String, Value>, key: &str) -> Option<i64> {
     f.get("integerValue").and_then(|x| x.as_i64())
 }
 
-fn read_fs_double(fields: &Map<String, Value>, key: &str) -> f64 {
-    let Some(f) = fields.get(key) else {
-        return 0.0;
-    };
-    if let Some(d) = f.get("doubleValue").and_then(|x| x.as_f64()) {
-        return validation::round_kg(d);
+fn read_fs_opt_double(fields: &Map<String, Value>, key: &str) -> Option<f64> {
+    let f = fields.get(key)?;
+    if f.get("nullValue").is_some() {
+        return None;
     }
-    read_fs_int(fields, key).unwrap_or(0) as f64
+    if let Some(d) = f.get("doubleValue").and_then(|x| x.as_f64()) {
+        return Some(validation::round_kg(d));
+    }
+    read_fs_int(fields, key).map(|n| n as f64)
 }
 
 fn read_fs_str(fields: &Map<String, Value>, key: &str) -> Option<String> {
@@ -947,14 +971,20 @@ fn read_fs_str(fields: &Map<String, Value>, key: &str) -> Option<String> {
 
 fn parse_fs_milling(doc: &Value) -> Option<MillingRecord> {
     let fields = doc.get("fields")?.as_object()?;
+    let date = read_fs_str(fields, "date");
+    let end_date = read_fs_str(fields, "endDate").or_else(|| date.clone());
     Some(MillingRecord {
         id: read_fs_int(fields, "id")?,
-        date: read_fs_str(fields, "date")?,
-        paddy_kg: read_fs_double(fields, "paddyKg"),
-        paddy_bags: read_fs_int(fields, "paddyBags").unwrap_or(0),
-        rice_kg: read_fs_double(fields, "riceKg"),
-        broken_kg: read_fs_double(fields, "brokenKg"),
-        husk_bags: read_fs_int(fields, "huskBags").unwrap_or(0),
+        date,
+        end_date,
+        variety: read_fs_str(fields, "variety"),
+        paddy_kg: read_fs_opt_double(fields, "paddyKg"),
+        paddy_bags: read_fs_int(fields, "paddyBags"),
+        rice_kg: read_fs_opt_double(fields, "riceKg"),
+        broken_kg: read_fs_opt_double(fields, "brokenKg"),
+        husk_bags: read_fs_int(fields, "huskBags"),
+        meter_start: read_fs_opt_double(fields, "meterStart"),
+        meter_end: read_fs_opt_double(fields, "meterEnd"),
         service_done: fields
             .get("serviceDone")
             .and_then(|v| v.get("booleanValue"))
@@ -969,10 +999,10 @@ fn parse_fs_ledger(doc: &Value) -> Option<LedgerEntry> {
     let kind_s = read_fs_str(fields, "kind")?;
     Some(LedgerEntry {
         id: read_fs_int(fields, "id")?,
-        date: read_fs_str(fields, "date")?,
+        date: read_fs_str(fields, "date"),
         commodity: Commodity::from_db(&comm_s)?,
-        delta_kg: read_fs_double(fields, "deltaKg"),
-        delta_bags: read_fs_int(fields, "deltaBags").unwrap_or(0),
+        delta_kg: read_fs_opt_double(fields, "deltaKg"),
+        delta_bags: read_fs_int(fields, "deltaBags"),
         kind: LedgerKind::from_db(&kind_s)?,
         variety: read_fs_str(fields, "variety"),
         harvest_date: read_fs_str(fields, "harvestDate"),

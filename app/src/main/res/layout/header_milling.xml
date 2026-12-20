@@ -43,7 +43,7 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- New Milling Form -->
+    <!-- New Milling Session Form -->
     <LinearLayout
         style="@style/CardContainer"
         android:layout_width="match_parent"
@@ -60,8 +60,16 @@
             android:textStyle="bold" />
 
         <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="@string/desc_section_milling"
+            android:textColor="?attr/psTextSecondary"
+            android:textSize="13sp" />
+
+        <TextView
             style="@style/FieldLabel"
-            android:text="@string/label_date" />
+            android:text="@string/label_start_date" />
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -82,6 +90,59 @@
                 style="@style/SecondaryButton"
                 android:layout_marginStart="8dp"
                 android:text="@string/btn_pick" />
+        </LinearLayout>
+
+        <TextView
+            style="@style/FieldLabel"
+            android:text="@string/label_end_date" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <EditText
+                android:id="@+id/milling_end_date"
+                style="@style/InputBox"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:hint="@string/hint_optional"
+                android:inputType="date" />
+
+            <Button
+                android:id="@+id/btn_milling_end_date_pick"
+                style="@style/SecondaryButton"
+                android:layout_marginStart="8dp"
+                android:text="@string/btn_pick" />
+        </LinearLayout>
+
+        <TextView
+            style="@style/FieldLabel"
+            android:text="@string/label_paddy_variety" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <AutoCompleteTextView
+                android:id="@+id/milling_variety"
+                style="@style/InputBox"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:completionThreshold="0"
+                android:focusable="false"
+                android:hint="@string/hint_paddy_variety"
+                android:inputType="none" />
+
+            <Button
+                android:id="@+id/btn_milling_variety_pick"
+                style="@style/SecondaryButton"
+                android:layout_marginStart="8dp"
+                android:text="▾" />
         </LinearLayout>
 
         <LinearLayout
@@ -105,7 +166,7 @@
                 <EditText
                     android:id="@+id/milling_paddy_kg"
                     style="@style/InputBox"
-                    android:hint="@string/hint_zero"
+                    android:hint="@string/hint_optional"
                     android:inputType="numberDecimal" />
             </LinearLayout>
 
@@ -118,15 +179,24 @@
 
                 <TextView
                     style="@style/FieldLabel"
-                    android:text="@string/label_paddy_out_bags" />
+                    android:text="@string/label_bags_optional" />
 
                 <EditText
                     android:id="@+id/milling_paddy_bags"
                     style="@style/InputBox"
-                    android:hint="@string/hint_zero"
+                    android:hint="@string/hint_optional"
                     android:inputType="number" />
             </LinearLayout>
         </LinearLayout>
+
+        <TextView
+            android:id="@+id/milling_paddy_bags_approx"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="?attr/psTextSecondary"
+            android:textSize="12.5sp"
+            android:visibility="gone" />
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -149,7 +219,7 @@
                 <EditText
                     android:id="@+id/milling_rice_kg"
                     style="@style/InputBox"
-                    android:hint="@string/hint_zero"
+                    android:hint="@string/hint_optional"
                     android:inputType="numberDecimal" />
             </LinearLayout>
 
@@ -168,7 +238,7 @@
                 <EditText
                     android:id="@+id/milling_broken_kg"
                     style="@style/InputBox"
-                    android:hint="@string/hint_zero"
+                    android:hint="@string/hint_optional"
                     android:inputType="numberDecimal" />
             </LinearLayout>
         </LinearLayout>
@@ -180,8 +250,62 @@
         <EditText
             android:id="@+id/milling_husk_bags"
             style="@style/InputBox"
-            android:hint="@string/hint_zero"
+            android:hint="@string/hint_optional"
             android:inputType="number" />
+
+        <!-- kWh Meter Readings -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:baselineAligned="false"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/FieldLabel"
+                    android:text="@string/label_meter_start" />
+
+                <EditText
+                    android:id="@+id/milling_meter_start"
+                    style="@style/InputBox"
+                    android:hint="@string/hint_meter_reading"
+                    android:inputType="numberDecimal" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/FieldLabel"
+                    android:text="@string/label_meter_end" />
+
+                <EditText
+                    android:id="@+id/milling_meter_end"
+                    style="@style/InputBox"
+                    android:hint="@string/hint_meter_reading"
+                    android:inputType="numberDecimal" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/milling_meter_units_live"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="@string/label_meter_units_blank"
+            android:textColor="?attr/psTextBlue"
+            android:textSize="13.5sp"
+            android:textStyle="bold" />
 
         <CheckBox
             android:id="@+id/milling_service_done"
@@ -191,6 +315,14 @@
             android:text="@string/check_service_done"
             android:textColor="?attr/psTextPrimary"
             android:textSize="14sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="32dp"
+            android:text="@string/desc_service_done"
+            android:textColor="?attr/psTextSecondary"
+            android:textSize="12.5sp" />
 
         <TextView
             android:id="@+id/milling_error"

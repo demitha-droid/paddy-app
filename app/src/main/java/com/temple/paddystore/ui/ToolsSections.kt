@@ -18,9 +18,12 @@ import com.temple.paddystore.report.ReportGenerator
 import com.temple.paddystore.util.Formatters
 import com.temple.paddystore.util.LocaleHelper
 import com.temple.paddystore.util.ThemeHelper
+import java.time.DayOfWeek
+import java.time.LocalDate
 import java.time.Year
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
+import java.time.temporal.TemporalAdjusters
 
 class SummarySection(
     private val context: Context,
@@ -28,14 +31,19 @@ class SummarySection(
     private val repo: StoreRepository
 ) : SectionController {
 
+    private enum class PeriodMode { TODAY, WEEK, MONTH, YEAR }
+
     override val rootView: View =
         LayoutInflater.from(context).inflate(R.layout.section_summary, parent, false)
 
-    private var isYearly = false
+    private var mode: PeriodMode = PeriodMode.MONTH
+    private var selectedDate: LocalDate = LocalDate.now()
     private var selectedMonth: YearMonth = YearMonth.now()
     private var selectedYear: Year = Year.now()
     private val monthFmt = DateTimeFormatter.ofPattern("MMMM yyyy", LocaleHelper.getAppLocale(context))
 
+    private val btnToday: TextView = rootView.findViewById(R.id.btn_summary_today)
+    private val btnWeek: TextView = rootView.findViewById(R.id.btn_summary_week)
     private val btnMonthly: TextView = rootView.findViewById(R.id.btn_summary_monthly)
     private val btnYearly: TextView = rootView.findViewById(R.id.btn_summary_yearly)
     private val btnPrev: Button = rootView.findViewById(R.id.btn_summary_prev)
@@ -51,6 +59,7 @@ class SummarySection(
     private val millingRunsText: TextView = rootView.findViewById(R.id.sum_milling_runs)
     private val millingPaddyText: TextView = rootView.findViewById(R.id.sum_milling_paddy)
     private val millingOutputsText: TextView = rootView.findViewById(R.id.sum_milling_outputs)
+    private val meterUnitsText: TextView = rootView.findViewById(R.id.sum_meter_units)
 
     private val balPaddyText: TextView = rootView.findViewById(R.id.sum_bal_paddy)
     private val balRiceText: TextView = rootView.findViewById(R.id.sum_bal_rice)
@@ -59,31 +68,25 @@ class SummarySection(
     private val serviceMeterText: TextView = rootView.findViewById(R.id.sum_service_meter)
 
     init {
-        btnMonthly.setOnClickListener {
-            if (isYearly) {
-                isYearly = false
-                refresh()
-            }
-        }
-        btnYearly.setOnClickListener {
-            if (!isYearly) {
-                isYearly = true
-                refresh()
-            }
-        }
+        btnToday.setOnClickListener { mode = PeriodMode.TODAY; refresh() }
+        btnWeek.setOnClickListener { mode = PeriodMode.WEEK; refresh() }
+        btnMonthly.setOnClickListener { mode = PeriodMode.MONTH; refresh() }
+        btnYearly.setOnClickListener { mode = PeriodMode.YEAR; refresh() }
         btnPrev.setOnClickListener {
-            if (isYearly) {
-                selectedYear = selectedYear.minusYears(1)
-            } else {
-                selectedMonth = selectedMonth.minusMonths(1)
+            when (mode) {
+                PeriodMode.TODAY -> selectedDate = selectedDate.minusDays(1)
+                PeriodMode.WEEK -> selectedDate = selectedDate.minusWeeks(1)
+                PeriodMode.MONTH -> selectedMonth = selectedMonth.minusMonths(1)
+                PeriodMode.YEAR -> selectedYear = selectedYear.minusYears(1)
             }
             refresh()
         }
         btnNext.setOnClickListener {
-            if (isYearly) {
-                selectedYear = selectedYear.plusYears(1)
-            } else {
-                selectedMonth = selectedMonth.plusMonths(1)
+            when (mode) {
+                PeriodMode.TODAY -> selectedDate = selectedDate.plusDays(1)
+                PeriodMode.WEEK -> selectedDate = selectedDate.plusWeeks(1)
+                PeriodMode.MONTH -> selectedMonth = selectedMonth.plusMonths(1)
+                PeriodMode.YEAR -> selectedYear = selectedYear.plusYears(1)
             }
             refresh()
         }
@@ -95,51 +98,76 @@ class SummarySection(
         val activeFg = ThemeHelper.resolveColor(context, R.attr.psTextOnPrimary)
         val inactiveFg = ThemeHelper.resolveColor(context, R.attr.psTextPrimary)
 
-        btnMonthly.setBackgroundResource(if (!isYearly) activeBg else inactiveBg)
-        btnMonthly.setTextColor(if (!isYearly) activeFg else inactiveFg)
-        btnYearly.setBackgroundResource(if (isYearly) activeBg else inactiveBg)
-        btnYearly.setTextColor(if (isYearly) activeFg else inactiveFg)
+        fun style(tv: TextView, active: Boolean) {
+            tv.setBackgroundResource(if (active) activeBg else inactiveBg)
+            tv.setTextColor(if (active) activeFg else inactiveFg)
+        }
+        style(btnToday, mode == PeriodMode.TODAY)
+        style(btnWeek, mode == PeriodMode.WEEK)
+        style(btnMonthly, mode == PeriodMode.MONTH)
+        style(btnYearly, mode == PeriodMode.YEAR)
     }
 
     override fun refresh() {
         updateToggleStyle()
 
         val unit = LocaleHelper.getWeightUnit(context)
+        val notCounted = context.getString(R.string.label_not_counted)
+        val bagsWord = context.getString(R.string.unit_bags)
         fun fmtW(kg: Double): String = Formatters.formatWeightWithUnit(kg, unit, context)
+        fun fmtWOpt(kg: Double?): String = kg?.let { Formatters.formatWeightWithUnit(it, unit, context) } ?: notCounted
+        fun fmtBOpt(bags: Long?): String = bags?.let { "${Formatters.formatBags(it)} $bagsWord" } ?: notCounted
 
         val start: String
         val end: String
-        if (isYearly) {
-            periodLabel.text = selectedYear.value.toString()
-            start = selectedYear.atDay(1).toString()
-            end = selectedYear.atMonth(12).atEndOfMonth().toString()
-        } else {
-            periodLabel.text = selectedMonth.format(monthFmt)
-            start = selectedMonth.atDay(1).toString()
-            end = selectedMonth.atEndOfMonth().toString()
+        when (mode) {
+            PeriodMode.TODAY -> {
+                start = selectedDate.toString()
+                end = start
+                periodLabel.text = start
+            }
+            PeriodMode.WEEK -> {
+                val wkStart = selectedDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+                val wkEnd = wkStart.plusDays(6)
+                start = wkStart.toString()
+                end = wkEnd.toString()
+                periodLabel.text = Formatters.formatDateRange(start, end)
+            }
+            PeriodMode.MONTH -> {
+                periodLabel.text = selectedMonth.format(monthFmt)
+                start = selectedMonth.atDay(1).toString()
+                end = selectedMonth.atEndOfMonth().toString()
+            }
+            PeriodMode.YEAR -> {
+                periodLabel.text = selectedYear.value.toString()
+                start = selectedYear.atDay(1).toString()
+                end = selectedYear.atMonth(12).atEndOfMonth().toString()
+            }
         }
 
         val s = repo.getPeriodSummary(start, end)
         paddyInText.text = context.getString(
-            R.string.summary_paddy_in,
-            fmtW(s.paddyInKg),
-            Formatters.formatBags(s.paddyInBags)
+            R.string.report_paddy_in_opt,
+            fmtWOpt(s.paddyInKg),
+            fmtBOpt(s.paddyInBags)
         )
-        val riceInBags = if (s.riceInBags > 0L) {
-            " (${context.getString(R.string.stock_bags_fmt, Formatters.formatBags(s.riceInBags))})"
-        } else ""
+        val riceInBags = if (s.riceInBags != null) " (${fmtBOpt(s.riceInBags)})" else ""
         riceInText.text = context.getString(
             R.string.summary_rice_in,
-            fmtW(s.riceInKg),
+            fmtWOpt(s.riceInKg),
             riceInBags
         )
-        riceOutText.text = context.getString(R.string.summary_rice_out, fmtW(s.riceOutKg))
+        riceOutText.text = context.getString(R.string.summary_rice_out, fmtWOpt(s.riceOutKg))
         brokenTotalsText.text = context.getString(
             R.string.summary_broken_totals,
-            fmtW(s.brokenProducedKg),
-            fmtW(s.brokenOutKg)
+            fmtWOpt(s.brokenProducedKg),
+            fmtWOpt(s.brokenOutKg)
         )
-        huskOutText.text = context.getString(R.string.summary_husk_out, Formatters.formatBags(s.huskOutBags))
+        huskOutText.text = context.getString(
+            R.string.summary_husk_produced_out,
+            fmtBOpt(s.millingHuskBags),
+            fmtBOpt(s.huskOutBags)
+        )
 
         val svcNote = if (s.serviceCount > 0L) {
             context.getString(R.string.summary_services_suffix, s.serviceCount.toString())
@@ -150,15 +178,22 @@ class SummarySection(
             svcNote
         )
         millingPaddyText.text = context.getString(
-            R.string.summary_paddy_milled,
-            fmtW(s.millingPaddyKg),
-            Formatters.formatBags(s.millingPaddyBags)
+            R.string.report_paddy_in_opt,
+            fmtWOpt(s.millingPaddyKg),
+            fmtBOpt(s.millingPaddyBags)
         )
         millingOutputsText.text = context.getString(
-            R.string.summary_milling_produced,
-            fmtW(s.millingRiceKg),
-            fmtW(s.millingBrokenKg),
-            Formatters.formatBags(s.millingHuskBags)
+            R.string.report_milling_totals_opt,
+            s.millingCount.toString(),
+            fmtWOpt(s.millingPaddyKg),
+            fmtBOpt(s.millingPaddyBags),
+            fmtWOpt(s.millingRiceKg),
+            fmtWOpt(s.millingBrokenKg),
+            fmtBOpt(s.millingHuskBags)
+        )
+        meterUnitsText.text = context.getString(
+            R.string.summary_meter_units,
+            s.millingUnitsUsed?.let { Formatters.formatKwh(it) } ?: notCounted
         )
 
         val b = s.balances

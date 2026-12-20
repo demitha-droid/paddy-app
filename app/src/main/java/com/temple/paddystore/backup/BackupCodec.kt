@@ -19,10 +19,12 @@ import kotlin.math.abs
 /**
  * Serializes store snapshots to JSON with a deterministic SHA-256 integrity checksum
  * and strictly validates the entire backup payload before any database write.
+ * Supports reading legacy v1/v2 backups as well as v3 backups with nullable optional fields,
+ * milling date ranges, varieties, and kWh meter readings.
  */
 object BackupCodec {
     private const val APP_ID = "PaddyStore"
-    private const val FORMAT_VERSION = 2
+    private const val FORMAT_VERSION = 3
     const val MAX_BACKUP_BYTES = 16 * 1024 * 1024
 
     fun encode(snapshot: BackupSnapshot): String {
@@ -42,12 +44,16 @@ object BackupCodec {
             millingArr.put(
                 JSONObject().apply {
                     put("id", m.id)
-                    put("date", m.date)
-                    put("paddy_kg", Validation.roundKg(m.paddyKg))
-                    put("paddy_bags", m.paddyBags)
-                    put("rice_kg", Validation.roundKg(m.riceKg))
-                    put("broken_kg", Validation.roundKg(m.brokenKg))
-                    put("husk_bags", m.huskBags)
+                    put("date", m.date ?: JSONObject.NULL)
+                    put("end_date", m.endDate ?: JSONObject.NULL)
+                    put("variety", m.variety ?: JSONObject.NULL)
+                    put("paddy_kg", m.paddyKg?.let { Validation.roundKg(it) } ?: JSONObject.NULL)
+                    put("paddy_bags", m.paddyBags ?: JSONObject.NULL)
+                    put("rice_kg", m.riceKg?.let { Validation.roundKg(it) } ?: JSONObject.NULL)
+                    put("broken_kg", m.brokenKg?.let { Validation.roundKg(it) } ?: JSONObject.NULL)
+                    put("husk_bags", m.huskBags ?: JSONObject.NULL)
+                    put("meter_start", m.meterStart?.let { Validation.roundKg(it) } ?: JSONObject.NULL)
+                    put("meter_end", m.meterEnd?.let { Validation.roundKg(it) } ?: JSONObject.NULL)
                     put("service_done", if (m.serviceDone) 1 else 0)
                 }
             )
@@ -59,10 +65,10 @@ object BackupCodec {
             ledgerArr.put(
                 JSONObject().apply {
                     put("id", e.id)
-                    put("date", e.date)
+                    put("date", e.date ?: JSONObject.NULL)
                     put("commodity", e.commodity.dbValue)
-                    put("delta_kg", Validation.roundKg(e.deltaKg))
-                    put("delta_bags", e.deltaBags)
+                    put("delta_kg", e.deltaKg?.let { Validation.roundKg(it) } ?: JSONObject.NULL)
+                    put("delta_bags", e.deltaBags ?: JSONObject.NULL)
                     put("kind", e.kind.dbValue)
                     put("variety", e.variety ?: JSONObject.NULL)
                     put("harvest_date", e.harvestDate ?: JSONObject.NULL)
@@ -98,7 +104,7 @@ object BackupCodec {
             return OpResult.Error("Invalid backup file: not a Paddy Store backup.")
         }
         val version = root.optInt("version", -1)
-        if (version != 1 && version != FORMAT_VERSION) {
+        if (version != 1 && version != 2 && version != FORMAT_VERSION) {
             return OpResult.Error("Unsupported backup version ($version).")
         }
 
@@ -118,7 +124,7 @@ object BackupCodec {
         for (i in 0 until millingArr.length()) {
             val obj = millingArr.optJSONObject(i)
                 ?: return OpResult.Error("Invalid milling record at index $i.")
-            val parsed = parseMillingObj(obj, i)
+            val parsed = parseMillingObj(obj, i, version)
             if (parsed is OpResult.Error) return parsed
             val rec = (parsed as OpResult.Success).data
             if (!millingIds.add(rec.id)) {
@@ -150,7 +156,7 @@ object BackupCodec {
             return OpResult.Error("Backup file has been modified or tampered with (checksum mismatch). Existing data kept untouched.")
         }
 
-        val semanticError = validateSemantics(sortedMillings, sortedLedger)
+        val semanticError = validateSemantics(sortedMillings, sortedLedger, version)
         if (semanticError != null) {
             return OpResult.Error(semanticError)
         }
@@ -158,41 +164,73 @@ object BackupCodec {
         return OpResult.Success(BackupSnapshot(millings = sortedMillings, ledgerEntries = sortedLedger))
     }
 
-    private fun parseMillingObj(obj: JSONObject, index: Int): OpResult<MillingRecord> {
+    private fun parseMillingObj(obj: JSONObject, index: Int, version: Int): OpResult<MillingRecord> {
         val id = optStrictLong(obj, "id")
             ?: return OpResult.Error("Invalid milling id at row $index.")
         if (id <= 0L) return OpResult.Error("Invalid milling id ($id) at row $index.")
 
-        val date = obj.optString("date", "")
-        if (!Validation.isValidIsoDate(date)) {
-            return OpResult.Error("Invalid milling date at row $index.")
+        val date = if (version >= 3) {
+            optNullableString(obj, "date")?.also {
+                if (!Validation.isValidIsoDate(it)) return OpResult.Error("Invalid milling date at row $index.")
+            }
+        } else {
+            val d = obj.optString("date", "")
+            if (!Validation.isValidIsoDate(d)) return OpResult.Error("Invalid milling date at row $index.")
+            d
         }
 
-        val paddyKg = optFiniteDouble(obj, "paddy_kg")
-            ?: return OpResult.Error("Invalid milling paddy_kg at row $index.")
-        val paddyBags = optStrictLong(obj, "paddy_bags")
-            ?: return OpResult.Error("Invalid milling paddy_bags at row $index.")
-        val riceKg = optFiniteDouble(obj, "rice_kg")
-            ?: return OpResult.Error("Invalid milling rice_kg at row $index.")
-        val brokenKg = optFiniteDouble(obj, "broken_kg")
-            ?: return OpResult.Error("Invalid milling broken_kg at row $index.")
-        val huskBags = optStrictLong(obj, "husk_bags")
-            ?: return OpResult.Error("Invalid milling husk_bags at row $index.")
+        val endDate = if (version >= 3) {
+            optNullableString(obj, "end_date")?.also {
+                if (!Validation.isValidIsoDate(it)) return OpResult.Error("Invalid milling end_date at row $index.")
+            }
+        } else {
+            date
+        }
 
-        if (paddyKg <= 0.0 || paddyKg > Validation.MAX_KG) {
-            return OpResult.Error("Out-of-range milling paddy_kg at row $index.")
+        val variety = if (version >= 3) optNullableString(obj, "variety") else null
+
+        val paddyKg = if (version >= 3 && (!obj.has("paddy_kg") || obj.isNull("paddy_kg"))) null else {
+            optFiniteDouble(obj, "paddy_kg") ?: return OpResult.Error("Invalid milling paddy_kg at row $index.")
         }
-        if (paddyBags <= 0L || paddyBags > Validation.MAX_BAGS) {
-            return OpResult.Error("Out-of-range milling paddy_bags at row $index.")
+        val paddyBags = if (version >= 3 && (!obj.has("paddy_bags") || obj.isNull("paddy_bags"))) null else {
+            optStrictLong(obj, "paddy_bags") ?: return OpResult.Error("Invalid milling paddy_bags at row $index.")
         }
-        if (riceKg <= 0.0 || riceKg > Validation.MAX_KG) {
-            return OpResult.Error("Out-of-range milling rice_kg at row $index.")
+        val riceKg = if (version >= 3 && (!obj.has("rice_kg") || obj.isNull("rice_kg"))) null else {
+            optFiniteDouble(obj, "rice_kg") ?: return OpResult.Error("Invalid milling rice_kg at row $index.")
         }
-        if (brokenKg < 0.0 || brokenKg > Validation.MAX_KG) {
+        val brokenKg = if (version >= 3 && (!obj.has("broken_kg") || obj.isNull("broken_kg"))) null else {
+            optFiniteDouble(obj, "broken_kg") ?: return OpResult.Error("Invalid milling broken_kg at row $index.")
+        }
+        val huskBags = if (version >= 3 && (!obj.has("husk_bags") || obj.isNull("husk_bags"))) null else {
+            optStrictLong(obj, "husk_bags") ?: return OpResult.Error("Invalid milling husk_bags at row $index.")
+        }
+        val meterStart = if (version >= 3 && (!obj.has("meter_start") || obj.isNull("meter_start"))) null else if (version >= 3) {
+            optFiniteDouble(obj, "meter_start") ?: return OpResult.Error("Invalid milling meter_start at row $index.")
+        } else null
+        val meterEnd = if (version >= 3 && (!obj.has("meter_end") || obj.isNull("meter_end"))) null else if (version >= 3) {
+            optFiniteDouble(obj, "meter_end") ?: return OpResult.Error("Invalid milling meter_end at row $index.")
+        } else null
+
+        if (version < 3) {
+            if (paddyKg!! <= 0.0 || paddyKg > Validation.MAX_KG) return OpResult.Error("Out-of-range milling paddy_kg at row $index.")
+            if (paddyBags!! <= 0L || paddyBags > Validation.MAX_BAGS) return OpResult.Error("Out-of-range milling paddy_bags at row $index.")
+            if (riceKg!! <= 0.0 || riceKg > Validation.MAX_KG) return OpResult.Error("Out-of-range milling rice_kg at row $index.")
+        } else {
+            if (paddyKg != null && (paddyKg < 0.0 || paddyKg > Validation.MAX_KG)) return OpResult.Error("Out-of-range milling paddy_kg at row $index.")
+            if (paddyBags != null && (paddyBags < 0L || paddyBags > Validation.MAX_BAGS)) return OpResult.Error("Out-of-range milling paddy_bags at row $index.")
+            if (riceKg != null && (riceKg < 0.0 || riceKg > Validation.MAX_KG)) return OpResult.Error("Out-of-range milling rice_kg at row $index.")
+        }
+        if (brokenKg != null && (brokenKg < 0.0 || brokenKg > Validation.MAX_KG)) {
             return OpResult.Error("Out-of-range milling broken_kg at row $index.")
         }
-        if (huskBags < 0L || huskBags > Validation.MAX_BAGS) {
+        if (huskBags != null && (huskBags < 0L || huskBags > Validation.MAX_BAGS)) {
             return OpResult.Error("Out-of-range milling husk_bags at row $index.")
+        }
+        if (meterStart != null && (meterStart < 0.0 || meterStart > Validation.MAX_KWH)) {
+            return OpResult.Error("Out-of-range milling meter_start at row $index.")
+        }
+        if (meterEnd != null && (meterEnd < 0.0 || meterEnd > Validation.MAX_KWH)) {
+            return OpResult.Error("Out-of-range milling meter_end at row $index.")
         }
 
         val serviceVal = obj.opt("service_done")
@@ -210,11 +248,15 @@ object BackupCodec {
             MillingRecord(
                 id = id,
                 date = date,
-                paddyKg = Validation.roundKg(paddyKg),
+                endDate = endDate,
+                variety = variety,
+                paddyKg = paddyKg?.let { Validation.roundKg(it) },
                 paddyBags = paddyBags,
-                riceKg = Validation.roundKg(riceKg),
-                brokenKg = Validation.roundKg(brokenKg),
+                riceKg = riceKg?.let { Validation.roundKg(it) },
+                brokenKg = brokenKg?.let { Validation.roundKg(it) },
                 huskBags = huskBags,
+                meterStart = meterStart?.let { Validation.roundKg(it) },
+                meterEnd = meterEnd?.let { Validation.roundKg(it) },
                 serviceDone = serviceDone
             )
         )
@@ -225,9 +267,14 @@ object BackupCodec {
             ?: return OpResult.Error("Invalid ledger id at row $index.")
         if (id <= 0L) return OpResult.Error("Invalid ledger id ($id) at row $index.")
 
-        val date = obj.optString("date", "")
-        if (!Validation.isValidIsoDate(date)) {
-            return OpResult.Error("Invalid ledger date at row $index.")
+        val date = if (version >= 3) {
+            optNullableString(obj, "date")?.also {
+                if (!Validation.isValidIsoDate(it)) return OpResult.Error("Invalid ledger date at row $index.")
+            }
+        } else {
+            val d = obj.optString("date", "")
+            if (!Validation.isValidIsoDate(d)) return OpResult.Error("Invalid ledger date at row $index.")
+            d
         }
 
         val commodity = Commodity.fromDb(obj.optString("commodity", ""))
@@ -235,12 +282,16 @@ object BackupCodec {
         val kind = LedgerKind.fromDb(obj.optString("kind", ""))
             ?: return OpResult.Error("Unknown ledger kind in row $index.")
 
-        val deltaKg = optFiniteDouble(obj, "delta_kg")
-            ?: return OpResult.Error("Invalid delta_kg in ledger row $index.")
-        val deltaBags = optStrictLong(obj, "delta_bags")
-            ?: return OpResult.Error("Invalid delta_bags in ledger row $index.")
+        val deltaKg = if (version >= 3 && (!obj.has("delta_kg") || obj.isNull("delta_kg"))) null else {
+            optFiniteDouble(obj, "delta_kg") ?: return OpResult.Error("Invalid delta_kg in ledger row $index.")
+        }
+        val deltaBags = if (version >= 3 && (!obj.has("delta_bags") || obj.isNull("delta_bags"))) null else {
+            optStrictLong(obj, "delta_bags") ?: return OpResult.Error("Invalid delta_bags in ledger row $index.")
+        }
 
-        if (abs(deltaKg) > Validation.MAX_KG || abs(deltaBags) > Validation.MAX_BAGS) {
+        if ((deltaKg != null && abs(deltaKg) > Validation.MAX_KG) ||
+            (deltaBags != null && abs(deltaBags) > Validation.MAX_BAGS)
+        ) {
             return OpResult.Error("Out-of-range ledger delta in row $index.")
         }
 
@@ -261,7 +312,7 @@ object BackupCodec {
                 id = id,
                 date = date,
                 commodity = commodity,
-                deltaKg = Validation.roundKg(deltaKg),
+                deltaKg = deltaKg?.let { Validation.roundKg(it) },
                 deltaBags = deltaBags,
                 kind = kind,
                 variety = optNullableString(obj, "variety"),
@@ -278,7 +329,8 @@ object BackupCodec {
 
     private fun validateSemantics(
         millings: List<MillingRecord>,
-        ledger: List<LedgerEntry>
+        ledger: List<LedgerEntry>,
+        version: Int
     ): String? {
         val millingById = millings.associateBy { it.id }
         val ledgerByMillingId = HashMap<Long, MutableList<LedgerEntry>>()
@@ -290,30 +342,36 @@ object BackupCodec {
         var huskBags = 0L
 
         for (e in ledger) {
-            // Verify kind/commodity/milling_id pairing
             when (e.kind) {
                 LedgerKind.PADDY_IN -> {
-                    if (e.commodity != Commodity.PADDY || e.deltaKg <= 0.0 || e.deltaBags <= 0L || e.millingId != null) {
+                    val kgBad = if (version < 3) (e.deltaKg ?: 0.0) <= 0.0 else (e.deltaKg ?: 0.0) < 0.0
+                    val bagsBad = if (version < 3) (e.deltaBags ?: 0L) <= 0L else (e.deltaBags ?: 0L) < 0L
+                    if (e.commodity != Commodity.PADDY || kgBad || bagsBad || e.millingId != null) {
                         return "Invalid PADDY_IN ledger entry #${e.id}."
                     }
                 }
                 LedgerKind.RICE_IN -> {
-                    if (e.commodity != Commodity.RICE || e.deltaKg <= 0.0 || e.deltaBags < 0L || e.millingId != null) {
+                    val kgBad = if (version < 3) (e.deltaKg ?: 0.0) <= 0.0 else (e.deltaKg ?: 0.0) < 0.0
+                    val bagsBad = (e.deltaBags ?: 0L) < 0L
+                    if (e.commodity != Commodity.RICE || kgBad || bagsBad || e.millingId != null) {
                         return "Invalid RICE_IN ledger entry #${e.id}."
                     }
                 }
                 LedgerKind.RICE_OUT -> {
-                    if (e.commodity != Commodity.RICE || e.deltaKg >= 0.0 || e.deltaBags != 0L || e.millingId != null) {
+                    val kgBad = if (version < 3) (e.deltaKg ?: 0.0) >= 0.0 else (e.deltaKg ?: 0.0) > 0.0
+                    if (e.commodity != Commodity.RICE || kgBad || (e.deltaBags ?: 0L) != 0L || e.millingId != null) {
                         return "Invalid RICE_OUT ledger entry #${e.id}."
                     }
                 }
                 LedgerKind.BROKEN_OUT -> {
-                    if (e.commodity != Commodity.BROKEN || e.deltaKg >= 0.0 || e.deltaBags != 0L || e.millingId != null) {
+                    val kgBad = if (version < 3) (e.deltaKg ?: 0.0) >= 0.0 else (e.deltaKg ?: 0.0) > 0.0
+                    if (e.commodity != Commodity.BROKEN || kgBad || (e.deltaBags ?: 0L) != 0L || e.millingId != null) {
                         return "Invalid BROKEN_OUT ledger entry #${e.id}."
                     }
                 }
                 LedgerKind.HUSK_OUT -> {
-                    if (e.commodity != Commodity.HUSK || e.deltaKg != 0.0 || e.deltaBags >= 0L || e.millingId != null) {
+                    val bagsBad = if (version < 3) (e.deltaBags ?: 0L) >= 0L else (e.deltaBags ?: 0L) > 0L
+                    if (e.commodity != Commodity.HUSK || (e.deltaKg ?: 0.0) != 0.0 || bagsBad || e.millingId != null) {
                         return "Invalid HUSK_OUT ledger entry #${e.id}."
                     }
                 }
@@ -350,16 +408,15 @@ object BackupCodec {
 
             when (e.commodity) {
                 Commodity.PADDY -> {
-                    paddyKg = Validation.roundKg(paddyKg + e.deltaKg)
-                    paddyBags += e.deltaBags
+                    paddyKg = Validation.roundKg(paddyKg + (e.deltaKg ?: 0.0))
+                    paddyBags += (e.deltaBags ?: 0L)
                 }
-                Commodity.RICE -> riceKg = Validation.roundKg(riceKg + e.deltaKg)
-                Commodity.BROKEN -> brokenKg = Validation.roundKg(brokenKg + e.deltaKg)
-                Commodity.HUSK -> huskBags += e.deltaBags
+                Commodity.RICE -> riceKg = Validation.roundKg(riceKg + (e.deltaKg ?: 0.0))
+                Commodity.BROKEN -> brokenKg = Validation.roundKg(brokenKg + (e.deltaKg ?: 0.0))
+                Commodity.HUSK -> huskBags += (e.deltaBags ?: 0L)
             }
         }
 
-        // Verify every milling has its exact 4 matching ledger rows
         for (m in millings) {
             val rows = ledgerByMillingId[m.id]
                 ?: return "Milling #${m.id} is missing its ledger entries."
@@ -375,11 +432,11 @@ object BackupCodec {
             val hIn = rows.firstOrNull { it.kind == LedgerKind.MILLING_HUSK_IN }
                 ?: return "Milling #${m.id} missing MILLING_HUSK_IN entry."
 
-            if (abs(pOut.deltaKg + m.paddyKg) > Validation.EPSILON ||
-                pOut.deltaBags != -m.paddyBags ||
-                abs(rIn.deltaKg - m.riceKg) > Validation.EPSILON ||
-                abs(bIn.deltaKg - m.brokenKg) > Validation.EPSILON ||
-                hIn.deltaBags != m.huskBags ||
+            if (abs((pOut.deltaKg ?: 0.0) + (m.paddyKg ?: 0.0)) > Validation.EPSILON ||
+                (pOut.deltaBags ?: 0L) != -(m.paddyBags ?: 0L) ||
+                abs((rIn.deltaKg ?: 0.0) - (m.riceKg ?: 0.0)) > Validation.EPSILON ||
+                abs((bIn.deltaKg ?: 0.0) - (m.brokenKg ?: 0.0)) > Validation.EPSILON ||
+                (hIn.deltaBags ?: 0L) != (m.huskBags ?: 0L) ||
                 pOut.date != m.date || rIn.date != m.date || bIn.date != m.date || hIn.date != m.date
             ) {
                 return "Milling #${m.id} totals do not match its ledger entries."
@@ -407,21 +464,28 @@ object BackupCodec {
         for (m in millings) {
             sb.append("M|")
                 .append(m.id).append('|')
-                .append(m.date).append('|')
-                .append(Validation.roundKg(m.paddyKg)).append('|')
-                .append(m.paddyBags).append('|')
-                .append(Validation.roundKg(m.riceKg)).append('|')
-                .append(Validation.roundKg(m.brokenKg)).append('|')
-                .append(m.huskBags).append('|')
-                .append(if (m.serviceDone) 1 else 0).append('\n')
+                .append(escapeField(m.date)).append('|')
+                .append(m.paddyKg?.let { Validation.roundKg(it).toString() } ?: "~").append('|')
+                .append(m.paddyBags?.toString() ?: "~").append('|')
+                .append(m.riceKg?.let { Validation.roundKg(it).toString() } ?: "~").append('|')
+                .append(m.brokenKg?.let { Validation.roundKg(it).toString() } ?: "~").append('|')
+                .append(m.huskBags?.toString() ?: "~").append('|')
+                .append(if (m.serviceDone) 1 else 0)
+            if (version >= 3) {
+                sb.append('|').append(escapeField(m.endDate))
+                    .append('|').append(escapeField(m.variety))
+                    .append('|').append(m.meterStart?.let { Validation.roundKg(it).toString() } ?: "~")
+                    .append('|').append(m.meterEnd?.let { Validation.roundKg(it).toString() } ?: "~")
+            }
+            sb.append('\n')
         }
         for (e in ledger) {
             sb.append("L|")
                 .append(e.id).append('|')
-                .append(e.date).append('|')
+                .append(escapeField(e.date)).append('|')
                 .append(e.commodity.dbValue).append('|')
-                .append(Validation.roundKg(e.deltaKg)).append('|')
-                .append(e.deltaBags).append('|')
+                .append(e.deltaKg?.let { Validation.roundKg(it).toString() } ?: "~").append('|')
+                .append(e.deltaBags?.toString() ?: "~").append('|')
                 .append(e.kind.dbValue).append('|')
                 .append(escapeField(e.variety)).append('|')
                 .append(escapeField(e.harvestDate)).append('|')

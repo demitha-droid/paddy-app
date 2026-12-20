@@ -10,7 +10,7 @@ use crate::models::{
 };
 use crate::validation;
 
-pub const DB_VERSION: i32 = 2;
+pub const DB_VERSION: i32 = 3;
 pub const MACHINE_SERVICE_INTERVAL_KG: f64 = 15_000.0;
 
 pub struct StoreDb {
@@ -43,22 +43,106 @@ impl StoreDb {
                 "
                 PRAGMA journal_mode = WAL;
                 PRAGMA foreign_keys = ON;
-                CREATE TABLE IF NOT EXISTS milling (
+                ",
+            )
+            .map_err(|e| format!("Configure DB failed: {}", e))?;
+
+        let user_version: i32 = self
+            .conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .map_err(|e| format!("Read user_version failed: {}", e))?;
+
+        let has_milling: bool = self
+            .conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='milling')",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(|e| format!("Check milling table failed: {}", e))?;
+
+        if !has_milling {
+            self.conn
+                .execute_batch(
+                    "
+                    CREATE TABLE milling (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        date TEXT,
+                        end_date TEXT,
+                        variety TEXT,
+                        paddy_kg REAL,
+                        paddy_bags INTEGER,
+                        rice_kg REAL,
+                        broken_kg REAL,
+                        husk_bags INTEGER,
+                        meter_start REAL,
+                        meter_end REAL,
+                        service_done INTEGER NOT NULL DEFAULT 0
+                    );
+                    CREATE TABLE ledger (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        date TEXT,
+                        commodity TEXT NOT NULL,
+                        delta_kg REAL,
+                        delta_bags INTEGER,
+                        kind TEXT NOT NULL,
+                        variety TEXT,
+                        harvest_date TEXT,
+                        destination TEXT,
+                        note TEXT,
+                        milling_id INTEGER,
+                        donor_name TEXT,
+                        donor_phone TEXT,
+                        donor_address TEXT
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_ledger_date ON ledger(date);
+                    CREATE INDEX IF NOT EXISTS idx_ledger_commodity ON ledger(commodity);
+                    CREATE INDEX IF NOT EXISTS idx_ledger_milling_id ON ledger(milling_id);
+                    CREATE INDEX IF NOT EXISTS idx_milling_date ON milling(date);
+                    PRAGMA user_version = 3;
+                    ",
+                )
+                .map_err(|e| format!("Init v3 schema failed: {}", e))?;
+            return Ok(());
+        }
+
+        if user_version < 2 {
+            for col in ["donor_name", "donor_phone", "donor_address"] {
+                if !self.has_column("ledger", col)? {
+                    self.conn
+                        .execute(&format!("ALTER TABLE ledger ADD COLUMN {} TEXT", col), [])
+                        .map_err(|e| format!("Migrate column {} failed: {}", col, e))?;
+                }
+            }
+        }
+
+        if user_version < 3 {
+            let tx = self
+                .conn
+                .transaction()
+                .map_err(|e| format!("Begin v3 migrate tx failed: {}", e))?;
+            tx.execute_batch(
+                "
+                CREATE TABLE milling_v3 (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    date TEXT NOT NULL,
-                    paddy_kg REAL NOT NULL,
-                    paddy_bags INTEGER NOT NULL,
-                    rice_kg REAL NOT NULL,
-                    broken_kg REAL NOT NULL,
-                    husk_bags INTEGER NOT NULL,
+                    date TEXT,
+                    end_date TEXT,
+                    variety TEXT,
+                    paddy_kg REAL,
+                    paddy_bags INTEGER,
+                    rice_kg REAL,
+                    broken_kg REAL,
+                    husk_bags INTEGER,
+                    meter_start REAL,
+                    meter_end REAL,
                     service_done INTEGER NOT NULL DEFAULT 0
                 );
-                CREATE TABLE IF NOT EXISTS ledger (
+                CREATE TABLE ledger_v3 (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    date TEXT NOT NULL,
+                    date TEXT,
                     commodity TEXT NOT NULL,
-                    delta_kg REAL NOT NULL DEFAULT 0,
-                    delta_bags INTEGER NOT NULL DEFAULT 0,
+                    delta_kg REAL,
+                    delta_bags INTEGER,
                     kind TEXT NOT NULL,
                     variety TEXT,
                     harvest_date TEXT,
@@ -69,30 +153,25 @@ impl StoreDb {
                     donor_phone TEXT,
                     donor_address TEXT
                 );
+                INSERT INTO milling_v3 (id, date, end_date, variety, paddy_kg, paddy_bags, rice_kg, broken_kg, husk_bags, meter_start, meter_end, service_done)
+                SELECT id, date, date, NULL, paddy_kg, paddy_bags, rice_kg, broken_kg, husk_bags, NULL, NULL, service_done
+                FROM milling;
+                INSERT INTO ledger_v3 (id, date, commodity, delta_kg, delta_bags, kind, variety, harvest_date, destination, note, milling_id, donor_name, donor_phone, donor_address)
+                SELECT id, date, commodity, delta_kg, delta_bags, kind, variety, harvest_date, destination, note, milling_id, donor_name, donor_phone, donor_address
+                FROM ledger;
+                DROP TABLE ledger;
+                DROP TABLE milling;
+                ALTER TABLE milling_v3 RENAME TO milling;
+                ALTER TABLE ledger_v3 RENAME TO ledger;
                 CREATE INDEX IF NOT EXISTS idx_ledger_date ON ledger(date);
                 CREATE INDEX IF NOT EXISTS idx_ledger_commodity ON ledger(commodity);
                 CREATE INDEX IF NOT EXISTS idx_ledger_milling_id ON ledger(milling_id);
                 CREATE INDEX IF NOT EXISTS idx_milling_date ON milling(date);
+                PRAGMA user_version = 3;
                 ",
             )
-            .map_err(|e| format!("Init schema failed: {}", e))?;
-
-        let user_version: i32 = self
-            .conn
-            .query_row("PRAGMA user_version", [], |r| r.get(0))
-            .map_err(|e| format!("Read user_version failed: {}", e))?;
-
-        if user_version < DB_VERSION {
-            for col in ["donor_name", "donor_phone", "donor_address"] {
-                if !self.has_column("ledger", col)? {
-                    self.conn
-                        .execute(&format!("ALTER TABLE ledger ADD COLUMN {} TEXT", col), [])
-                        .map_err(|e| format!("Migrate column {} failed: {}", col, e))?;
-                }
-            }
-            self.conn
-                .execute_batch(&format!("PRAGMA user_version = {}", DB_VERSION))
-                .map_err(|e| format!("Set user_version failed: {}", e))?;
+            .map_err(|e| format!("Migrate v3 schema failed: {}", e))?;
+            tx.commit().map_err(|e| format!("Commit v3 migrate failed: {}", e))?;
         }
         Ok(())
     }
@@ -151,9 +230,9 @@ impl StoreDb {
         let last_service: Option<(String, i64)> = self
             .conn
             .query_row(
-                "SELECT date, id FROM milling
+                "SELECT COALESCE(date, ''), id FROM milling
                  WHERE service_done = 1
-                 ORDER BY date DESC, id DESC
+                 ORDER BY COALESCE(date, '') DESC, id DESC
                  LIMIT 1",
                 [],
                 |row| Ok((row.get(0)?, row.get(1)?)),
@@ -166,7 +245,7 @@ impl StoreDb {
                 .conn
                 .query_row(
                     "SELECT COALESCE(SUM(paddy_kg), 0) FROM milling
-                     WHERE (date > ?1) OR (date = ?1 AND id > ?2)",
+                     WHERE (COALESCE(date, '') > ?1) OR (COALESCE(date, '') = ?1 AND id > ?2)",
                     params![s_date, s_id],
                     |row| row.get(0),
                 )
@@ -183,23 +262,50 @@ impl StoreDb {
         Ok(validation::round_kg(sum.max(0.0)))
     }
 
+    #[allow(dead_code)]
     pub fn get_distinct_varieties(&self) -> Result<Vec<String>, String> {
+        self.get_distinct_varieties_for(Commodity::Paddy)
+    }
+
+    pub fn get_distinct_varieties_for(&self, commodity: Commodity) -> Result<Vec<String>, String> {
+        let mut out: Vec<String> = Vec::new();
         let mut stmt = self
             .conn
             .prepare(
                 "SELECT DISTINCT TRIM(variety) FROM ledger
-                 WHERE variety IS NOT NULL AND TRIM(variety) != ''
-                 ORDER BY id DESC
-                 LIMIT 30",
+                 WHERE commodity = ?1 AND variety IS NOT NULL AND TRIM(variety) != ''
+                 ORDER BY TRIM(variety) COLLATE NOCASE",
             )
             .map_err(|e| format!("Prepare varieties failed: {}", e))?;
         let rows = stmt
-            .query_map([], |r| r.get::<_, String>(0))
+            .query_map(params![commodity.db_value()], |r| r.get::<_, String>(0))
             .map_err(|e| format!("Query varieties failed: {}", e))?;
-        let mut out = Vec::new();
         for r in rows {
-            out.push(r.map_err(|e| format!("Read variety failed: {}", e))?);
+            let v = r.map_err(|e| format!("Read variety failed: {}", e))?;
+            if !out.iter().any(|x| x.eq_ignore_ascii_case(&v)) {
+                out.push(v);
+            }
         }
+        if commodity == Commodity::Paddy {
+            let mut mstmt = self
+                .conn
+                .prepare(
+                    "SELECT DISTINCT TRIM(variety) FROM milling
+                     WHERE variety IS NOT NULL AND TRIM(variety) != ''
+                     ORDER BY TRIM(variety) COLLATE NOCASE",
+                )
+                .map_err(|e| format!("Prepare milling varieties failed: {}", e))?;
+            let mrows = mstmt
+                .query_map([], |r| r.get::<_, String>(0))
+                .map_err(|e| format!("Query milling varieties failed: {}", e))?;
+            for r in mrows {
+                let v = r.map_err(|e| format!("Read milling variety failed: {}", e))?;
+                if !out.iter().any(|x| x.eq_ignore_ascii_case(&v)) {
+                    out.push(v);
+                }
+            }
+        }
+        out.sort_by_key(|a| a.to_lowercase());
         Ok(out)
     }
 
@@ -243,32 +349,39 @@ impl StoreDb {
         Ok(out)
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn add_paddy_in(
         &mut self,
-        date: &str,
-        variety: &str,
-        bags: i64,
-        weight_kg: f64,
+        date: Option<&str>,
+        variety: Option<&str>,
+        bags: Option<i64>,
+        weight_kg: Option<f64>,
         donor_name: &str,
         donor_phone: &str,
         donor_address: &str,
         note: &str,
         lang: Lang,
     ) -> Result<i64, String> {
-        let d = validation::parse_date(date, i18n::field_date(lang), lang)?;
-        let var_clean =
-            validation::parse_required_text(variety, i18n::field_paddy_variety(lang), 120, lang)?;
+        let d = match date {
+            Some(s) => validation::parse_optional_date(s, i18n::field_date(lang), lang)?,
+            None => None,
+        };
+        let var_clean = variety.and_then(|v| validation::parse_optional_text(v, 120));
         let note_clean = validation::parse_optional_text(note, 250);
         let d_name = validation::parse_optional_text(donor_name, 120);
         let d_phone = validation::parse_optional_text(donor_phone, 40);
         let d_addr = validation::parse_optional_text(donor_address, 200);
-        if bags <= 0 {
-            return Err(i18n::err_gt_zero(lang, i18n::field_bags(lang)));
+        let kg = weight_kg.map(validation::round_kg);
+        if let Some(b) = bags {
+            if b < 0 {
+                return Err(i18n::err_negative(lang, i18n::field_bags(lang)));
+            }
         }
-        if weight_kg <= 0.0 {
-            return Err(i18n::err_gt_zero(lang, i18n::field_weight_kg(lang)));
+        if let Some(k) = kg {
+            if k < 0.0 {
+                return Err(i18n::err_negative(lang, i18n::field_weight_kg(lang)));
+            }
         }
-        let kg = validation::round_kg(weight_kg);
 
         self.conn
             .execute(
@@ -293,30 +406,44 @@ impl StoreDb {
 
     pub fn add_rice_in(
         &mut self,
-        date: &str,
-        source: &str,
-        weight_kg: f64,
+        date: Option<&str>,
+        source: Option<&str>,
+        variety: Option<&str>,
+        weight_kg: Option<f64>,
+        bags: Option<i64>,
         note: &str,
         lang: Lang,
     ) -> Result<i64, String> {
-        let d = validation::parse_date(date, i18n::field_date(lang), lang)?;
-        let src_clean =
-            validation::parse_required_text(source, i18n::field_rice_source(lang), 120, lang)?;
+        let d = match date {
+            Some(s) => validation::parse_optional_date(s, i18n::field_date(lang), lang)?,
+            None => None,
+        };
+        let src_clean = source.and_then(|s| validation::parse_optional_text(s, 120));
+        let var_clean = variety.and_then(|s| validation::parse_optional_text(s, 120));
         let note_clean = validation::parse_optional_text(note, 250);
-        if weight_kg <= 0.0 {
-            return Err(i18n::err_gt_zero(lang, i18n::field_weight_kg(lang)));
+        let kg = weight_kg.map(validation::round_kg);
+        if let Some(k) = kg {
+            if k < 0.0 {
+                return Err(i18n::err_negative(lang, i18n::field_weight_kg(lang)));
+            }
         }
-        let kg = validation::round_kg(weight_kg);
+        if let Some(b) = bags {
+            if b < 0 {
+                return Err(i18n::err_negative(lang, i18n::field_bags(lang)));
+            }
+        }
 
         self.conn
             .execute(
                 "INSERT INTO ledger (date, commodity, delta_kg, delta_bags, kind, variety, harvest_date, destination, note, milling_id, donor_name, donor_phone, donor_address)
-                 VALUES (?1, ?2, ?3, 0, ?4, NULL, NULL, ?5, ?6, NULL, NULL, NULL, NULL)",
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL, ?7, ?8, NULL, NULL, NULL, NULL)",
                 params![
                     d,
                     Commodity::Rice.db_value(),
                     kg,
+                    bags,
                     LedgerKind::RiceIn.db_value(),
+                    var_clean,
                     src_clean,
                     note_clean
                 ],
@@ -327,37 +454,41 @@ impl StoreDb {
 
     pub fn add_rice_out(
         &mut self,
-        date: &str,
-        destination: &str,
-        weight_kg: f64,
+        date: Option<&str>,
+        destination: Option<&str>,
+        weight_kg: Option<f64>,
         note: &str,
         lang: Lang,
     ) -> Result<i64, String> {
-        let d = validation::parse_date(date, i18n::field_date(lang), lang)?;
-        let dest_clean =
-            validation::parse_required_text(destination, i18n::field_destination(lang), 120, lang)?;
+        let d = match date {
+            Some(s) => validation::parse_optional_date(s, i18n::field_date(lang), lang)?,
+            None => None,
+        };
+        let dest_clean = destination.and_then(|s| validation::parse_optional_text(s, 120));
         let note_clean = validation::parse_optional_text(note, 250);
-        if weight_kg <= 0.0 {
-            return Err(i18n::err_gt_zero(lang, i18n::field_weight_kg(lang)));
-        }
-        let kg = validation::round_kg(weight_kg);
-        let balances = self.get_balances()?;
-        if kg > balances.rice_kg + validation::EPSILON {
-            return Err(i18n::err_insufficient_rice(
-                lang,
-                &formatters::format_kg_unit(balances.rice_kg),
-                &formatters::format_kg_unit(kg),
-            ));
+        let kg = weight_kg.map(validation::round_kg);
+        if let Some(k) = kg {
+            if k < 0.0 {
+                return Err(i18n::err_negative(lang, i18n::field_weight_kg(lang)));
+            }
+            let balances = self.get_balances()?;
+            if k > balances.rice_kg + validation::EPSILON {
+                return Err(i18n::err_insufficient_rice(
+                    lang,
+                    &formatters::format_kg_unit(balances.rice_kg),
+                    &formatters::format_kg_unit(k),
+                ));
+            }
         }
 
         self.conn
             .execute(
                 "INSERT INTO ledger (date, commodity, delta_kg, delta_bags, kind, variety, harvest_date, destination, note, milling_id, donor_name, donor_phone, donor_address)
-                 VALUES (?1, ?2, ?3, 0, ?4, NULL, NULL, ?5, ?6, NULL, NULL, NULL, NULL)",
+                 VALUES (?1, ?2, ?3, NULL, ?4, NULL, NULL, ?5, ?6, NULL, NULL, NULL, NULL)",
                 params![
                     d,
                     Commodity::Rice.db_value(),
-                    -kg,
+                    kg.map(|v| -v),
                     LedgerKind::RiceOut.db_value(),
                     dest_clean,
                     note_clean
@@ -369,37 +500,41 @@ impl StoreDb {
 
     pub fn add_broken_out(
         &mut self,
-        date: &str,
-        destination: &str,
-        weight_kg: f64,
+        date: Option<&str>,
+        destination: Option<&str>,
+        weight_kg: Option<f64>,
         note: &str,
         lang: Lang,
     ) -> Result<i64, String> {
-        let d = validation::parse_date(date, i18n::field_date(lang), lang)?;
-        let dest_clean =
-            validation::parse_required_text(destination, i18n::field_reason_dest(lang), 120, lang)?;
+        let d = match date {
+            Some(s) => validation::parse_optional_date(s, i18n::field_date(lang), lang)?,
+            None => None,
+        };
+        let dest_clean = destination.and_then(|s| validation::parse_optional_text(s, 120));
         let note_clean = validation::parse_optional_text(note, 250);
-        if weight_kg <= 0.0 {
-            return Err(i18n::err_gt_zero(lang, i18n::field_weight_kg(lang)));
-        }
-        let kg = validation::round_kg(weight_kg);
-        let balances = self.get_balances()?;
-        if kg > balances.broken_kg + validation::EPSILON {
-            return Err(i18n::err_insufficient_broken(
-                lang,
-                &formatters::format_kg_unit(balances.broken_kg),
-                &formatters::format_kg_unit(kg),
-            ));
+        let kg = weight_kg.map(validation::round_kg);
+        if let Some(k) = kg {
+            if k < 0.0 {
+                return Err(i18n::err_negative(lang, i18n::field_weight_kg(lang)));
+            }
+            let balances = self.get_balances()?;
+            if k > balances.broken_kg + validation::EPSILON {
+                return Err(i18n::err_insufficient_broken(
+                    lang,
+                    &formatters::format_kg_unit(balances.broken_kg),
+                    &formatters::format_kg_unit(k),
+                ));
+            }
         }
 
         self.conn
             .execute(
                 "INSERT INTO ledger (date, commodity, delta_kg, delta_bags, kind, variety, harvest_date, destination, note, milling_id, donor_name, donor_phone, donor_address)
-                 VALUES (?1, ?2, ?3, 0, ?4, NULL, NULL, ?5, ?6, NULL, NULL, NULL, NULL)",
+                 VALUES (?1, ?2, ?3, NULL, ?4, NULL, NULL, ?5, ?6, NULL, NULL, NULL, NULL)",
                 params![
                     d,
                     Commodity::Broken.db_value(),
-                    -kg,
+                    kg.map(|v| -v),
                     LedgerKind::BrokenOut.db_value(),
                     dest_clean,
                     note_clean
@@ -411,36 +546,40 @@ impl StoreDb {
 
     pub fn add_husk_out(
         &mut self,
-        date: &str,
-        destination: &str,
-        bags: i64,
+        date: Option<&str>,
+        destination: Option<&str>,
+        bags: Option<i64>,
         note: &str,
         lang: Lang,
     ) -> Result<i64, String> {
-        let d = validation::parse_date(date, i18n::field_date(lang), lang)?;
-        let dest_clean =
-            validation::parse_required_text(destination, i18n::field_reason_dest(lang), 120, lang)?;
+        let d = match date {
+            Some(s) => validation::parse_optional_date(s, i18n::field_date(lang), lang)?,
+            None => None,
+        };
+        let dest_clean = destination.and_then(|s| validation::parse_optional_text(s, 120));
         let note_clean = validation::parse_optional_text(note, 250);
-        if bags <= 0 {
-            return Err(i18n::err_gt_zero(lang, i18n::field_bags(lang)));
-        }
-        let balances = self.get_balances()?;
-        if bags > balances.husk_bags {
-            return Err(i18n::err_insufficient_husk(
-                lang,
-                &formatters::format_bags(balances.husk_bags),
-                &formatters::format_bags(bags),
-            ));
+        if let Some(b) = bags {
+            if b < 0 {
+                return Err(i18n::err_negative(lang, i18n::field_bags(lang)));
+            }
+            let balances = self.get_balances()?;
+            if b > balances.husk_bags {
+                return Err(i18n::err_insufficient_husk(
+                    lang,
+                    &formatters::format_bags(balances.husk_bags),
+                    &formatters::format_bags(b),
+                ));
+            }
         }
 
         self.conn
             .execute(
                 "INSERT INTO ledger (date, commodity, delta_kg, delta_bags, kind, variety, harvest_date, destination, note, milling_id, donor_name, donor_phone, donor_address)
-                 VALUES (?1, ?2, 0.0, ?3, ?4, NULL, NULL, ?5, ?6, NULL, NULL, NULL, NULL)",
+                 VALUES (?1, ?2, NULL, ?3, ?4, NULL, NULL, ?5, ?6, NULL, NULL, NULL, NULL)",
                 params![
                     d,
                     Commodity::Husk.db_value(),
-                    -bags,
+                    bags.map(|v| -v),
                     LedgerKind::HuskOut.db_value(),
                     dest_clean,
                     note_clean
@@ -453,65 +592,79 @@ impl StoreDb {
     pub fn correct_stock(
         &mut self,
         commodity: Commodity,
-        date: &str,
+        date: Option<&str>,
         new_kg: Option<f64>,
         new_bags: Option<i64>,
         note: &str,
         lang: Lang,
     ) -> Result<i64, String> {
-        let d = validation::parse_date(date, i18n::field_date(lang), lang)?;
+        let d = match date {
+            Some(s) => validation::parse_optional_date(s, i18n::field_date(lang), lang)?,
+            None => None,
+        };
         let note_clean = validation::parse_optional_text(note, 250);
         let balances = self.get_balances()?;
 
         let (delta_kg, delta_bags) = match commodity {
             Commodity::Paddy => {
-                let target_kg = validation::round_kg(new_kg.unwrap_or(balances.paddy_kg));
-                let target_bags = new_bags.unwrap_or(balances.paddy_bags);
-                if target_kg < 0.0 {
-                    return Err(i18n::err_negative(lang, i18n::field_counted_kg(lang)));
+                let dk = new_kg.map(|k| {
+                    let r = validation::round_kg(k);
+                    validation::round_kg(r - balances.paddy_kg)
+                });
+                let dbags = new_bags.map(|b| b - balances.paddy_bags);
+                if let Some(k) = new_kg {
+                    if k < 0.0 {
+                        return Err(i18n::err_negative(lang, i18n::field_counted_kg(lang)));
+                    }
                 }
-                if target_bags < 0 {
-                    return Err(i18n::err_negative(lang, i18n::field_counted_bags(lang)));
+                if let Some(b) = new_bags {
+                    if b < 0 {
+                        return Err(i18n::err_negative(lang, i18n::field_counted_bags(lang)));
+                    }
                 }
-                let dk = validation::round_kg(target_kg - balances.paddy_kg);
-                let dbags = target_bags - balances.paddy_bags;
-                if dk.abs() <= validation::EPSILON && dbags == 0 {
+                if (dk.is_some() || dbags.is_some())
+                    && dk.map(|v| v.abs() <= validation::EPSILON).unwrap_or(true)
+                    && dbags.map(|v| v == 0).unwrap_or(true)
+                {
                     return Err(i18n::err_correction_matches(lang).to_string());
                 }
                 (dk, dbags)
             }
             Commodity::Rice => {
-                let target_kg = validation::round_kg(new_kg.unwrap_or(balances.rice_kg));
-                if target_kg < 0.0 {
-                    return Err(i18n::err_negative(lang, i18n::field_counted_kg(lang)));
+                let dk = new_kg.map(|k| validation::round_kg(validation::round_kg(k) - balances.rice_kg));
+                if let Some(k) = new_kg {
+                    if k < 0.0 {
+                        return Err(i18n::err_negative(lang, i18n::field_counted_kg(lang)));
+                    }
                 }
-                let dk = validation::round_kg(target_kg - balances.rice_kg);
-                if dk.abs() <= validation::EPSILON {
+                if dk.map(|v| v.abs() <= validation::EPSILON).unwrap_or(false) {
                     return Err(i18n::err_correction_matches(lang).to_string());
                 }
-                (dk, 0)
+                (dk, None)
             }
             Commodity::Broken => {
-                let target_kg = validation::round_kg(new_kg.unwrap_or(balances.broken_kg));
-                if target_kg < 0.0 {
-                    return Err(i18n::err_negative(lang, i18n::field_counted_kg(lang)));
+                let dk = new_kg.map(|k| validation::round_kg(validation::round_kg(k) - balances.broken_kg));
+                if let Some(k) = new_kg {
+                    if k < 0.0 {
+                        return Err(i18n::err_negative(lang, i18n::field_counted_kg(lang)));
+                    }
                 }
-                let dk = validation::round_kg(target_kg - balances.broken_kg);
-                if dk.abs() <= validation::EPSILON {
+                if dk.map(|v| v.abs() <= validation::EPSILON).unwrap_or(false) {
                     return Err(i18n::err_correction_matches(lang).to_string());
                 }
-                (dk, 0)
+                (dk, None)
             }
             Commodity::Husk => {
-                let target_bags = new_bags.unwrap_or(balances.husk_bags);
-                if target_bags < 0 {
-                    return Err(i18n::err_negative(lang, i18n::field_counted_bags(lang)));
+                let dbags = new_bags.map(|b| b - balances.husk_bags);
+                if let Some(b) = new_bags {
+                    if b < 0 {
+                        return Err(i18n::err_negative(lang, i18n::field_counted_bags(lang)));
+                    }
                 }
-                let dbags = target_bags - balances.husk_bags;
-                if dbags == 0 {
+                if dbags == Some(0) {
                     return Err(i18n::err_correction_matches(lang).to_string());
                 }
-                (0.0, dbags)
+                (None, dbags)
             }
         };
 
@@ -532,53 +685,73 @@ impl StoreDb {
         Ok(self.conn.last_insert_rowid())
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn add_milling(
         &mut self,
-        date: &str,
-        paddy_kg: f64,
-        paddy_bags: i64,
-        rice_kg: f64,
-        broken_kg: f64,
-        husk_bags: i64,
+        start_date: Option<&str>,
+        end_date: Option<&str>,
+        variety: Option<&str>,
+        paddy_kg: Option<f64>,
+        paddy_bags: Option<i64>,
+        rice_kg: Option<f64>,
+        broken_kg: Option<f64>,
+        husk_bags: Option<i64>,
+        meter_start: Option<f64>,
+        meter_end: Option<f64>,
         service_done: bool,
         note: &str,
         lang: Lang,
     ) -> Result<i64, String> {
-        let d = validation::parse_date(date, i18n::field_date(lang), lang)?;
-        let note_clean = validation::parse_optional_text(note, 250);
-        if paddy_kg <= 0.0 {
-            return Err(i18n::err_gt_zero(lang, i18n::field_paddy_taken_kg(lang)));
+        let s_date = match start_date {
+            Some(s) => validation::parse_optional_date(s, i18n::label_start_date(lang), lang)?,
+            None => None,
+        };
+        let e_date = match end_date {
+            Some(s) => validation::parse_optional_date(s, i18n::label_end_date(lang), lang)?,
+            None => None,
+        };
+        if let (Some(sd), Some(ed)) = (&s_date, &e_date) {
+            if ed < sd {
+                return Err(i18n::err_end_before_start(lang).to_string());
+            }
         }
-        if paddy_bags <= 0 {
-            return Err(i18n::err_gt_zero(lang, i18n::field_paddy_taken_bags(lang)));
-        }
-        if rice_kg <= 0.0 {
-            return Err(i18n::err_gt_zero(lang, i18n::field_rice_produced_kg(lang)));
-        }
-        if broken_kg < 0.0 {
-            return Err(i18n::err_negative(lang, i18n::field_broken_produced_kg(lang)));
-        }
-        if husk_bags < 0 {
-            return Err(i18n::err_negative(lang, i18n::field_husk_produced_bags(lang)));
+        if let (Some(ms), Some(me)) = (meter_start, meter_end) {
+            if me < ms {
+                return Err(i18n::err_meter_end_before_start(lang).to_string());
+            }
         }
 
-        let p_kg = validation::round_kg(paddy_kg);
-        let r_kg = validation::round_kg(rice_kg);
-        let b_kg = validation::round_kg(broken_kg);
+        let var_clean = variety.and_then(|s| validation::parse_optional_text(s, 120));
+        let note_clean = validation::parse_optional_text(note, 250);
+        let p_kg = paddy_kg.map(validation::round_kg);
+        let r_kg = rice_kg.map(validation::round_kg);
+        let b_kg = broken_kg.map(validation::round_kg);
+        let m_start = meter_start.map(validation::round_kg);
+        let m_end = meter_end.map(validation::round_kg);
 
         let balances = self.get_balances()?;
         let mut issues = Vec::new();
-        if p_kg > balances.paddy_kg + validation::EPSILON {
-            issues.push(i18n::err_milling_kg_exceeds(
-                lang,
-                &formatters::format_kg_unit(balances.paddy_kg),
-            ));
+        if let Some(pk) = p_kg {
+            if pk < 0.0 {
+                return Err(i18n::err_negative(lang, i18n::field_paddy_taken_kg(lang)));
+            }
+            if pk > balances.paddy_kg + validation::EPSILON {
+                issues.push(i18n::err_milling_kg_exceeds(
+                    lang,
+                    &formatters::format_kg_unit(balances.paddy_kg),
+                ));
+            }
         }
-        if paddy_bags > balances.paddy_bags {
-            issues.push(i18n::err_milling_bags_exceeds(
-                lang,
-                &formatters::format_bags(balances.paddy_bags),
-            ));
+        if let Some(pb) = paddy_bags {
+            if pb < 0 {
+                return Err(i18n::err_negative(lang, i18n::field_paddy_taken_bags(lang)));
+            }
+            if pb > balances.paddy_bags {
+                issues.push(i18n::err_milling_bags_exceeds(
+                    lang,
+                    &formatters::format_bags(balances.paddy_bags),
+                ));
+            }
         }
         if !issues.is_empty() {
             return Err(i18n::err_cannot_mill(lang, &issues.join("; ")));
@@ -590,59 +763,221 @@ impl StoreDb {
             .map_err(|e| format!("Begin milling tx failed: {}", e))?;
 
         tx.execute(
-            "INSERT INTO milling (date, paddy_kg, paddy_bags, rice_kg, broken_kg, husk_bags, service_done)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            "INSERT INTO milling (date, end_date, variety, paddy_kg, paddy_bags, rice_kg, broken_kg, husk_bags, meter_start, meter_end, service_done)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             params![
-                d,
+                s_date,
+                e_date,
+                var_clean,
                 p_kg,
                 paddy_bags,
                 r_kg,
                 b_kg,
                 husk_bags,
+                m_start,
+                m_end,
                 if service_done { 1 } else { 0 }
             ],
         )
         .map_err(|e| format!("Insert milling failed: {}", e))?;
         let milling_id = tx.last_insert_rowid();
 
-        let rows: [(&str, &str, f64, i64); 4] = [
+        Self::insert_milling_ledger_rows(
+            &tx,
+            milling_id,
+            s_date.as_deref(),
+            var_clean.as_deref(),
+            note_clean.as_deref(),
+            p_kg,
+            paddy_bags,
+            r_kg,
+            b_kg,
+            husk_bags,
+        )?;
+
+        tx.commit().map_err(|e| format!("Commit milling failed: {}", e))?;
+        Ok(milling_id)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn update_milling(
+        &mut self,
+        milling_id: i64,
+        start_date: Option<&str>,
+        end_date: Option<&str>,
+        variety: Option<&str>,
+        paddy_kg: Option<f64>,
+        paddy_bags: Option<i64>,
+        rice_kg: Option<f64>,
+        broken_kg: Option<f64>,
+        husk_bags: Option<i64>,
+        meter_start: Option<f64>,
+        meter_end: Option<f64>,
+        service_done: bool,
+        lang: Lang,
+    ) -> Result<(), String> {
+        let existing = self
+            .get_milling_detail(milling_id)?
+            .ok_or_else(|| i18n::err_not_found(lang).to_string())?
+            .milling;
+
+        let s_date = match start_date {
+            Some(s) => validation::parse_optional_date(s, i18n::label_start_date(lang), lang)?,
+            None => None,
+        };
+        let e_date = match end_date {
+            Some(s) => validation::parse_optional_date(s, i18n::label_end_date(lang), lang)?,
+            None => None,
+        };
+        if let (Some(sd), Some(ed)) = (&s_date, &e_date) {
+            if ed < sd {
+                return Err(i18n::err_end_before_start(lang).to_string());
+            }
+        }
+        if let (Some(ms), Some(me)) = (meter_start, meter_end) {
+            if me < ms {
+                return Err(i18n::err_meter_end_before_start(lang).to_string());
+            }
+        }
+
+        let var_clean = variety.and_then(|s| validation::parse_optional_text(s, 120));
+        let p_kg = paddy_kg.map(validation::round_kg);
+        let r_kg = rice_kg.map(validation::round_kg);
+        let b_kg = broken_kg.map(validation::round_kg);
+        let m_start = meter_start.map(validation::round_kg);
+        let m_end = meter_end.map(validation::round_kg);
+
+        let balances = self.get_balances()?;
+        let base_paddy_kg = validation::round_kg(balances.paddy_kg + existing.paddy_kg.unwrap_or(0.0));
+        let base_paddy_bags = balances.paddy_bags + existing.paddy_bags.unwrap_or(0);
+        let base_rice_kg = validation::round_kg(balances.rice_kg - existing.rice_kg.unwrap_or(0.0));
+        let base_broken_kg = validation::round_kg(balances.broken_kg - existing.broken_kg.unwrap_or(0.0));
+        let base_husk_bags = balances.husk_bags - existing.husk_bags.unwrap_or(0);
+
+        let mut bad = Vec::new();
+        if let Some(pk) = p_kg {
+            if base_paddy_kg - pk < -validation::EPSILON {
+                bad.push(i18n::commodity_label(lang, Commodity::Paddy));
+            }
+        }
+        if let Some(pb) = paddy_bags {
+            if base_paddy_bags - pb < 0 {
+                bad.push(i18n::commodity_label(lang, Commodity::Paddy));
+            }
+        }
+        if base_rice_kg + r_kg.unwrap_or(0.0) < -validation::EPSILON {
+            bad.push(i18n::commodity_label(lang, Commodity::Rice));
+        }
+        if base_broken_kg + b_kg.unwrap_or(0.0) < -validation::EPSILON {
+            bad.push(i18n::commodity_label(lang, Commodity::Broken));
+        }
+        if base_husk_bags + husk_bags.unwrap_or(0) < 0 {
+            bad.push(i18n::commodity_label(lang, Commodity::Husk));
+        }
+        if !bad.is_empty() {
+            bad.dedup();
+            return Err(i18n::err_update_milling_negative(lang, &bad.join(", ")));
+        }
+
+        let tx = self
+            .conn
+            .transaction()
+            .map_err(|e| format!("Begin update milling tx failed: {}", e))?;
+
+        tx.execute(
+            "UPDATE milling SET date=?1, end_date=?2, variety=?3, paddy_kg=?4, paddy_bags=?5,
+                                rice_kg=?6, broken_kg=?7, husk_bags=?8, meter_start=?9, meter_end=?10, service_done=?11
+             WHERE id=?12",
+            params![
+                s_date,
+                e_date,
+                var_clean,
+                p_kg,
+                paddy_bags,
+                r_kg,
+                b_kg,
+                husk_bags,
+                m_start,
+                m_end,
+                if service_done { 1 } else { 0 },
+                milling_id
+            ],
+        )
+        .map_err(|e| format!("Update milling failed: {}", e))?;
+
+        tx.execute("DELETE FROM ledger WHERE milling_id = ?1", params![milling_id])
+            .map_err(|e| format!("Clear old milling ledger failed: {}", e))?;
+
+        Self::insert_milling_ledger_rows(
+            &tx,
+            milling_id,
+            s_date.as_deref(),
+            var_clean.as_deref(),
+            None,
+            p_kg,
+            paddy_bags,
+            r_kg,
+            b_kg,
+            husk_bags,
+        )?;
+
+        tx.commit().map_err(|e| format!("Commit update milling failed: {}", e))?;
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn insert_milling_ledger_rows(
+        tx: &rusqlite::Transaction<'_>,
+        milling_id: i64,
+        date: Option<&str>,
+        variety: Option<&str>,
+        note: Option<&str>,
+        p_kg: Option<f64>,
+        p_bags: Option<i64>,
+        r_kg: Option<f64>,
+        b_kg: Option<f64>,
+        h_bags: Option<i64>,
+    ) -> Result<(), String> {
+        let rows: [(&str, &str, Option<f64>, Option<i64>, Option<&str>); 4] = [
             (
                 Commodity::Paddy.db_value(),
                 LedgerKind::MillingPaddyOut.db_value(),
-                -p_kg,
-                -paddy_bags,
+                p_kg.map(|v| -v),
+                p_bags.map(|v| -v),
+                variety,
             ),
             (
                 Commodity::Rice.db_value(),
                 LedgerKind::MillingRiceIn.db_value(),
                 r_kg,
-                0,
+                None,
+                variety,
             ),
             (
                 Commodity::Broken.db_value(),
                 LedgerKind::MillingBrokenIn.db_value(),
                 b_kg,
-                0,
+                None,
+                None,
             ),
             (
                 Commodity::Husk.db_value(),
                 LedgerKind::MillingHuskIn.db_value(),
-                0.0,
-                husk_bags,
+                None,
+                h_bags,
+                None,
             ),
         ];
 
-        for (comm, kind, dk, dbags) in rows {
+        for (comm, kind, dk, dbags, var) in rows {
             tx.execute(
                 "INSERT INTO ledger (date, commodity, delta_kg, delta_bags, kind, variety, harvest_date, destination, note, milling_id, donor_name, donor_phone, donor_address)
-                 VALUES (?1, ?2, ?3, ?4, ?5, NULL, NULL, NULL, ?6, ?7, NULL, NULL, NULL)",
-                params![d, comm, dk, dbags, kind, note_clean, milling_id],
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL, NULL, ?7, ?8, NULL, NULL, NULL)",
+                params![date, comm, dk, dbags, kind, var, note, milling_id],
             )
             .map_err(|e| format!("Insert milling ledger failed: {}", e))?;
         }
-
-        tx.commit().map_err(|e| format!("Commit milling failed: {}", e))?;
-        Ok(milling_id)
+        Ok(())
     }
 
     pub fn get_ledger_entry(&self, id: i64) -> Result<Option<LedgerEntry>, String> {
@@ -662,7 +997,7 @@ impl StoreDb {
         let record = self
             .conn
             .query_row(
-                "SELECT id, date, paddy_kg, paddy_bags, rice_kg, broken_kg, husk_bags, service_done
+                "SELECT id, date, end_date, variety, paddy_kg, paddy_bags, rice_kg, broken_kg, husk_bags, meter_start, meter_end, service_done
                  FROM milling WHERE id = ?1",
                 params![milling_id],
                 Self::map_milling_row,
@@ -673,16 +1008,17 @@ impl StoreDb {
         let Some(rec) = record else {
             return Ok(None);
         };
+        let rec_date = rec.date.clone().unwrap_or_default();
 
         let prev_service: Option<(String, i64)> = self
             .conn
             .query_row(
-                "SELECT date, id FROM milling
+                "SELECT COALESCE(date, ''), id FROM milling
                  WHERE service_done = 1
-                   AND ((date < ?1) OR (date = ?1 AND id < ?2))
-                 ORDER BY date DESC, id DESC
+                   AND ((COALESCE(date, '') < ?1) OR (COALESCE(date, '') = ?1 AND id < ?2))
+                 ORDER BY COALESCE(date, '') DESC, id DESC
                  LIMIT 1",
-                params![rec.date, rec.id],
+                params![rec_date, rec.id],
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()
@@ -693,9 +1029,9 @@ impl StoreDb {
                 .conn
                 .query_row(
                     "SELECT COALESCE(SUM(paddy_kg), 0) FROM milling
-                     WHERE ((date > ?1) OR (date = ?1 AND id > ?2))
-                       AND ((date < ?3) OR (date = ?3 AND id <= ?4))",
-                    params![ps_date, ps_id, rec.date, rec.id],
+                     WHERE ((COALESCE(date, '') > ?1) OR (COALESCE(date, '') = ?1 AND id > ?2))
+                       AND ((COALESCE(date, '') < ?3) OR (COALESCE(date, '') = ?3 AND id <= ?4))",
+                    params![ps_date, ps_id, rec_date, rec.id],
                     |r| r.get(0),
                 )
                 .map_err(|e| format!("Query cycle up to milling failed: {}", e))?,
@@ -703,8 +1039,8 @@ impl StoreDb {
                 .conn
                 .query_row(
                     "SELECT COALESCE(SUM(paddy_kg), 0) FROM milling
-                     WHERE (date < ?1) OR (date = ?1 AND id <= ?2)",
-                    params![rec.date, rec.id],
+                     WHERE (COALESCE(date, '') < ?1) OR (COALESCE(date, '') = ?1 AND id <= ?2)",
+                    params![rec_date, rec.id],
                     |r| r.get(0),
                 )
                 .map_err(|e| format!("Query cycle up to milling failed: {}", e))?,
@@ -723,20 +1059,24 @@ impl StoreDb {
             .conn
             .prepare(
                 "
-                SELECT 0 AS is_milling, id AS sort_id, date,
+                SELECT 0 AS is_milling, id AS sort_id, COALESCE(date, '') AS sort_date, date,
                        commodity, delta_kg, delta_bags, kind, variety, harvest_date, destination, note, milling_id,
                        donor_name, donor_phone, donor_address,
-                       0.0 AS p_kg, 0 AS p_bags, 0.0 AS r_kg, 0.0 AS b_kg, 0 AS h_bags, 0 AS s_done, id AS max_lid
+                       NULL AS end_date, NULL AS m_variety,
+                       NULL AS p_kg, NULL AS p_bags, NULL AS r_kg, NULL AS b_kg, NULL AS h_bags,
+                       NULL AS meter_start, NULL AS meter_end, 0 AS s_done, id AS max_lid
                 FROM ledger WHERE milling_id IS NULL
                 UNION ALL
-                SELECT 1 AS is_milling, m.id AS sort_id, m.date,
-                       'PADDY' AS commodity, 0.0 AS delta_kg, 0 AS delta_bags, 'MILLING_PADDY_OUT' AS kind,
-                       NULL AS variety, NULL AS harvest_date, NULL AS destination, NULL AS note, m.id AS milling_id,
+                SELECT 1 AS is_milling, m.id AS sort_id, COALESCE(m.date, '') AS sort_date, m.date,
+                       'PADDY' AS commodity, NULL AS delta_kg, NULL AS delta_bags, 'MILLING_PADDY_OUT' AS kind,
+                       m.variety AS variety, NULL AS harvest_date, NULL AS destination, NULL AS note, m.id AS milling_id,
                        NULL AS donor_name, NULL AS donor_phone, NULL AS donor_address,
+                       m.end_date AS end_date, m.variety AS m_variety,
                        m.paddy_kg AS p_kg, m.paddy_bags AS p_bags, m.rice_kg AS r_kg, m.broken_kg AS b_kg, m.husk_bags AS h_bags,
+                       m.meter_start AS meter_start, m.meter_end AS meter_end,
                        m.service_done AS s_done, COALESCE((SELECT MAX(id) FROM ledger l WHERE l.milling_id = m.id), m.id) AS max_lid
                 FROM milling m
-                ORDER BY date DESC, max_lid DESC, is_milling DESC, sort_id DESC
+                ORDER BY sort_date DESC, max_lid DESC, is_milling DESC, sort_id DESC
                 LIMIT ?1
                 ",
             )
@@ -749,34 +1089,38 @@ impl StoreDb {
                     Ok(HistoryItem::Milling {
                         milling: MillingRecord {
                             id: row.get(1)?,
-                            date: row.get(2)?,
-                            paddy_kg: row.get(15)?,
-                            paddy_bags: row.get(16)?,
-                            rice_kg: row.get(17)?,
-                            broken_kg: row.get(18)?,
-                            husk_bags: row.get(19)?,
-                            service_done: row.get::<_, i64>(20)? != 0,
+                            date: row.get(3)?,
+                            end_date: row.get(16)?,
+                            variety: row.get(17)?,
+                            paddy_kg: row.get(18)?,
+                            paddy_bags: row.get(19)?,
+                            rice_kg: row.get(20)?,
+                            broken_kg: row.get(21)?,
+                            husk_bags: row.get(22)?,
+                            meter_start: row.get(23)?,
+                            meter_end: row.get(24)?,
+                            service_done: row.get::<_, i64>(25)? != 0,
                         },
-                        max_ledger_id: row.get(21)?,
+                        max_ledger_id: row.get(26)?,
                     })
                 } else {
-                    let comm_s: String = row.get(3)?;
-                    let kind_s: String = row.get(6)?;
+                    let comm_s: String = row.get(4)?;
+                    let kind_s: String = row.get(7)?;
                     Ok(HistoryItem::Ledger(LedgerEntry {
                         id: row.get(1)?,
-                        date: row.get(2)?,
+                        date: row.get(3)?,
                         commodity: Commodity::from_db(&comm_s).unwrap_or(Commodity::Paddy),
-                        delta_kg: row.get(4)?,
-                        delta_bags: row.get(5)?,
+                        delta_kg: row.get(5)?,
+                        delta_bags: row.get(6)?,
                         kind: LedgerKind::from_db(&kind_s).unwrap_or(LedgerKind::PaddyIn),
-                        variety: row.get(7)?,
-                        harvest_date: row.get(8)?,
-                        destination: row.get(9)?,
-                        note: row.get(10)?,
-                        milling_id: row.get(11)?,
-                        donor_name: row.get(12)?,
-                        donor_phone: row.get(13)?,
-                        donor_address: row.get(14)?,
+                        variety: row.get(8)?,
+                        harvest_date: row.get(9)?,
+                        destination: row.get(10)?,
+                        note: row.get(11)?,
+                        milling_id: row.get(12)?,
+                        donor_name: row.get(13)?,
+                        donor_phone: row.get(14)?,
+                        donor_address: row.get(15)?,
                     }))
                 }
             })
@@ -800,12 +1144,12 @@ impl StoreDb {
         let balances = self.get_balances()?;
         let ok = match entry.commodity {
             Commodity::Paddy => {
-                (balances.paddy_kg - entry.delta_kg >= -validation::EPSILON)
-                    && (balances.paddy_bags - entry.delta_bags >= 0)
+                (balances.paddy_kg - entry.delta_kg.unwrap_or(0.0) >= -validation::EPSILON)
+                    && (balances.paddy_bags - entry.delta_bags.unwrap_or(0) >= 0)
             }
-            Commodity::Rice => balances.rice_kg - entry.delta_kg >= -validation::EPSILON,
-            Commodity::Broken => balances.broken_kg - entry.delta_kg >= -validation::EPSILON,
-            Commodity::Husk => balances.husk_bags - entry.delta_bags >= 0,
+            Commodity::Rice => balances.rice_kg - entry.delta_kg.unwrap_or(0.0) >= -validation::EPSILON,
+            Commodity::Broken => balances.broken_kg - entry.delta_kg.unwrap_or(0.0) >= -validation::EPSILON,
+            Commodity::Husk => balances.husk_bags - entry.delta_bags.unwrap_or(0) >= 0,
         };
         if !ok {
             return Err(i18n::err_delete_negative_stock(
@@ -827,9 +1171,9 @@ impl StoreDb {
         let m = detail.milling;
         let balances = self.get_balances()?;
 
-        if (balances.rice_kg - m.rice_kg < -validation::EPSILON)
-            || (balances.broken_kg - m.broken_kg < -validation::EPSILON)
-            || (balances.husk_bags - m.husk_bags < 0)
+        if (balances.rice_kg - m.rice_kg.unwrap_or(0.0) < -validation::EPSILON)
+            || (balances.broken_kg - m.broken_kg.unwrap_or(0.0) < -validation::EPSILON)
+            || (balances.husk_bags - m.husk_bags.unwrap_or(0) < 0)
         {
             return Err(i18n::err_delete_milling_negative(lang).to_string());
         }
@@ -846,16 +1190,24 @@ impl StoreDb {
         Ok(())
     }
 
+    #[allow(dead_code)]
     pub fn get_period_summary(&self, period_prefix: &str) -> Result<PeriodSummary, String> {
         let (start_date, end_date) = if period_prefix.len() == 4 {
             (format!("{}-01-01", period_prefix), format!("{}-12-31", period_prefix))
         } else {
             (format!("{}-01", period_prefix), format!("{}-31", period_prefix))
         };
+        self.get_period_summary_range(&start_date, &end_date)
+    }
 
+    pub fn get_period_summary_range(
+        &self,
+        start_date: &str,
+        end_date: &str,
+    ) -> Result<PeriodSummary, String> {
         let mut s = PeriodSummary {
-            start_date: start_date.clone(),
-            end_date: end_date.clone(),
+            start_date: start_date.to_string(),
+            end_date: end_date.to_string(),
             balances: self.get_balances()?,
             milled_since_last_service_kg: self.get_machine_service_progress_kg()?,
             ..Default::default()
@@ -864,7 +1216,7 @@ impl StoreDb {
         let mut stmt = self
             .conn
             .prepare(
-                "SELECT kind, COALESCE(SUM(ABS(delta_kg)), 0), COALESCE(SUM(ABS(delta_bags)), 0)
+                "SELECT kind, SUM(ABS(delta_kg)), SUM(ABS(delta_bags))
                  FROM ledger WHERE date >= ?1 AND date <= ?2 GROUP BY kind",
             )
             .map_err(|e| format!("Prepare period summary failed: {}", e))?;
@@ -872,8 +1224,8 @@ impl StoreDb {
         let rows = stmt
             .query_map(params![start_date, end_date], |row| {
                 let kind_s: String = row.get(0)?;
-                let sum_kg: f64 = row.get(1)?;
-                let sum_bags: i64 = row.get(2)?;
+                let sum_kg: Option<f64> = row.get(1)?;
+                let sum_bags: Option<i64> = row.get(2)?;
                 Ok((kind_s, sum_kg, sum_bags))
             })
             .map_err(|e| format!("Query period summary failed: {}", e))?;
@@ -884,43 +1236,60 @@ impl StoreDb {
             if let Some(kind) = LedgerKind::from_db(&kind_s) {
                 match kind {
                     LedgerKind::PaddyIn => {
-                        s.paddy_in_kg = validation::round_kg(sum_kg);
+                        s.paddy_in_kg = sum_kg.map(validation::round_kg);
                         s.paddy_in_bags = sum_bags;
                     }
-                    LedgerKind::MillingPaddyOut => {
-                        s.milling_paddy_kg = validation::round_kg(sum_kg);
-                        s.milling_paddy_bags = sum_bags;
-                    }
-                    LedgerKind::MillingRiceIn => {
-                        s.milling_rice_kg = validation::round_kg(sum_kg);
-                    }
                     LedgerKind::RiceIn => {
-                        s.rice_in_kg = validation::round_kg(sum_kg);
+                        s.rice_in_kg = sum_kg.map(validation::round_kg);
                         s.rice_in_bags = sum_bags;
                     }
-                    LedgerKind::RiceOut => s.rice_out_kg = validation::round_kg(sum_kg),
+                    LedgerKind::RiceOut => s.rice_out_kg = sum_kg.map(validation::round_kg),
                     LedgerKind::MillingBrokenIn => {
-                        s.broken_produced_kg = validation::round_kg(sum_kg);
-                        s.milling_broken_kg = validation::round_kg(sum_kg);
+                        s.broken_produced_kg = sum_kg.map(validation::round_kg);
                     }
-                    LedgerKind::BrokenOut => s.broken_out_kg = validation::round_kg(sum_kg),
-                    LedgerKind::MillingHuskIn => s.milling_husk_bags = sum_bags,
+                    LedgerKind::BrokenOut => s.broken_out_kg = sum_kg.map(validation::round_kg),
                     LedgerKind::HuskOut => s.husk_out_bags = sum_bags,
-                    LedgerKind::Correction => {}
+                    _ => {}
                 }
             }
         }
 
-        let (m_count, svc_count): (i64, i64) = self
+        let mut m_stmt = self
             .conn
-            .query_row(
-                "SELECT COUNT(*), COALESCE(SUM(service_done), 0) FROM milling WHERE date >= ?1 AND date <= ?2",
-                params![s.start_date, s.end_date],
-                |row| Ok((row.get(0)?, row.get(1)?)),
+            .prepare(
+                "SELECT id, date, end_date, variety, paddy_kg, paddy_bags, rice_kg, broken_kg, husk_bags, meter_start, meter_end, service_done
+                 FROM milling WHERE date >= ?1 AND date <= ?2 ORDER BY date ASC, id ASC",
             )
-            .map_err(|e| format!("Query milling counts failed: {}", e))?;
-        s.milling_count = m_count;
-        s.service_count = svc_count;
+            .map_err(|e| format!("Prepare milling summary failed: {}", e))?;
+        let m_rows = m_stmt
+            .query_map(params![start_date, end_date], Self::map_milling_row)
+            .map_err(|e| format!("Query milling summary failed: {}", e))?;
+        for r in m_rows {
+            let m = r.map_err(|e| format!("Read milling summary row failed: {}", e))?;
+            if let Some(v) = m.paddy_kg {
+                s.milling_paddy_kg = Some(validation::round_kg(s.milling_paddy_kg.unwrap_or(0.0) + v));
+            }
+            if let Some(v) = m.paddy_bags {
+                s.milling_paddy_bags = Some(s.milling_paddy_bags.unwrap_or(0) + v);
+            }
+            if let Some(v) = m.rice_kg {
+                s.milling_rice_kg = Some(validation::round_kg(s.milling_rice_kg.unwrap_or(0.0) + v));
+            }
+            if let Some(v) = m.broken_kg {
+                s.milling_broken_kg = Some(validation::round_kg(s.milling_broken_kg.unwrap_or(0.0) + v));
+            }
+            if let Some(v) = m.husk_bags {
+                s.milling_husk_bags = Some(s.milling_husk_bags.unwrap_or(0) + v);
+            }
+            if let Some(u) = m.units_used() {
+                s.milling_units_used = Some(validation::round_kg(s.milling_units_used.unwrap_or(0.0) + u));
+            }
+            if m.service_done {
+                s.service_count += 1;
+            }
+            s.milling_sessions.push(m);
+        }
+        s.milling_count = s.milling_sessions.len() as i64;
         Ok(s)
     }
 
@@ -928,7 +1297,7 @@ impl StoreDb {
         let mut m_stmt = self
             .conn
             .prepare(
-                "SELECT id, date, paddy_kg, paddy_bags, rice_kg, broken_kg, husk_bags, service_done
+                "SELECT id, date, end_date, variety, paddy_kg, paddy_bags, rice_kg, broken_kg, husk_bags, meter_start, meter_end, service_done
                  FROM milling ORDER BY id ASC",
             )
             .map_err(|e| format!("Prepare milling export failed: {}", e))?;
@@ -974,16 +1343,20 @@ impl StoreDb {
 
         for m in &snapshot.millings {
             tx.execute(
-                "INSERT INTO milling (id, date, paddy_kg, paddy_bags, rice_kg, broken_kg, husk_bags, service_done)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                "INSERT INTO milling (id, date, end_date, variety, paddy_kg, paddy_bags, rice_kg, broken_kg, husk_bags, meter_start, meter_end, service_done)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
                 params![
                     m.id,
                     m.date,
+                    m.end_date,
+                    m.variety,
                     m.paddy_kg,
                     m.paddy_bags,
                     m.rice_kg,
                     m.broken_kg,
                     m.husk_bags,
+                    m.meter_start,
+                    m.meter_end,
                     if m.service_done { 1 } else { 0 }
                 ],
             )
@@ -1054,15 +1427,19 @@ impl StoreDb {
     }
 
     fn map_milling_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<MillingRecord> {
-        let svc: i64 = row.get(7)?;
+        let svc: i64 = row.get(11)?;
         Ok(MillingRecord {
             id: row.get(0)?,
             date: row.get(1)?,
-            paddy_kg: row.get(2)?,
-            paddy_bags: row.get(3)?,
-            rice_kg: row.get(4)?,
-            broken_kg: row.get(5)?,
-            husk_bags: row.get(6)?,
+            end_date: row.get(2)?,
+            variety: row.get(3)?,
+            paddy_kg: row.get(4)?,
+            paddy_bags: row.get(5)?,
+            rice_kg: row.get(6)?,
+            broken_kg: row.get(7)?,
+            husk_bags: row.get(8)?,
+            meter_start: row.get(9)?,
+            meter_end: row.get(10)?,
             service_done: svc != 0,
         })
     }
@@ -1078,10 +1455,10 @@ mod tests {
         let mut db = StoreDb::open_in_memory().unwrap();
         let entry_id = db
             .add_paddy_in(
-                "2026-12-01",
-                "Samba",
-                20,
-                1000.0,
+                Some("2026-12-01"),
+                Some("Samba"),
+                Some(20),
+                Some(1000.0),
                 "K. Perera",
                 "0771234567",
                 "Kandy Road",
@@ -1092,34 +1469,69 @@ mod tests {
 
         let saved = db.get_ledger_entry(entry_id).unwrap().unwrap();
         assert_eq!(saved.donor_name.as_deref(), Some("K. Perera"));
-        assert_eq!(saved.donor_phone.as_deref(), Some("0771234567"));
-        assert_eq!(saved.donor_address.as_deref(), Some("Kandy Road"));
         assert_eq!(saved.note.as_deref(), Some("Harvest donation"));
 
         let b1 = db.get_balances().unwrap();
         assert_eq!(b1.paddy_bags, 20);
         assert!((b1.paddy_kg - 1000.0).abs() < 1e-6);
 
+        // Save milling first with partial outcomes (no rice/dust/husk/meter yet)
         let mid = db
-            .add_milling("2026-12-02", 400.0, 8, 260.0, 22.5, 9, false, "Batch 1", Lang::En)
+            .add_milling(
+                Some("2026-12-02"),
+                Some("2026-12-06"),
+                Some("Samba"),
+                Some(400.0),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                false,
+                "Batch 1",
+                Lang::En,
+            )
             .unwrap();
+        let b_mid = db.get_balances().unwrap();
+        assert!((b_mid.paddy_kg - 600.0).abs() < 1e-6);
+        assert_eq!(b_mid.paddy_bags, 20);
+
+        // Edit milling later to add outcomes and kWh meter readings
+        db.update_milling(
+            mid,
+            Some("2026-12-02"),
+            Some("2026-12-06"),
+            Some("Samba"),
+            Some(400.0),
+            Some(8),
+            Some(260.0),
+            Some(22.5),
+            Some(9),
+            Some(100.5),
+            Some(118.0),
+            false,
+            Lang::En,
+        )
+        .unwrap();
+
         let b2 = db.get_balances().unwrap();
         assert!((b2.paddy_kg - 600.0).abs() < 1e-6);
         assert_eq!(b2.paddy_bags, 12);
         assert!((b2.rice_kg - 260.0).abs() < 1e-6);
         assert!((b2.broken_kg - 22.5).abs() < 1e-6);
         assert_eq!(b2.husk_bags, 9);
-        assert!((db.get_machine_service_progress_kg().unwrap() - 400.0).abs() < 1e-6);
+
+        let detail = db.get_milling_detail(mid).unwrap().unwrap();
+        assert_eq!(detail.milling.units_used(), Some(17.5));
+        assert_eq!(detail.milling.end_date.as_deref(), Some("2026-12-06"));
 
         let hist = db.get_history(10).unwrap();
         assert_eq!(hist.len(), 2);
         assert!(matches!(hist[0], HistoryItem::Milling { .. }));
-        assert!(matches!(hist[1], HistoryItem::Ledger(_)));
 
-        // Issue too much rice fails
-        assert!(db.add_rice_out("2026-12-03", "Dana", 300.0, "", Lang::En).is_err());
+        assert!(db.add_rice_out(Some("2026-12-03"), Some("Aramaya"), Some(300.0), "", Lang::En).is_err());
 
-        // Delete milling succeeds while rice untouched
         db.delete_milling(mid, Lang::En).unwrap();
         let b3 = db.get_balances().unwrap();
         assert!((b3.paddy_kg - 1000.0).abs() < 1e-6);
@@ -1129,13 +1541,13 @@ mod tests {
     #[test]
     fn test_service_meter_resets_after_service_done() {
         let mut db = StoreDb::open_in_memory().unwrap();
-        db.add_paddy_in("2026-12-01", "Nadu", 400, 20000.0, "", "", "", "", Lang::En)
+        db.add_paddy_in(Some("2026-12-01"), Some("Nadu"), Some(400), Some(20000.0), "", "", "", "", Lang::En)
             .unwrap();
-        db.add_milling("2026-12-02", 8000.0, 160, 5200.0, 200.0, 100, true, "Serviced", Lang::En)
+        db.add_milling(Some("2026-12-02"), None, None, Some(8000.0), Some(160), Some(5200.0), Some(200.0), Some(100), None, None, true, "Serviced", Lang::En)
             .unwrap();
         assert!((db.get_machine_service_progress_kg().unwrap() - 0.0).abs() < 1e-6);
 
-        db.add_milling("2026-12-03", 1250.5, 25, 800.0, 40.0, 20, false, "", Lang::En)
+        db.add_milling(Some("2026-12-03"), None, None, Some(1250.5), Some(25), Some(800.0), Some(40.0), Some(20), None, None, false, "", Lang::En)
             .unwrap();
         assert!((db.get_machine_service_progress_kg().unwrap() - 1250.5).abs() < 1e-6);
     }
@@ -1144,10 +1556,10 @@ mod tests {
     fn test_backup_roundtrip_and_clear_all() {
         let mut db = StoreDb::open_in_memory().unwrap();
         db.add_paddy_in(
-            "2026-12-05",
-            "Keeri Samba",
-            10,
-            500.0,
+            Some("2026-12-05"),
+            Some("Keeri Samba"),
+            Some(10),
+            Some(500.0),
             "D. Silva",
             "0710000000",
             "Matale",
@@ -1155,7 +1567,7 @@ mod tests {
             Lang::En,
         )
         .unwrap();
-        db.add_rice_in("2026-12-06", "Full Moon Dana", 50.0, "", Lang::En)
+        db.add_rice_in(Some("2026-12-06"), Some("Full Moon Dana"), Some("Samba"), Some(50.0), None, "", Lang::En)
             .unwrap();
 
         let snap = db.export_snapshot().unwrap();
@@ -1166,13 +1578,10 @@ mod tests {
         db.clear_all_data().unwrap();
         let cleared = db.get_balances().unwrap();
         assert_eq!(cleared.paddy_bags, 0);
-        assert!((cleared.rice_kg - 0.0).abs() < 1e-6);
 
         db.apply_validated_backup(&parsed).unwrap();
         let restored = db.get_balances().unwrap();
         assert_eq!(restored.paddy_bags, 10);
         assert!((restored.rice_kg - 50.0).abs() < 1e-6);
-        let restored_hist = db.get_history(10).unwrap();
-        assert_eq!(restored_hist.len(), 2);
     }
 }

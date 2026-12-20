@@ -4,11 +4,14 @@ import android.app.AlertDialog
 import android.app.DatePickerDialog
 import android.content.Context
 import android.content.Intent
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.ArrayAdapter
 import android.widget.AutoCompleteTextView
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.TextView
 import android.widget.Toast
@@ -20,19 +23,27 @@ import com.temple.paddystore.model.LedgerEntry
 import com.temple.paddystore.model.LedgerKind
 import com.temple.paddystore.model.MillingRecord
 import com.temple.paddystore.model.OpResult
+import com.temple.paddystore.model.WeightUnit
 import com.temple.paddystore.util.Formatters
 import com.temple.paddystore.util.LocaleHelper
 import com.temple.paddystore.util.ParseResult
+import com.temple.paddystore.util.ThemeHelper
 import com.temple.paddystore.util.Validation
 import java.time.LocalDate
 
 /**
- * Shared UI utilities for date pickers, autocomplete refresh, stock correction, and safe deletion.
+ * Shared UI utilities for date pickers, variety/destination dropdowns, approx. bag hints,
+ * kWh meter live diff, milling session editor, stock correction, and safe deletion.
  */
 object UiHelpers {
 
-    fun bindDatePicker(context: Context, editText: EditText, pickButton: Button) {
-        if (editText.text.isNullOrBlank()) {
+    fun bindDatePicker(
+        context: Context,
+        editText: EditText,
+        pickButton: Button,
+        defaultToToday: Boolean = true
+    ) {
+        if (defaultToToday && editText.text.isNullOrBlank()) {
             editText.setText(Formatters.todayIso())
         }
         pickButton.setOnClickListener {
@@ -60,6 +71,159 @@ object UiHelpers {
         field.setAdapter(adapter)
     }
 
+    fun bindVarietyDropdown(
+        context: Context,
+        repo: StoreRepository,
+        commodity: Commodity,
+        field: AutoCompleteTextView,
+        pickButton: Button
+    ) {
+        val opener = View.OnClickListener {
+            val existing = repo.getVarietyOptions(commodity)
+            val addNewLabel = context.getString(R.string.action_add_new_variety)
+            val clearLabel = "— (${context.getString(R.string.hint_optional)})"
+            val options = ArrayList<String>(existing.size + 2)
+            options.addAll(existing)
+            options.add(addNewLabel)
+            options.add(clearLabel)
+
+            AlertDialog.Builder(context)
+                .setTitle(
+                    if (commodity == Commodity.RICE) R.string.label_rice_variety
+                    else R.string.label_paddy_variety
+                )
+                .setItems(options.toTypedArray()) { _, which ->
+                    when (val chosen = options[which]) {
+                        addNewLabel -> promptNewVariety(context, repo, commodity, field)
+                        clearLabel -> field.setText("")
+                        else -> field.setText(chosen)
+                    }
+                }
+                .setNegativeButton(R.string.btn_cancel, null)
+                .show()
+        }
+        field.setOnClickListener(opener)
+        pickButton.setOnClickListener(opener)
+    }
+
+    private fun promptNewVariety(
+        context: Context,
+        repo: StoreRepository,
+        commodity: Commodity,
+        field: AutoCompleteTextView
+    ) {
+        val input = EditText(context).apply {
+            hint = context.getString(R.string.hint_new_variety_name)
+            setPadding(48, 32, 48, 24)
+        }
+        AlertDialog.Builder(context)
+            .setTitle(R.string.dialog_add_variety_title)
+            .setView(input)
+            .setNegativeButton(R.string.btn_cancel, null)
+            .setPositiveButton(R.string.btn_add) { _, _ ->
+                val name = input.text.toString().trim()
+                if (name.isNotEmpty()) {
+                    repo.addCustomVariety(commodity, name)
+                    field.setText(name)
+                }
+            }
+            .show()
+    }
+
+    fun bindRiceDestinationDropdown(
+        context: Context,
+        field: AutoCompleteTextView,
+        pickButton: Button
+    ) {
+        val opener = View.OnClickListener {
+            val aramaya = context.getString(R.string.dest_aramaya)
+            val kitchen = context.getString(R.string.dest_kitchen)
+            val clearLabel = "— (${context.getString(R.string.hint_optional)})"
+            val options = arrayOf(aramaya, kitchen, clearLabel)
+            AlertDialog.Builder(context)
+                .setTitle(R.string.field_destination)
+                .setItems(options) { _, which ->
+                    when (which) {
+                        0 -> field.setText("Aramaya")
+                        1 -> field.setText("Kitchen")
+                        else -> field.setText("")
+                    }
+                }
+                .setNegativeButton(R.string.btn_cancel, null)
+                .show()
+        }
+        field.setOnClickListener(opener)
+        pickButton.setOnClickListener(opener)
+    }
+
+    fun bindApproxBagsHint(
+        context: Context,
+        kgInput: EditText,
+        bagsInput: EditText,
+        hintView: TextView
+    ) {
+        val update = {
+            val bagsRaw = bagsInput.text.toString().trim()
+            val kgRaw = kgInput.text.toString().trim()
+            val kgVal = kgRaw.toDoubleOrNull()
+            val unit = LocaleHelper.getWeightUnit(context)
+            if (bagsRaw.isEmpty() && kgVal != null && kgVal.isFinite() && kgVal > 0.0) {
+                val kg = if (unit == WeightUnit.TONS) kgVal * 1000.0 else kgVal
+                val approx = Formatters.formatApproxBags(kg)
+                hintView.text = context.getString(
+                    R.string.label_approx_bags_fmt,
+                    Formatters.formatBags(approx)
+                )
+                hintView.visibility = View.VISIBLE
+            } else {
+                hintView.visibility = View.GONE
+            }
+        }
+        val watcher = object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) = update()
+        }
+        kgInput.addTextChangedListener(watcher)
+        bagsInput.addTextChangedListener(watcher)
+        update()
+    }
+
+    fun bindMeterUnitsHint(
+        context: Context,
+        startInput: EditText,
+        endInput: EditText,
+        hintView: TextView
+    ) {
+        val update = {
+            val s = startInput.text.toString().trim().toDoubleOrNull()
+            val e = endInput.text.toString().trim().toDoubleOrNull()
+            when {
+                s == null || e == null || !s.isFinite() || !e.isFinite() -> {
+                    hintView.text = context.getString(R.string.label_meter_units_blank)
+                    hintView.setTextColor(ThemeHelper.resolveColor(context, R.attr.psTextSecondary))
+                }
+                e < s -> {
+                    hintView.text = context.getString(R.string.label_meter_units_invalid)
+                    hintView.setTextColor(ThemeHelper.resolveColor(context, R.attr.psTextError))
+                }
+                else -> {
+                    val used = Validation.roundKg(e - s)
+                    hintView.text = context.getString(R.string.label_meter_units_used, Formatters.formatKwh(used))
+                    hintView.setTextColor(ThemeHelper.resolveColor(context, R.attr.psTextBlue))
+                }
+            }
+        }
+        val watcher = object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) = update()
+        }
+        startInput.addTextChangedListener(watcher)
+        endInput.addTextChangedListener(watcher)
+        update()
+    }
+
     fun showError(errorView: TextView, message: String) {
         errorView.text = message
         errorView.visibility = View.VISIBLE
@@ -83,6 +247,181 @@ object UiHelpers {
             putExtra(MillingDetailActivity.EXTRA_MILLING_ID, millingId)
         }
         context.startActivity(intent)
+    }
+
+    fun showEditMillingDialog(
+        context: Context,
+        repo: StoreRepository,
+        milling: MillingRecord,
+        onSaved: () -> Unit
+    ) {
+        val unit = LocaleHelper.getWeightUnit(context)
+        val unitLabel = Formatters.unitLabel(unit, context)
+        val view = LayoutInflater.from(context).inflate(R.layout.dialog_edit_milling, null)
+
+        val startInput = view.findViewById<EditText>(R.id.edit_milling_start)
+        val startPick = view.findViewById<Button>(R.id.btn_edit_milling_start_pick)
+        val endInput = view.findViewById<EditText>(R.id.edit_milling_end)
+        val endPick = view.findViewById<Button>(R.id.btn_edit_milling_end_pick)
+        val varietyInput = view.findViewById<AutoCompleteTextView>(R.id.edit_milling_variety)
+        val varietyPick = view.findViewById<Button>(R.id.btn_edit_milling_variety_pick)
+        val paddyKgLabel = view.findViewById<TextView>(R.id.edit_milling_paddy_kg_label)
+        val paddyKgInput = view.findViewById<EditText>(R.id.edit_milling_paddy_kg)
+        val paddyBagsInput = view.findViewById<EditText>(R.id.edit_milling_paddy_bags)
+        val approxView = view.findViewById<TextView>(R.id.edit_milling_paddy_bags_approx)
+        val riceKgLabel = view.findViewById<TextView>(R.id.edit_milling_rice_kg_label)
+        val riceKgInput = view.findViewById<EditText>(R.id.edit_milling_rice_kg)
+        val brokenKgLabel = view.findViewById<TextView>(R.id.edit_milling_broken_kg_label)
+        val brokenKgInput = view.findViewById<EditText>(R.id.edit_milling_broken_kg)
+        val huskBagsInput = view.findViewById<EditText>(R.id.edit_milling_husk_bags)
+        val meterStartInput = view.findViewById<EditText>(R.id.edit_milling_meter_start)
+        val meterEndInput = view.findViewById<EditText>(R.id.edit_milling_meter_end)
+        val meterUnitsLive = view.findViewById<TextView>(R.id.edit_milling_meter_units_live)
+        val serviceCheck = view.findViewById<CheckBox>(R.id.edit_milling_service_done)
+        val errorView = view.findViewById<TextView>(R.id.edit_milling_error)
+
+        paddyKgLabel.text = context.getString(R.string.label_paddy_out_unit_fmt, unitLabel)
+        riceKgLabel.text = context.getString(R.string.label_rice_produced_unit_fmt, unitLabel)
+        brokenKgLabel.text = context.getString(R.string.label_broken_unit_fmt, unitLabel)
+
+        startInput.setText(milling.date ?: "")
+        endInput.setText(milling.endDate ?: "")
+        varietyInput.setText(milling.variety ?: "")
+        paddyKgInput.setText(milling.paddyKg?.let { Formatters.formatPlainWeightForInput(it, unit) } ?: "")
+        paddyBagsInput.setText(milling.paddyBags?.toString() ?: "")
+        riceKgInput.setText(milling.riceKg?.let { Formatters.formatPlainWeightForInput(it, unit) } ?: "")
+        brokenKgInput.setText(milling.brokenKg?.let { Formatters.formatPlainWeightForInput(it, unit) } ?: "")
+        huskBagsInput.setText(milling.huskBags?.toString() ?: "")
+        meterStartInput.setText(milling.meterStart?.let { Formatters.formatPlainKgForInput(it) } ?: "")
+        meterEndInput.setText(milling.meterEnd?.let { Formatters.formatPlainKgForInput(it) } ?: "")
+        serviceCheck.isChecked = milling.serviceDone
+
+        bindDatePicker(context, startInput, startPick, defaultToToday = false)
+        bindDatePicker(context, endInput, endPick, defaultToToday = false)
+        bindVarietyDropdown(context, repo, Commodity.PADDY, varietyInput, varietyPick)
+        bindApproxBagsHint(context, paddyKgInput, paddyBagsInput, approxView)
+        bindMeterUnitsHint(context, meterStartInput, meterEndInput, meterUnitsLive)
+
+        val dialog = AlertDialog.Builder(context)
+            .setTitle(R.string.dialog_edit_milling_title)
+            .setView(view)
+            .setNegativeButton(R.string.btn_cancel, null)
+            .setPositiveButton(R.string.btn_update_milling, null)
+            .create()
+
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                clearError(errorView)
+
+                val startRes = Validation.parseOptionalDate(
+                    startInput.text.toString(),
+                    context.getString(R.string.label_start_date),
+                    context
+                )
+                if (startRes is ParseResult.Err) {
+                    showError(errorView, startRes.message); return@setOnClickListener
+                }
+                val endRes = Validation.parseOptionalDate(
+                    endInput.text.toString(),
+                    context.getString(R.string.label_end_date),
+                    context
+                )
+                if (endRes is ParseResult.Err) {
+                    showError(errorView, endRes.message); return@setOnClickListener
+                }
+                val sDate = (startRes as ParseResult.Ok).value
+                val eDate = (endRes as ParseResult.Ok).value
+                if (sDate != null && eDate != null && eDate < sDate) {
+                    showError(errorView, context.getString(R.string.err_end_before_start)); return@setOnClickListener
+                }
+
+                val paddyKgRes = Validation.parseOptionalNonNegativeWeight(
+                    paddyKgInput.text.toString(),
+                    context.getString(R.string.field_paddy_out_unit_fmt, unitLabel),
+                    unit, context
+                )
+                if (paddyKgRes is ParseResult.Err) {
+                    showError(errorView, paddyKgRes.message); return@setOnClickListener
+                }
+                val paddyBagsRes = Validation.parseOptionalNonNegativeBags(
+                    paddyBagsInput.text.toString(),
+                    context.getString(R.string.field_paddy_out_bags),
+                    context
+                )
+                if (paddyBagsRes is ParseResult.Err) {
+                    showError(errorView, paddyBagsRes.message); return@setOnClickListener
+                }
+                val riceKgRes = Validation.parseOptionalNonNegativeWeight(
+                    riceKgInput.text.toString(),
+                    context.getString(R.string.field_rice_produced_unit_fmt, unitLabel),
+                    unit, context
+                )
+                if (riceKgRes is ParseResult.Err) {
+                    showError(errorView, riceKgRes.message); return@setOnClickListener
+                }
+                val brokenKgRes = Validation.parseOptionalNonNegativeWeight(
+                    brokenKgInput.text.toString(),
+                    context.getString(R.string.field_broken_unit_fmt, unitLabel),
+                    unit, context
+                )
+                if (brokenKgRes is ParseResult.Err) {
+                    showError(errorView, brokenKgRes.message); return@setOnClickListener
+                }
+                val huskBagsRes = Validation.parseOptionalNonNegativeBags(
+                    huskBagsInput.text.toString(),
+                    context.getString(R.string.field_husk_bags),
+                    context
+                )
+                if (huskBagsRes is ParseResult.Err) {
+                    showError(errorView, huskBagsRes.message); return@setOnClickListener
+                }
+                val mStartRes = Validation.parseOptionalMeterReading(
+                    meterStartInput.text.toString(),
+                    context.getString(R.string.label_meter_start),
+                    context
+                )
+                if (mStartRes is ParseResult.Err) {
+                    showError(errorView, mStartRes.message); return@setOnClickListener
+                }
+                val mEndRes = Validation.parseOptionalMeterReading(
+                    meterEndInput.text.toString(),
+                    context.getString(R.string.label_meter_end),
+                    context
+                )
+                if (mEndRes is ParseResult.Err) {
+                    showError(errorView, mEndRes.message); return@setOnClickListener
+                }
+                val mStart = (mStartRes as ParseResult.Ok).value
+                val mEnd = (mEndRes as ParseResult.Ok).value
+                if (mStart != null && mEnd != null && mEnd < mStart) {
+                    showError(errorView, context.getString(R.string.err_meter_end_before_start))
+                    return@setOnClickListener
+                }
+
+                when (val res = repo.updateMilling(
+                    millingId = milling.id,
+                    date = sDate,
+                    endDate = eDate,
+                    variety = Validation.parseOptionalText(varietyInput.text.toString(), 120),
+                    paddyKg = (paddyKgRes as ParseResult.Ok).value,
+                    paddyBags = (paddyBagsRes as ParseResult.Ok).value,
+                    riceKg = (riceKgRes as ParseResult.Ok).value,
+                    brokenKg = (brokenKgRes as ParseResult.Ok).value,
+                    huskBags = (huskBagsRes as ParseResult.Ok).value,
+                    meterStart = mStart,
+                    meterEnd = mEnd,
+                    serviceDone = serviceCheck.isChecked
+                )) {
+                    is OpResult.Success -> {
+                        dialog.dismiss()
+                        Toast.makeText(context, R.string.toast_milling_updated, Toast.LENGTH_SHORT).show()
+                        onSaved()
+                    }
+                    is OpResult.Error -> showError(errorView, res.message)
+                }
+            }
+        }
+        dialog.show()
     }
 
     fun showCorrectStockDialog(
@@ -159,7 +498,7 @@ object UiHelpers {
 
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val dateRes = Validation.parseDate(
+                val dateRes = Validation.parseOptionalDate(
                     dateInput.text.toString(),
                     context.getString(R.string.field_date),
                     context
@@ -171,7 +510,7 @@ object UiHelpers {
                 val date = (dateRes as ParseResult.Ok).value
 
                 val countedKg = if (kgGroup.visibility == View.VISIBLE) {
-                    val kgRes = Validation.parseNonNegativeWeight(
+                    val kgRes = Validation.parseOptionalNonNegativeWeight(
                         kgInput.text.toString(),
                         context.getString(R.string.field_counted_unit_fmt, unitLabel),
                         unit = unit,
@@ -182,12 +521,10 @@ object UiHelpers {
                         return@setOnClickListener
                     }
                     (kgRes as ParseResult.Ok).value
-                } else {
-                    0.0
-                }
+                } else null
 
                 val countedBags = if (bagsGroup.visibility == View.VISIBLE) {
-                    val bagsRes = Validation.parseNonNegativeBags(
+                    val bagsRes = Validation.parseOptionalNonNegativeBags(
                         bagsInput.text.toString(),
                         context.getString(R.string.field_counted_bags),
                         context = context
@@ -197,9 +534,7 @@ object UiHelpers {
                         return@setOnClickListener
                     }
                     (bagsRes as ParseResult.Ok).value
-                } else {
-                    0L
-                }
+                } else null
 
                 val note = Validation.parseOptionalText(noteInput.text.toString())
                 when (val res = repo.correctStock(commodity, countedKg, countedBags, date, note)) {
@@ -231,13 +566,14 @@ object UiHelpers {
         entry: LedgerEntry,
         onDeleted: () -> Unit
     ) {
+        val dateStr = entry.date ?: "—"
         val message = if (entry.millingId != null) {
-            context.getString(R.string.dialog_delete_entry_milling, entry.date)
+            context.getString(R.string.dialog_delete_entry_milling, dateStr)
         } else {
             context.getString(
                 R.string.dialog_delete_entry_single,
                 entry.kind.label(context),
-                entry.date
+                dateStr
             )
         }
         AlertDialog.Builder(context)
@@ -269,16 +605,13 @@ object UiHelpers {
         onDeleted: () -> Unit
     ) {
         val unit = LocaleHelper.getWeightUnit(context)
+        val notCounted = context.getString(R.string.label_not_counted)
+        val range = Formatters.formatDateRange(milling.date, milling.endDate)
+        val pKg = milling.paddyKg?.let { Formatters.formatWeightWithUnit(it, unit, context) } ?: notCounted
+        val rKg = milling.riceKg?.let { Formatters.formatWeightWithUnit(it, unit, context) } ?: notCounted
         AlertDialog.Builder(context)
             .setTitle(R.string.dialog_delete_milling_title)
-            .setMessage(
-                context.getString(
-                    R.string.dialog_delete_milling_msg,
-                    milling.date,
-                    Formatters.formatWeightWithUnit(milling.paddyKg, unit, context),
-                    Formatters.formatWeightWithUnit(milling.riceKg, unit, context)
-                )
-            )
+            .setMessage(context.getString(R.string.dialog_delete_milling_msg, range, pKg, rKg))
             .setNegativeButton(R.string.btn_cancel, null)
             .setPositiveButton(R.string.btn_delete) { _, _ ->
                 when (val res = repo.deleteMilling(milling.id)) {
@@ -319,7 +652,7 @@ object UiHelpers {
 
     fun showLedgerDetailsDialog(context: Context, e: LedgerEntry) {
         val lines = ArrayList<String>()
-        lines.add(context.getString(R.string.detail_row_date, e.date))
+        lines.add(context.getString(R.string.detail_row_date, e.date ?: "—"))
         lines.add(context.getString(R.string.detail_row_type, e.kind.label(context)))
         lines.add(context.getString(R.string.detail_row_commodity, e.commodity.label(context)))
         lines.add(
@@ -328,10 +661,10 @@ object UiHelpers {
                 LedgerEntryAdapter.formatLedgerDelta(context, e)
             )
         )
+        if (!e.variety.isNullOrBlank()) {
+            lines.add(context.getString(R.string.detail_row_variety, e.variety))
+        }
         if (e.kind == LedgerKind.PADDY_IN) {
-            if (!e.variety.isNullOrBlank()) {
-                lines.add(context.getString(R.string.detail_row_variety, e.variety))
-            }
             if (!e.harvestDate.isNullOrBlank()) {
                 lines.add(context.getString(R.string.detail_row_harvest, e.harvestDate))
             }

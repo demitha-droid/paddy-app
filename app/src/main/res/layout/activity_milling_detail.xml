@@ -149,6 +149,15 @@
                     android:textStyle="bold" />
 
                 <TextView
+                    android:id="@+id/detail_variety"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:textColor="?attr/psTextSecondary"
+                    android:textSize="14sp"
+                    android:visibility="gone" />
+
+                <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="14dp"
@@ -188,6 +197,16 @@
                     android:layout_marginTop="8dp"
                     android:textColor="?attr/psTextSecondary"
                     android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/detail_meter_readings"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:textColor="?attr/psTextBlue"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
             </LinearLayout>
 
             <LinearLayout
@@ -223,6 +242,12 @@
                     android:textColor="?attr/psTextSecondary"
                     android:textSize="13sp" />
             </LinearLayout>
+
+            <Button
+                android:id="@+id/btn_edit_milling"
+                style="@style/PrimaryButton"
+                android:layout_marginTop="14dp"
+                android:text="@string/btn_edit_milling" />
 
             <Button
                 android:id="@+id/btn_delete_milling"

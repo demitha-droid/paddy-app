@@ -10,7 +10,7 @@
         android:orientation="vertical"
         android:paddingBottom="24dp">
 
-        <!-- Monthly / Yearly Toggle -->
+        <!-- Today / Week / Monthly / Yearly Toggle -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="40dp"
@@ -19,13 +19,33 @@
             android:padding="3dp">
 
             <TextView
+                android:id="@+id/btn_summary_today"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:text="@string/summary_today"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/btn_summary_week"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:text="@string/summary_week"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
                 android:id="@+id/btn_summary_monthly"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"
                 android:gravity="center"
                 android:text="@string/summary_monthly"
-                android:textSize="14sp"
+                android:textSize="13sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -35,7 +55,7 @@
                 android:layout_weight="1"
                 android:gravity="center"
                 android:text="@string/summary_yearly"
-                android:textSize="14sp"
+                android:textSize="13sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
@@ -167,6 +187,15 @@
                 android:layout_marginTop="6dp"
                 android:textColor="?attr/psTextPrimary"
                 android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/sum_meter_units"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:textColor="?attr/psTextBlue"
+                android:textSize="14sp"
+                android:textStyle="bold" />
         </LinearLayout>
 
         <!-- Current Balances -->

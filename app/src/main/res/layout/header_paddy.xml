@@ -103,6 +103,14 @@
             android:textStyle="bold" />
 
         <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="@string/desc_section_paddy"
+            android:textColor="?attr/psTextSecondary"
+            android:textSize="13sp" />
+
+        <TextView
             style="@style/FieldLabel"
             android:text="@string/label_date_brought_in" />
 
@@ -156,12 +164,29 @@
             style="@style/FieldLabel"
             android:text="@string/label_paddy_variety" />
 
-        <AutoCompleteTextView
-            android:id="@+id/paddy_variety"
-            style="@style/InputBox"
-            android:completionThreshold="1"
-            android:hint="@string/hint_paddy_variety"
-            android:inputType="textCapWords" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <AutoCompleteTextView
+                android:id="@+id/paddy_variety"
+                style="@style/InputBox"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:completionThreshold="0"
+                android:focusable="false"
+                android:clickable="true"
+                android:hint="@string/hint_paddy_variety"
+                android:inputType="none" />
+
+            <Button
+                android:id="@+id/btn_paddy_variety_pick"
+                style="@style/SecondaryButton"
+                android:layout_marginStart="8dp"
+                android:text="▾" />
+        </LinearLayout>
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -184,7 +209,7 @@
                 <EditText
                     android:id="@+id/paddy_kg"
                     style="@style/InputBox"
-                    android:hint="@string/hint_zero"
+                    android:hint="@string/hint_optional"
                     android:inputType="numberDecimal" />
             </LinearLayout>
 
@@ -197,15 +222,24 @@
 
                 <TextView
                     style="@style/FieldLabel"
-                    android:text="@string/label_num_bags" />
+                    android:text="@string/label_bags_optional" />
 
                 <EditText
                     android:id="@+id/paddy_bags"
                     style="@style/InputBox"
-                    android:hint="@string/hint_zero"
+                    android:hint="@string/hint_optional"
                     android:inputType="number" />
             </LinearLayout>
         </LinearLayout>
+
+        <TextView
+            android:id="@+id/paddy_bags_approx"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="?attr/psTextSecondary"
+            android:textSize="12.5sp"
+            android:visibility="gone" />
 
         <TextView
             style="@style/FieldLabel"
