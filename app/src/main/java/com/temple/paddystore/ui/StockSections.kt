@@ -250,7 +250,7 @@ class RiceSection(
         UiHelpers.bindDatePicker(context, inDateInput, inDatePick, defaultToToday = true)
         UiHelpers.bindDatePicker(context, outDateInput, outDatePick, defaultToToday = true)
         UiHelpers.bindVarietyDropdown(context, repo, Commodity.RICE, inVarietyInput, inVarietyPick)
-        UiHelpers.bindRiceDestinationDropdown(context, outDestInput, outDestPick)
+        UiHelpers.bindRiceDestinationDropdown(context, repo, outDestInput, outDestPick)
         UiHelpers.bindApproxBagsHint(context, inKgInput, inBagsInput, inBagsApproxText)
 
         correctBtn.setOnClickListener {
@@ -373,7 +373,7 @@ class RiceSection(
 
         when (val res = repo.addRiceOut(
             date = (dateRes as ParseResult.Ok).value,
-            destination = Validation.parseOptionalText(outDestInput.text.toString(), 120),
+            destination = UiHelpers.canonicalDestination(outDestInput.text.toString()),
             weightKg = (kgRes as ParseResult.Ok).value
         )) {
             is OpResult.Success -> {

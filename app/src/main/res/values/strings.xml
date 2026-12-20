@@ -437,4 +437,13 @@
     <string name="history_plain_milling">%1$s · Milled %2$s paddy%3$s → Rice %4$s, Dust %5$s, Husk %6$s%7$s%8$s</string>
     <string name="history_plain_correction">%1$s · Adjusted %2$s stock (%3$s)%4$s</string>
     <string name="hint_optional_blank">Optional (leave blank if not counted)</string>
+    <string name="btn_manage_list">Manage</string>
+    <string name="dialog_manage_list_title">Manage List</string>
+    <string name="action_edit_item">Edit</string>
+    <string name="action_remove_item">Remove</string>
+    <string name="dialog_edit_item_title">Edit Item</string>
+    <string name="dialog_add_dest_title">Add Destination</string>
+    <string name="hint_item_name">Enter name</string>
+    <string name="action_add_new_item">+ Add new…</string>
+    <string name="msg_list_empty">No items in this list yet.</string>
 </resources>

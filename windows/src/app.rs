@@ -77,6 +77,29 @@ struct EditMillingState {
     error: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DropdownTarget {
+    PaddyVariety,
+    RiceVariety,
+    RiceDestination,
+    MillingVariety,
+    EditMillingVariety,
+}
+
+struct DropdownModalState {
+    target: DropdownTarget,
+    old_value: Option<String>,
+    input: String,
+    error: Option<String>,
+}
+
+enum DropdownAction {
+    Select(String),
+    Add,
+    Edit(String),
+    Remove(String),
+}
+
 enum DetailModal {
     Ledger(LedgerEntry),
     Milling(MillingDetail),
@@ -96,6 +119,7 @@ pub struct PaddyStoreApp {
     varieties: Vec<String>,
     rice_varieties: Vec<String>,
     destinations: Vec<String>,
+    rice_destinations: Vec<String>,
     donor_names: Vec<String>,
 
     // Firebase & Editor Mode (starts in View-Only Mode by default)
@@ -113,6 +137,7 @@ pub struct PaddyStoreApp {
     detail_modal: Option<DetailModal>,
     detail_error: Option<String>,
     edit_milling: Option<EditMillingState>,
+    dropdown_modal: Option<DropdownModalState>,
     reset_step: u8,
 
     // Forms
@@ -124,7 +149,6 @@ pub struct PaddyStoreApp {
     paddy_donor_phone: String,
     paddy_donor_address: String,
     paddy_note: String,
-    new_paddy_variety: String,
 
     rice_mode: RiceFormMode,
     rice_date: String,
@@ -133,7 +157,6 @@ pub struct PaddyStoreApp {
     rice_bags: String,
     rice_kg: String,
     rice_note: String,
-    new_rice_variety: String,
 
     broken_date: String,
     broken_dest: String,
@@ -201,6 +224,7 @@ impl PaddyStoreApp {
             varieties: Vec::new(),
             rice_varieties: Vec::new(),
             destinations: Vec::new(),
+            rice_destinations: Vec::new(),
             donor_names: Vec::new(),
 
             firebase,
@@ -216,6 +240,7 @@ impl PaddyStoreApp {
             detail_modal: None,
             detail_error: None,
             edit_milling: None,
+            dropdown_modal: None,
             reset_step: 0,
 
             paddy_date: today.clone(),
@@ -226,7 +251,6 @@ impl PaddyStoreApp {
             paddy_donor_phone: String::new(),
             paddy_donor_address: String::new(),
             paddy_note: String::new(),
-            new_paddy_variety: String::new(),
 
             rice_mode: RiceFormMode::OfferingIn,
             rice_date: today.clone(),
@@ -235,7 +259,6 @@ impl PaddyStoreApp {
             rice_bags: String::new(),
             rice_kg: String::new(),
             rice_note: String::new(),
-            new_rice_variety: String::new(),
 
             broken_date: today.clone(),
             broken_dest: String::new(),
@@ -330,24 +353,7 @@ impl PaddyStoreApp {
         if let Ok(all) = self.db.get_history(400) {
             self.full_history = all;
         }
-        if let Ok(mut v) = self.db.get_distinct_varieties_for(Commodity::Paddy) {
-            for c in &self.prefs.custom_paddy_varieties {
-                if !c.trim().is_empty() && !v.iter().any(|x| x.eq_ignore_ascii_case(c)) {
-                    v.push(c.clone());
-                }
-            }
-            v.sort_by_key(|a| a.to_lowercase());
-            self.varieties = v;
-        }
-        if let Ok(mut rv) = self.db.get_distinct_varieties_for(Commodity::Rice) {
-            for c in &self.prefs.custom_rice_varieties {
-                if !c.trim().is_empty() && !rv.iter().any(|x| x.eq_ignore_ascii_case(c)) {
-                    rv.push(c.clone());
-                }
-            }
-            rv.sort_by_key(|a| a.to_lowercase());
-            self.rice_varieties = rv;
-        }
+        self.refresh_dropdown_lists();
         if let Ok(d) = self.db.get_distinct_destinations() {
             self.destinations = d;
         }
@@ -355,6 +361,312 @@ impl PaddyStoreApp {
             self.donor_names = dn;
         }
         self.refresh_summary_and_report();
+    }
+
+    fn refresh_dropdown_lists(&mut self) {
+        if let Ok(db_paddy) = self.db.get_distinct_varieties_for(Commodity::Paddy) {
+            let mut v = Vec::new();
+            for item in db_paddy
+                .into_iter()
+                .chain(self.prefs.custom_paddy_varieties.iter().cloned())
+            {
+                let clean = item.trim();
+                if clean.is_empty() {
+                    continue;
+                }
+                if self
+                    .prefs
+                    .hidden_paddy_varieties
+                    .iter()
+                    .any(|h| h.eq_ignore_ascii_case(clean))
+                {
+                    continue;
+                }
+                if !v.iter().any(|x: &String| x.eq_ignore_ascii_case(clean)) {
+                    v.push(clean.to_string());
+                }
+            }
+            v.sort_by_key(|a| a.to_lowercase());
+            self.varieties = v;
+        }
+        if let Ok(db_rice) = self.db.get_distinct_varieties_for(Commodity::Rice) {
+            let mut rv = Vec::new();
+            for item in db_rice
+                .into_iter()
+                .chain(self.prefs.custom_rice_varieties.iter().cloned())
+            {
+                let clean = item.trim();
+                if clean.is_empty() {
+                    continue;
+                }
+                if self
+                    .prefs
+                    .hidden_rice_varieties
+                    .iter()
+                    .any(|h| h.eq_ignore_ascii_case(clean))
+                {
+                    continue;
+                }
+                if !rv.iter().any(|x: &String| x.eq_ignore_ascii_case(clean)) {
+                    rv.push(clean.to_string());
+                }
+            }
+            rv.sort_by_key(|a| a.to_lowercase());
+            self.rice_varieties = rv;
+        }
+        self.rice_destinations = match &self.prefs.rice_destinations {
+            Some(list) => list.clone(),
+            None => vec!["Aramaya".to_string(), "Kitchen".to_string()],
+        };
+    }
+
+    fn apply_dropdown_action(&mut self, target: DropdownTarget, action: DropdownAction) {
+        let lang = self.lang();
+        match action {
+            DropdownAction::Select(val) => match target {
+                DropdownTarget::PaddyVariety => self.paddy_variety = val,
+                DropdownTarget::RiceVariety => self.rice_variety = val,
+                DropdownTarget::RiceDestination => self.rice_label = val,
+                DropdownTarget::MillingVariety => self.mill_variety = val,
+                DropdownTarget::EditMillingVariety => {
+                    if let Some(d) = self.edit_milling.as_mut() {
+                        d.variety = val;
+                    }
+                }
+            },
+            DropdownAction::Add => {
+                if !self.is_editor {
+                    return;
+                }
+                self.dropdown_modal = Some(DropdownModalState {
+                    target,
+                    old_value: None,
+                    input: String::new(),
+                    error: None,
+                });
+            }
+            DropdownAction::Edit(old_val) => {
+                if !self.is_editor {
+                    return;
+                }
+                let shown = if target == DropdownTarget::RiceDestination {
+                    i18n::display_destination(lang, &old_val)
+                } else {
+                    old_val.clone()
+                };
+                self.dropdown_modal = Some(DropdownModalState {
+                    target,
+                    old_value: Some(old_val),
+                    input: shown,
+                    error: None,
+                });
+            }
+            DropdownAction::Remove(old_val) => {
+                if !self.is_editor {
+                    return;
+                }
+                self.remove_dropdown_option(target, &old_val);
+            }
+        }
+    }
+
+    fn remove_dropdown_option(&mut self, target: DropdownTarget, old_val: &str) {
+        let clean = old_val.trim();
+        if clean.is_empty() {
+            return;
+        }
+        match target {
+            DropdownTarget::PaddyVariety
+            | DropdownTarget::MillingVariety
+            | DropdownTarget::EditMillingVariety => {
+                self.prefs
+                    .custom_paddy_varieties
+                    .retain(|x| !x.eq_ignore_ascii_case(clean));
+                if !self
+                    .prefs
+                    .hidden_paddy_varieties
+                    .iter()
+                    .any(|h| h.eq_ignore_ascii_case(clean))
+                {
+                    self.prefs.hidden_paddy_varieties.push(clean.to_string());
+                }
+                if self.paddy_variety.eq_ignore_ascii_case(clean) {
+                    self.paddy_variety.clear();
+                }
+                if self.mill_variety.eq_ignore_ascii_case(clean) {
+                    self.mill_variety.clear();
+                }
+                if let Some(d) = self.edit_milling.as_mut() {
+                    if d.variety.eq_ignore_ascii_case(clean) {
+                        d.variety.clear();
+                    }
+                }
+            }
+            DropdownTarget::RiceVariety => {
+                self.prefs
+                    .custom_rice_varieties
+                    .retain(|x| !x.eq_ignore_ascii_case(clean));
+                if !self
+                    .prefs
+                    .hidden_rice_varieties
+                    .iter()
+                    .any(|h| h.eq_ignore_ascii_case(clean))
+                {
+                    self.prefs.hidden_rice_varieties.push(clean.to_string());
+                }
+                if self.rice_variety.eq_ignore_ascii_case(clean) {
+                    self.rice_variety.clear();
+                }
+            }
+            DropdownTarget::RiceDestination => {
+                let mut list = self.rice_destinations.clone();
+                list.retain(|x| !x.eq_ignore_ascii_case(clean));
+                self.prefs.rice_destinations = Some(list);
+                if self.rice_label.eq_ignore_ascii_case(clean) {
+                    self.rice_label.clear();
+                }
+            }
+        }
+        save_prefs(&self.data_dir, &self.prefs);
+        self.refresh_dropdown_lists();
+    }
+
+    fn save_dropdown_modal_value(
+        &mut self,
+        target: DropdownTarget,
+        old_value: Option<&str>,
+        raw_new: &str,
+    ) {
+        let trimmed = raw_new.trim();
+        if trimmed.is_empty() {
+            return;
+        }
+        match target {
+            DropdownTarget::PaddyVariety
+            | DropdownTarget::MillingVariety
+            | DropdownTarget::EditMillingVariety => {
+                if let Some(old) = old_value {
+                    if !old.eq_ignore_ascii_case(trimmed) {
+                        self.prefs
+                            .custom_paddy_varieties
+                            .retain(|x| !x.eq_ignore_ascii_case(old));
+                        if !self
+                            .prefs
+                            .hidden_paddy_varieties
+                            .iter()
+                            .any(|h| h.eq_ignore_ascii_case(old))
+                        {
+                            self.prefs.hidden_paddy_varieties.push(old.to_string());
+                        }
+                    }
+                }
+                self.prefs
+                    .hidden_paddy_varieties
+                    .retain(|h| !h.eq_ignore_ascii_case(trimmed));
+                if !self
+                    .prefs
+                    .custom_paddy_varieties
+                    .iter()
+                    .any(|x| x.eq_ignore_ascii_case(trimmed))
+                {
+                    self.prefs.custom_paddy_varieties.push(trimmed.to_string());
+                }
+                if let Some(old) = old_value {
+                    if self.paddy_variety.eq_ignore_ascii_case(old) {
+                        self.paddy_variety = trimmed.to_string();
+                    }
+                    if self.mill_variety.eq_ignore_ascii_case(old) {
+                        self.mill_variety = trimmed.to_string();
+                    }
+                    if let Some(d) = self.edit_milling.as_mut() {
+                        if d.variety.eq_ignore_ascii_case(old) {
+                            d.variety = trimmed.to_string();
+                        }
+                    }
+                } else {
+                    match target {
+                        DropdownTarget::PaddyVariety => self.paddy_variety = trimmed.to_string(),
+                        DropdownTarget::MillingVariety => self.mill_variety = trimmed.to_string(),
+                        DropdownTarget::EditMillingVariety => {
+                            if let Some(d) = self.edit_milling.as_mut() {
+                                d.variety = trimmed.to_string();
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            DropdownTarget::RiceVariety => {
+                if let Some(old) = old_value {
+                    if !old.eq_ignore_ascii_case(trimmed) {
+                        self.prefs
+                            .custom_rice_varieties
+                            .retain(|x| !x.eq_ignore_ascii_case(old));
+                        if !self
+                            .prefs
+                            .hidden_rice_varieties
+                            .iter()
+                            .any(|h| h.eq_ignore_ascii_case(old))
+                        {
+                            self.prefs.hidden_rice_varieties.push(old.to_string());
+                        }
+                    }
+                }
+                self.prefs
+                    .hidden_rice_varieties
+                    .retain(|h| !h.eq_ignore_ascii_case(trimmed));
+                if !self
+                    .prefs
+                    .custom_rice_varieties
+                    .iter()
+                    .any(|x| x.eq_ignore_ascii_case(trimmed))
+                {
+                    self.prefs.custom_rice_varieties.push(trimmed.to_string());
+                }
+                if let Some(old) = old_value {
+                    if self.rice_variety.eq_ignore_ascii_case(old) {
+                        self.rice_variety = trimmed.to_string();
+                    }
+                } else {
+                    self.rice_variety = trimmed.to_string();
+                }
+            }
+            DropdownTarget::RiceDestination => {
+                let canonical = i18n::canonical_destination(trimmed);
+                let mut list = self.rice_destinations.clone();
+                if let Some(old) = old_value {
+                    let mut replaced = false;
+                    for item in &mut list {
+                        if item.eq_ignore_ascii_case(old) {
+                            *item = canonical.clone();
+                            replaced = true;
+                        }
+                    }
+                    if !replaced && !list.iter().any(|x| x.eq_ignore_ascii_case(&canonical)) {
+                        list.push(canonical.clone());
+                    }
+                    // deduplicate while preserving order
+                    let mut dedup = Vec::new();
+                    for item in list {
+                        if !dedup.iter().any(|x: &String| x.eq_ignore_ascii_case(&item)) {
+                            dedup.push(item);
+                        }
+                    }
+                    list = dedup;
+                    if self.rice_label.eq_ignore_ascii_case(old) {
+                        self.rice_label = canonical;
+                    }
+                } else {
+                    if !list.iter().any(|x| x.eq_ignore_ascii_case(&canonical)) {
+                        list.push(canonical.clone());
+                    }
+                    self.rice_label = canonical;
+                }
+                self.prefs.rice_destinations = Some(list);
+            }
+        }
+        save_prefs(&self.data_dir, &self.prefs);
+        self.refresh_dropdown_lists();
     }
 
     fn refresh_summary_and_report(&mut self) {
@@ -717,6 +1029,7 @@ impl eframe::App for PaddyStoreApp {
         self.draw_correct_modal(ctx, &p);
         self.draw_detail_modal(ctx, &p);
         self.draw_edit_milling_modal(ctx, &p);
+        self.draw_dropdown_modal(ctx, &p);
         self.draw_reset_modals(ctx, &p);
         self.draw_editor_login_modal(ctx, &p);
 
@@ -1441,12 +1754,20 @@ impl PaddyStoreApp {
                 if let Some(v) = milling.variety.as_deref().filter(|s| !s.is_empty()) {
                     t.push_str(&format!(" ({})", v));
                 }
-                let mut sub = format!(
-                    "Rice {} · Dust {} · Husk {}",
-                    fmt_kg_opt(milling.rice_kg),
-                    fmt_kg_opt(milling.broken_kg),
-                    fmt_bags_opt(milling.husk_bags)
-                );
+                let mut sub = match lang {
+                    Lang::En => format!(
+                        "Rice {} · Dust {} · Husk {}",
+                        fmt_kg_opt(milling.rice_kg),
+                        fmt_kg_opt(milling.broken_kg),
+                        fmt_bags_opt(milling.husk_bags)
+                    ),
+                    Lang::Si => format!(
+                        "සහල් {} · කුඩු {} · දහයියා {}",
+                        fmt_kg_opt(milling.rice_kg),
+                        fmt_kg_opt(milling.broken_kg),
+                        fmt_bags_opt(milling.husk_bags)
+                    ),
+                };
                 if let Some(u) = milling.units_used() {
                     sub.push_str(&format!(" · {}", formatters::format_kwh(u)));
                 }
@@ -1455,7 +1776,11 @@ impl PaddyStoreApp {
             }
             HistoryItem::Ledger(entry) => {
                 let d_str = entry.date.clone().unwrap_or_else(|| "—".to_string());
-                let dest = entry.destination.as_deref().filter(|s| !s.is_empty()).unwrap_or("—");
+                let dest = entry
+                    .destination
+                    .as_deref()
+                    .map(|s| i18n::display_destination(lang, s))
+                    .unwrap_or_else(|| "—".to_string());
                 let t = match entry.kind {
                     crate::models::LedgerKind::PaddyIn => match lang {
                         Lang::En => format!(
@@ -1633,38 +1958,30 @@ impl PaddyStoreApp {
                     cols[1].vertical(|ui| {
                         txt(ui, i18n::field_paddy_variety(lang), 12.0, true, p.text_secondary);
                         ui.add_space(3.0);
-                        egui::ComboBox::from_id_salt("paddy_variety_dd")
-                            .width(ui.available_width())
-                            .selected_text(if app.paddy_variety.is_empty() { "—" } else { &app.paddy_variety })
-                            .show_ui(ui, |ui| {
-                                if ui.selectable_label(app.paddy_variety.is_empty(), "—").clicked() {
-                                    app.paddy_variety.clear();
-                                }
-                                for v in &app.varieties.clone() {
-                                    if ui.selectable_label(app.paddy_variety == *v, v).clicked() {
-                                        app.paddy_variety = v.clone();
-                                    }
-                                }
-                            });
-                    });
-                });
-                ui.horizontal(|ui| {
-                    ui.add(egui::TextEdit::singleline(&mut app.new_paddy_variety).hint_text(i18n::label_add_new_variety(lang)).desired_width(180.0));
-                    if small_pill_btn(ui, "+", p).clicked() {
-                        let nv = app.new_paddy_variety.trim().to_string();
-                        if !nv.is_empty() {
-                            if !app.prefs.custom_paddy_varieties.iter().any(|x| x.eq_ignore_ascii_case(&nv)) {
-                                app.prefs.custom_paddy_varieties.push(nv.clone());
-                                save_prefs(&app.data_dir, &app.prefs);
-                            }
-                            if !app.varieties.iter().any(|x| x.eq_ignore_ascii_case(&nv)) {
-                                app.varieties.push(nv.clone());
-                                app.varieties.sort_by_key(|a| a.to_lowercase());
-                            }
-                            app.paddy_variety = nv;
-                            app.new_paddy_variety.clear();
+                        let opts: Vec<(String, String)> = app
+                            .varieties
+                            .iter()
+                            .map(|v| (v.clone(), v.clone()))
+                            .collect();
+                        let sel_display = if app.paddy_variety.is_empty() {
+                            "—"
+                        } else {
+                            &app.paddy_variety
+                        };
+                        if let Some(action) = dropdown_field(
+                            ui,
+                            "paddy_variety_dd",
+                            sel_display,
+                            &app.paddy_variety,
+                            i18n::option_clear_dropdown(lang),
+                            i18n::label_add_new_item(lang),
+                            app.is_editor,
+                            &opts,
+                            p,
+                        ) {
+                            app.apply_dropdown_action(DropdownTarget::PaddyVariety, action);
                         }
-                    }
+                    });
                 });
                 ui.add_space(6.0);
                 ui.columns(2, |cols| {
@@ -1856,62 +2173,61 @@ impl PaddyStoreApp {
                             cols[1].vertical(|ui| {
                                 txt(ui, i18n::label_rice_variety(lang), 12.0, true, p.text_secondary);
                                 ui.add_space(3.0);
-                                egui::ComboBox::from_id_salt("rice_variety_dd")
-                                    .width(ui.available_width())
-                                    .selected_text(if app.rice_variety.is_empty() { "—" } else { &app.rice_variety })
-                                    .show_ui(ui, |ui| {
-                                        if ui.selectable_label(app.rice_variety.is_empty(), "—").clicked() {
-                                            app.rice_variety.clear();
-                                        }
-                                        for v in &app.rice_varieties.clone() {
-                                            if ui.selectable_label(app.rice_variety == *v, v).clicked() {
-                                                app.rice_variety = v.clone();
-                                            }
-                                        }
-                                    });
+                                let opts: Vec<(String, String)> = app
+                                    .rice_varieties
+                                    .iter()
+                                    .map(|v| (v.clone(), v.clone()))
+                                    .collect();
+                                let sel_display = if app.rice_variety.is_empty() {
+                                    "—"
+                                } else {
+                                    &app.rice_variety
+                                };
+                                if let Some(action) = dropdown_field(
+                                    ui,
+                                    "rice_variety_dd",
+                                    sel_display,
+                                    &app.rice_variety,
+                                    i18n::option_clear_dropdown(lang),
+                                    i18n::label_add_new_item(lang),
+                                    app.is_editor,
+                                    &opts,
+                                    p,
+                                ) {
+                                    app.apply_dropdown_action(DropdownTarget::RiceVariety, action);
+                                }
                             });
                         }
                         RiceFormMode::IssueOut => {
                             cols[1].vertical(|ui| {
                                 txt(ui, i18n::field_destination(lang), 12.0, true, p.text_secondary);
                                 ui.add_space(3.0);
-                                egui::ComboBox::from_id_salt("rice_dest_dd")
-                                    .width(ui.available_width())
-                                    .selected_text(if app.rice_label.is_empty() { "—" } else { &app.rice_label })
-                                    .show_ui(ui, |ui| {
-                                        if ui.selectable_label(app.rice_label.is_empty(), "—").clicked() {
-                                            app.rice_label.clear();
-                                        }
-                                        for opt in ["Aramaya", "Kitchen"] {
-                                            if ui.selectable_label(app.rice_label == opt, opt).clicked() {
-                                                app.rice_label = opt.to_string();
-                                            }
-                                        }
-                                    });
+                                let opts: Vec<(String, String)> = app
+                                    .rice_destinations
+                                    .iter()
+                                    .map(|d| (d.clone(), i18n::display_destination(lang, d)))
+                                    .collect();
+                                let sel_display = i18n::display_destination(lang, &app.rice_label);
+                                if let Some(action) = dropdown_field(
+                                    ui,
+                                    "rice_dest_dd",
+                                    &sel_display,
+                                    &app.rice_label,
+                                    i18n::option_clear_dropdown(lang),
+                                    i18n::label_add_new_item(lang),
+                                    app.is_editor,
+                                    &opts,
+                                    p,
+                                ) {
+                                    app.apply_dropdown_action(
+                                        DropdownTarget::RiceDestination,
+                                        action,
+                                    );
+                                }
                             });
                         }
                     }
                 });
-                if app.rice_mode == RiceFormMode::OfferingIn {
-                    ui.horizontal(|ui| {
-                        ui.add(egui::TextEdit::singleline(&mut app.new_rice_variety).hint_text(i18n::label_add_new_variety(lang)).desired_width(180.0));
-                        if small_pill_btn(ui, "+", p).clicked() {
-                            let nv = app.new_rice_variety.trim().to_string();
-                            if !nv.is_empty() {
-                                if !app.prefs.custom_rice_varieties.iter().any(|x| x.eq_ignore_ascii_case(&nv)) {
-                                    app.prefs.custom_rice_varieties.push(nv.clone());
-                                    save_prefs(&app.data_dir, &app.prefs);
-                                }
-                                if !app.rice_varieties.iter().any(|x| x.eq_ignore_ascii_case(&nv)) {
-                                    app.rice_varieties.push(nv.clone());
-                                    app.rice_varieties.sort_by_key(|a| a.to_lowercase());
-                                }
-                                app.rice_variety = nv;
-                                app.new_rice_variety.clear();
-                            }
-                        }
-                    });
-                }
                 ui.add_space(6.0);
                 if app.rice_mode == RiceFormMode::OfferingIn {
                     ui.columns(2, |cols| {
@@ -2281,23 +2597,29 @@ impl PaddyStoreApp {
                     cols[0].vertical(|ui| {
                         txt(ui, i18n::field_paddy_variety(lang), 12.0, true, p.text_secondary);
                         ui.add_space(3.0);
-                        egui::ComboBox::from_id_salt("mill_variety_dd")
-                            .width(ui.available_width())
-                            .selected_text(if app.mill_variety.is_empty() {
-                                "—"
-                            } else {
-                                &app.mill_variety
-                            })
-                            .show_ui(ui, |ui| {
-                                if ui.selectable_label(app.mill_variety.is_empty(), "—").clicked() {
-                                    app.mill_variety.clear();
-                                }
-                                for v in &app.varieties.clone() {
-                                    if ui.selectable_label(app.mill_variety == *v, v).clicked() {
-                                        app.mill_variety = v.clone();
-                                    }
-                                }
-                            });
+                        let opts: Vec<(String, String)> = app
+                            .varieties
+                            .iter()
+                            .map(|v| (v.clone(), v.clone()))
+                            .collect();
+                        let sel_display = if app.mill_variety.is_empty() {
+                            "—"
+                        } else {
+                            &app.mill_variety
+                        };
+                        if let Some(action) = dropdown_field(
+                            ui,
+                            "mill_variety_dd",
+                            sel_display,
+                            &app.mill_variety,
+                            i18n::option_clear_dropdown(lang),
+                            i18n::label_add_new_item(lang),
+                            app.is_editor,
+                            &opts,
+                            p,
+                        ) {
+                            app.apply_dropdown_action(DropdownTarget::MillingVariety, action);
+                        }
                     });
                     field_row(
                         &mut cols[1],
@@ -2305,33 +2627,6 @@ impl PaddyStoreApp {
                         &mut app.mill_note,
                         p,
                     );
-                });
-                ui.horizontal(|ui| {
-                    ui.add(
-                        egui::TextEdit::singleline(&mut app.new_paddy_variety)
-                            .hint_text(i18n::label_add_new_variety(lang))
-                            .desired_width(180.0),
-                    );
-                    if small_pill_btn(ui, "+", p).clicked() {
-                        let nv = app.new_paddy_variety.trim().to_string();
-                        if !nv.is_empty() {
-                            if !app
-                                .prefs
-                                .custom_paddy_varieties
-                                .iter()
-                                .any(|x| x.eq_ignore_ascii_case(&nv))
-                            {
-                                app.prefs.custom_paddy_varieties.push(nv.clone());
-                                save_prefs(&app.data_dir, &app.prefs);
-                            }
-                            if !app.varieties.iter().any(|x| x.eq_ignore_ascii_case(&nv)) {
-                                app.varieties.push(nv.clone());
-                                app.varieties.sort_by_key(|a| a.to_lowercase());
-                            }
-                            app.mill_variety = nv;
-                            app.new_paddy_variety.clear();
-                        }
-                    }
                 });
                 ui.add_space(6.0);
                 ui.columns(2, |cols| {
@@ -3442,11 +3737,17 @@ impl PaddyStoreApp {
                                 );
                             }
                         }
-                        if let Some(v) = entry.variety.as_deref().or(entry.destination.as_deref())
+                        if let Some(v) = entry.variety.as_deref().filter(|s| !s.is_empty()) {
+                            detail_kv(ui, i18n::detail_label(lang), v, p);
+                        } else if let Some(d) =
+                            entry.destination.as_deref().filter(|s| !s.is_empty())
                         {
-                            if !v.is_empty() {
-                                detail_kv(ui, i18n::detail_label(lang), v, p);
-                            }
+                            detail_kv(
+                                ui,
+                                i18n::field_destination(lang),
+                                &i18n::display_destination(lang, d),
+                                p,
+                            );
                         }
                         if let Some(dn) = &entry.donor_name {
                             if !dn.is_empty() {
@@ -3689,6 +3990,7 @@ impl PaddyStoreApp {
         };
         let lang = self.lang();
         let mut keep_open = true;
+        let mut pending_dd_action: Option<DropdownAction> = None;
 
         egui::Window::new(i18n::btn_edit_milling(lang))
             .collapsible(false)
@@ -3707,23 +4009,29 @@ impl PaddyStoreApp {
                 ui.add_space(4.0);
                 txt(ui, i18n::field_paddy_variety(lang), 12.0, true, p.text_secondary);
                 ui.add_space(2.0);
-                egui::ComboBox::from_id_salt("edit_mill_variety_dd")
-                    .width(ui.available_width())
-                    .selected_text(if dlg.variety.is_empty() {
-                        "—"
-                    } else {
-                        &dlg.variety
-                    })
-                    .show_ui(ui, |ui| {
-                        if ui.selectable_label(dlg.variety.is_empty(), "—").clicked() {
-                            dlg.variety.clear();
-                        }
-                        for v in &self.varieties.clone() {
-                            if ui.selectable_label(dlg.variety == *v, v).clicked() {
-                                dlg.variety = v.clone();
-                            }
-                        }
-                    });
+                let opts: Vec<(String, String)> = self
+                    .varieties
+                    .iter()
+                    .map(|v| (v.clone(), v.clone()))
+                    .collect();
+                let sel_display = if dlg.variety.is_empty() {
+                    "—"
+                } else {
+                    &dlg.variety
+                };
+                if let Some(action) = dropdown_field(
+                    ui,
+                    "edit_mill_variety_dd",
+                    sel_display,
+                    &dlg.variety,
+                    i18n::option_clear_dropdown(lang),
+                    i18n::label_add_new_item(lang),
+                    self.is_editor,
+                    &opts,
+                    p,
+                ) {
+                    pending_dd_action = Some(action);
+                }
                 ui.add_space(6.0);
                 ui.columns(2, |cols| {
                     field_row(
@@ -3927,6 +4235,67 @@ impl PaddyStoreApp {
 
         if keep_open {
             self.edit_milling = Some(dlg);
+            if let Some(action) = pending_dd_action {
+                self.apply_dropdown_action(DropdownTarget::EditMillingVariety, action);
+            }
+        }
+    }
+
+    fn draw_dropdown_modal(&mut self, ctx: &egui::Context, p: &Palette) {
+        let Some(mut dlg) = self.dropdown_modal.take() else {
+            return;
+        };
+        let lang = self.lang();
+        let is_edit = dlg.old_value.is_some();
+        let title = if is_edit {
+            i18n::dialog_edit_item_title(lang)
+        } else {
+            i18n::dialog_add_item_title(lang)
+        };
+        let mut keep_open = true;
+        let mut commit_val: Option<String> = None;
+
+        egui::Window::new(title)
+            .collapsible(false)
+            .resizable(false)
+            .title_bar(false)
+            .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+            .fixed_size(Vec2::new(360.0, 170.0))
+            .show(ctx, |ui| {
+                txt(ui, title, 15.5, true, p.text_primary);
+                ui.add_space(8.0);
+                field_row(ui, i18n::field_item_name(lang), &mut dlg.input, p);
+                let enter_pressed = ui.input(|i| i.key_pressed(Key::Enter));
+                if let Some(err) = &dlg.error {
+                    ui.add_space(4.0);
+                    txt(ui, err, 12.0, false, p.accent_crimson);
+                }
+                ui.add_space(10.0);
+                ui.columns(2, |cols| {
+                    if secondary_btn(&mut cols[0], i18n::cancel_btn(lang), 0.0, p).clicked() {
+                        keep_open = false;
+                    }
+                    let btn_label = if is_edit {
+                        i18n::btn_save_changes(lang)
+                    } else {
+                        i18n::btn_add_item(lang)
+                    };
+                    if primary_btn(&mut cols[1], btn_label, 0.0, p).clicked() || enter_pressed {
+                        let cleaned = dlg.input.trim().to_string();
+                        if cleaned.is_empty() {
+                            dlg.error = Some(i18n::err_required(lang, i18n::field_item_name(lang)));
+                        } else {
+                            commit_val = Some(cleaned);
+                            keep_open = false;
+                        }
+                    }
+                });
+            });
+
+        if let Some(new_val) = commit_val {
+            self.save_dropdown_modal_value(dlg.target, dlg.old_value.as_deref(), &new_val);
+        } else if keep_open {
+            self.dropdown_modal = Some(dlg);
         }
     }
 
@@ -4466,6 +4835,262 @@ fn option_chip(
 
 fn txt(ui: &mut egui::Ui, text: &str, size: f32, bold: bool, color: Color32) {
     sinhala_render::show_label(ui, text, size, bold, color);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn dropdown_field(
+    ui: &mut egui::Ui,
+    id_salt: &str,
+    selected_display: &str,
+    selected_value: &str,
+    clear_label: &str,
+    add_label: &str,
+    is_editor: bool,
+    options: &[(String, String)],
+    p: &Palette,
+) -> Option<DropdownAction> {
+    let popup_id = ui.make_persistent_id(id_salt);
+    let width = ui.available_width().max(80.0);
+    let height = 32.0;
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
+    if resp.clicked() {
+        ui.memory_mut(|mem| mem.toggle_popup(popup_id));
+    }
+    let is_open = ui.memory(|mem| mem.is_popup_open(popup_id));
+    let stroke = if is_open || resp.hovered() {
+        Stroke::new(1.2_f32, p.accent_gold)
+    } else {
+        Stroke::new(1.0_f32, p.card_stroke)
+    };
+    ui.painter()
+        .rect(rect, Rounding::same(8.0), p.input_bg, stroke);
+
+    sinhala_render::paint_text_left(
+        ui,
+        Pos2::new(rect.min.x + 10.0, rect.center().y),
+        selected_display,
+        13.0,
+        false,
+        p.text_primary,
+        (width - 36.0).max(40.0),
+    );
+
+    // Draw small dropdown chevron on the right
+    let cx = rect.max.x - 14.0;
+    let cy = rect.center().y;
+    let tri = vec![
+        Pos2::new(cx - 4.5, cy - 2.0),
+        Pos2::new(cx + 4.5, cy - 2.0),
+        Pos2::new(cx, cy + 3.0),
+    ];
+    ui.painter().add(PathShape::convex_polygon(
+        tri,
+        p.text_secondary,
+        Stroke::NONE,
+    ));
+
+    let mut action: Option<DropdownAction> = None;
+    let mut close_popup = false;
+    let popup_w = if is_editor { width.max(220.0) } else { width.max(150.0) };
+
+    egui::popup_below_widget(
+        ui,
+        popup_id,
+        &resp,
+        egui::PopupCloseBehavior::CloseOnClickOutside,
+        |ui| {
+            ui.set_min_width(popup_w);
+            Frame::none()
+                .fill(p.card_bg)
+                .stroke(Stroke::new(1.0_f32, p.card_stroke))
+                .rounding(Rounding::same(8.0))
+                .inner_margin(Margin::same(4.0))
+                .show(ui, |ui| {
+                    let row_w = (popup_w - 8.0).max(140.0);
+                    // Clear / optional row
+                    let (cr, crs) = ui.allocate_exact_size(Vec2::new(row_w, 28.0), Sense::click());
+                    let cbg = if selected_value.is_empty() {
+                        p.pill_bg
+                    } else if crs.hovered() {
+                        p.card_alt_bg
+                    } else {
+                        Color32::TRANSPARENT
+                    };
+                    ui.painter().rect_filled(cr, Rounding::same(6.0), cbg);
+                    sinhala_render::paint_text_left(
+                        ui,
+                        Pos2::new(cr.min.x + 8.0, cr.center().y),
+                        clear_label,
+                        13.0,
+                        selected_value.is_empty(),
+                        p.text_secondary,
+                        (row_w - 16.0).max(40.0),
+                    );
+                    if crs.clicked() {
+                        action = Some(DropdownAction::Select(String::new()));
+                        close_popup = true;
+                    }
+
+                    egui::ScrollArea::vertical()
+                        .id_salt(format!("{}_scroll", id_salt))
+                        .max_height(220.0)
+                        .show(ui, |ui| {
+                            for (val, label) in options {
+                                let active = selected_value.eq_ignore_ascii_case(val);
+                                let (r, _) =
+                                    ui.allocate_exact_size(Vec2::new(row_w, 28.0), Sense::hover());
+                                let icon_area_w = if is_editor { 52.0 } else { 0.0 };
+                                let label_rect = Rect::from_min_max(
+                                    r.min,
+                                    Pos2::new(r.max.x - icon_area_w, r.max.y),
+                                );
+                                let lrs = ui.interact(
+                                    label_rect,
+                                    ui.make_persistent_id((id_salt, "opt", val)),
+                                    Sense::click(),
+                                );
+                                let bg = if active {
+                                    p.pill_bg
+                                } else if lrs.hovered() {
+                                    p.card_alt_bg
+                                } else {
+                                    Color32::TRANSPARENT
+                                };
+                                ui.painter().rect_filled(r, Rounding::same(6.0), bg);
+                                sinhala_render::paint_text_left(
+                                    ui,
+                                    Pos2::new(label_rect.min.x + 8.0, label_rect.center().y),
+                                    label,
+                                    13.0,
+                                    active,
+                                    p.text_primary,
+                                    (label_rect.width() - 12.0).max(40.0),
+                                );
+                                if lrs.clicked() {
+                                    action = Some(DropdownAction::Select(val.clone()));
+                                    close_popup = true;
+                                }
+
+                                if is_editor {
+                                    // Crisp vector Edit (pencil) button
+                                    let edit_rect = Rect::from_center_size(
+                                        Pos2::new(r.max.x - 38.0, r.center().y),
+                                        Vec2::new(22.0, 22.0),
+                                    );
+                                    let ers = ui.interact(
+                                        edit_rect,
+                                        ui.make_persistent_id((id_salt, "edit", val)),
+                                        Sense::click(),
+                                    );
+                                    if ers.hovered() {
+                                        ui.painter().rect_filled(
+                                            edit_rect,
+                                            Rounding::same(4.0),
+                                            p.accent_gold.gamma_multiply(0.22),
+                                        );
+                                    }
+                                    let ec = edit_rect.center();
+                                    let pen_col = if ers.hovered() {
+                                        p.accent_gold
+                                    } else {
+                                        p.text_secondary
+                                    };
+                                    let ps = Stroke::new(1.5_f32, pen_col);
+                                    ui.painter().line_segment(
+                                        [Pos2::new(ec.x - 4.0, ec.y + 4.0), Pos2::new(ec.x + 3.5, ec.y - 3.5)],
+                                        ps,
+                                    );
+                                    ui.painter().line_segment(
+                                        [Pos2::new(ec.x - 4.5, ec.y + 4.5), Pos2::new(ec.x - 2.0, ec.y + 4.0)],
+                                        ps,
+                                    );
+                                    ui.painter().line_segment(
+                                        [Pos2::new(ec.x - 4.5, ec.y + 4.5), Pos2::new(ec.x - 4.0, ec.y + 2.0)],
+                                        ps,
+                                    );
+                                    ui.painter().line_segment(
+                                        [Pos2::new(ec.x + 2.0, ec.y - 5.0), Pos2::new(ec.x + 5.0, ec.y - 2.0)],
+                                        ps,
+                                    );
+                                    if ers.clicked() {
+                                        action = Some(DropdownAction::Edit(val.clone()));
+                                        close_popup = true;
+                                    }
+
+                                    // Crisp vector Remove (X) button
+                                    let del_rect = Rect::from_center_size(
+                                        Pos2::new(r.max.x - 14.0, r.center().y),
+                                        Vec2::new(22.0, 22.0),
+                                    );
+                                    let drs = ui.interact(
+                                        del_rect,
+                                        ui.make_persistent_id((id_salt, "del", val)),
+                                        Sense::click(),
+                                    );
+                                    if drs.hovered() {
+                                        ui.painter().rect_filled(
+                                            del_rect,
+                                            Rounding::same(4.0),
+                                            p.accent_crimson.gamma_multiply(0.20),
+                                        );
+                                    }
+                                    let dc = del_rect.center();
+                                    let ds = Stroke::new(
+                                        1.6_f32,
+                                        if drs.hovered() {
+                                            p.accent_crimson
+                                        } else {
+                                            p.text_muted
+                                        },
+                                    );
+                                    ui.painter().line_segment(
+                                        [Pos2::new(dc.x - 3.8, dc.y - 3.8), Pos2::new(dc.x + 3.8, dc.y + 3.8)],
+                                        ds,
+                                    );
+                                    ui.painter().line_segment(
+                                        [Pos2::new(dc.x + 3.8, dc.y - 3.8), Pos2::new(dc.x - 3.8, dc.y + 3.8)],
+                                        ds,
+                                    );
+                                    if drs.clicked() {
+                                        action = Some(DropdownAction::Remove(val.clone()));
+                                    }
+                                }
+                            }
+                        });
+
+                    if is_editor {
+                        ui.add_space(2.0);
+                        ui.separator();
+                        let (ar, ars) =
+                            ui.allocate_exact_size(Vec2::new(row_w, 28.0), Sense::click());
+                        let abg = if ars.hovered() {
+                            p.accent_gold.gamma_multiply(0.16)
+                        } else {
+                            Color32::TRANSPARENT
+                        };
+                        ui.painter().rect_filled(ar, Rounding::same(6.0), abg);
+                        sinhala_render::paint_text_left(
+                            ui,
+                            Pos2::new(ar.min.x + 8.0, ar.center().y),
+                            add_label,
+                            13.0,
+                            true,
+                            p.accent_gold,
+                            (row_w - 16.0).max(40.0),
+                        );
+                        if ars.clicked() {
+                            action = Some(DropdownAction::Add);
+                            close_popup = true;
+                        }
+                    }
+                });
+        },
+    );
+
+    if close_popup {
+        ui.memory_mut(|mem| mem.close_popup());
+    }
+    action
 }
 
 fn txt_trunc(ui: &mut egui::Ui, text: &str, size: f32, bold: bool, color: Color32) {

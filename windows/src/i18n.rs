@@ -1336,3 +1336,80 @@ pub fn err_meter_end_before_start(lang: Lang) -> &'static str {
         Lang::Si => "අවසන් මීටර කියවීම ආරම්භක කියවීමට වඩා අඩු විය නොහැක.",
     }
 }
+
+pub fn dest_aramaya(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Aramaya",
+        Lang::Si => "ආරාමය",
+    }
+}
+
+pub fn dest_kitchen(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Kitchen",
+        Lang::Si => "මුළුතැන්ගෙය",
+    }
+}
+
+pub fn display_destination(lang: Lang, raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return "—".to_string();
+    }
+    match trimmed.to_lowercase().as_str() {
+        "aramaya" | "arama" | "ආරාමය" => dest_aramaya(lang).to_string(),
+        "kitchen" | "මුළුතැන්ගෙය" => dest_kitchen(lang).to_string(),
+        _ => trimmed.to_string(),
+    }
+}
+
+pub fn option_clear_dropdown(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "— (Optional)",
+        Lang::Si => "— (අත්‍යවශ්‍ය නොවේ)",
+    }
+}
+
+pub fn btn_add_item(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Add",
+        Lang::Si => "එකතු කරන්න",
+    }
+}
+
+pub fn label_add_new_item(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "+ Add new…",
+        Lang::Si => "+ නව එකක් එකතු කරන්න…",
+    }
+}
+
+pub fn dialog_add_item_title(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Add Dropdown Item",
+        Lang::Si => "නව අයිතමයක් එකතු කරන්න",
+    }
+}
+
+pub fn dialog_edit_item_title(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Edit Dropdown Item",
+        Lang::Si => "අයිතමය සංස්කරණය",
+    }
+}
+
+pub fn field_item_name(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Name",
+        Lang::Si => "නම",
+    }
+}
+
+pub fn canonical_destination(raw: &str) -> String {
+    let trimmed = raw.trim();
+    match trimmed.to_lowercase().as_str() {
+        "aramaya" | "arama" | "ආරාමය" => "Aramaya".to_string(),
+        "kitchen" | "මුළුතැන්ගෙය" => "Kitchen".to_string(),
+        _ => trimmed.to_string(),
+    }
+}

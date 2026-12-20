@@ -84,25 +84,34 @@ class StoreRepository(
 
     fun getVarietyOptions(commodity: Commodity): List<String> {
         val db = dbHelper.readableDatabase
-        val set = LinkedHashSet<String>()
+        val hiddenLower = loadHiddenVarieties(commodity).map { it.trim().lowercase() }.toSet()
+        val byLower = LinkedHashMap<String, String>()
+        fun putIfVisible(raw: String?) {
+            val clean = raw?.trim().orEmpty()
+            if (clean.isEmpty()) return
+            val k = clean.lowercase()
+            if (k !in hiddenLower && !byLower.containsKey(k)) {
+                byLower[k] = clean
+            }
+        }
         db.rawQuery(
             "SELECT DISTINCT variety FROM ledger WHERE commodity = ? AND variety IS NOT NULL AND TRIM(variety) != '' ORDER BY variety COLLATE NOCASE",
             arrayOf(commodity.dbValue)
         ).use { c ->
-            while (c.moveToNext()) set.add(c.getString(0).trim())
+            while (c.moveToNext()) putIfVisible(c.getString(0))
         }
         if (commodity == Commodity.PADDY) {
             db.rawQuery(
                 "SELECT DISTINCT variety FROM milling WHERE variety IS NOT NULL AND TRIM(variety) != '' ORDER BY variety COLLATE NOCASE",
                 null
             ).use { c ->
-                while (c.moveToNext()) set.add(c.getString(0).trim())
+                while (c.moveToNext()) putIfVisible(c.getString(0))
             }
         }
         for (saved in loadCustomVarieties(commodity)) {
-            if (saved.isNotBlank()) set.add(saved.trim())
+            putIfVisible(saved)
         }
-        return set.sortedBy { it.lowercase() }
+        return byLower.values.sortedBy { it.lowercase() }
     }
 
     fun addCustomVariety(commodity: Commodity, name: String) {
@@ -110,9 +119,42 @@ class StoreRepository(
         if (clean.isEmpty()) return
         val prefs = appContext?.getSharedPreferences(VARIETY_PREFS, Context.MODE_PRIVATE) ?: return
         val key = varietyPrefKey(commodity)
+        val hiddenKey = hiddenVarietyPrefKey(commodity)
         val existing = HashSet(prefs.getStringSet(key, emptySet()).orEmpty())
+        existing.removeAll { it.equals(clean, ignoreCase = true) }
         existing.add(clean)
-        prefs.edit().putStringSet(key, existing).apply()
+        val hidden = HashSet(prefs.getStringSet(hiddenKey, emptySet()).orEmpty())
+        hidden.removeAll { it.equals(clean, ignoreCase = true) }
+        prefs.edit()
+            .putStringSet(key, existing)
+            .putStringSet(hiddenKey, hidden)
+            .apply()
+    }
+
+    fun removeVarietyOption(commodity: Commodity, name: String) {
+        val clean = name.trim()
+        if (clean.isEmpty()) return
+        val prefs = appContext?.getSharedPreferences(VARIETY_PREFS, Context.MODE_PRIVATE) ?: return
+        val key = varietyPrefKey(commodity)
+        val hiddenKey = hiddenVarietyPrefKey(commodity)
+        val existing = HashSet(prefs.getStringSet(key, emptySet()).orEmpty())
+        existing.removeAll { it.equals(clean, ignoreCase = true) }
+        val hidden = HashSet(prefs.getStringSet(hiddenKey, emptySet()).orEmpty())
+        hidden.add(clean)
+        prefs.edit()
+            .putStringSet(key, existing)
+            .putStringSet(hiddenKey, hidden)
+            .apply()
+    }
+
+    fun renameVarietyOption(commodity: Commodity, oldName: String, newName: String) {
+        val cleanOld = oldName.trim()
+        val cleanNew = newName.trim()
+        if (cleanOld.isEmpty() || cleanNew.isEmpty()) return
+        if (!cleanOld.equals(cleanNew, ignoreCase = true)) {
+            removeVarietyOption(commodity, cleanOld)
+        }
+        addCustomVariety(commodity, cleanNew)
     }
 
     private fun loadCustomVarieties(commodity: Commodity): Set<String> {
@@ -120,7 +162,69 @@ class StoreRepository(
         return prefs.getStringSet(varietyPrefKey(commodity), emptySet()).orEmpty()
     }
 
+    private fun loadHiddenVarieties(commodity: Commodity): Set<String> {
+        val prefs = appContext?.getSharedPreferences(VARIETY_PREFS, Context.MODE_PRIVATE) ?: return emptySet()
+        return prefs.getStringSet(hiddenVarietyPrefKey(commodity), emptySet()).orEmpty()
+    }
+
     private fun varietyPrefKey(commodity: Commodity): String = "varieties_${commodity.dbValue}"
+    private fun hiddenVarietyPrefKey(commodity: Commodity): String = "hidden_varieties_${commodity.dbValue}"
+
+    fun getRiceDestinationOptions(): List<String> {
+        val prefs = appContext?.getSharedPreferences(VARIETY_PREFS, Context.MODE_PRIVATE)
+            ?: return listOf("Aramaya", "Kitchen")
+        if (!prefs.contains(RICE_DEST_CUSTOMIZED_KEY)) {
+            return listOf("Aramaya", "Kitchen")
+        }
+        val raw = prefs.getString(RICE_DEST_LIST_KEY, "").orEmpty()
+        return if (raw.isBlank()) {
+            emptyList()
+        } else {
+            raw.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+        }
+    }
+
+    private fun saveRiceDestinationOptions(list: List<String>) {
+        val prefs = appContext?.getSharedPreferences(VARIETY_PREFS, Context.MODE_PRIVATE) ?: return
+        val dedup = LinkedHashMap<String, String>()
+        for (item in list) {
+            val clean = item.trim()
+            if (clean.isEmpty()) continue
+            val k = clean.lowercase()
+            if (!dedup.containsKey(k)) dedup[k] = clean
+        }
+        prefs.edit()
+            .putBoolean(RICE_DEST_CUSTOMIZED_KEY, true)
+            .putString(RICE_DEST_LIST_KEY, dedup.values.joinToString("\n"))
+            .apply()
+    }
+
+    fun addRiceDestination(name: String) {
+        val clean = name.trim()
+        if (clean.isEmpty()) return
+        val next = ArrayList(getRiceDestinationOptions())
+        if (next.none { it.equals(clean, ignoreCase = true) }) {
+            next.add(clean)
+        }
+        saveRiceDestinationOptions(next)
+    }
+
+    fun removeRiceDestination(name: String) {
+        val clean = name.trim()
+        if (clean.isEmpty()) return
+        val next = getRiceDestinationOptions().filterNot { it.equals(clean, ignoreCase = true) }
+        saveRiceDestinationOptions(next)
+    }
+
+    fun renameRiceDestination(oldName: String, newName: String) {
+        val cleanOld = oldName.trim()
+        val cleanNew = newName.trim()
+        if (cleanOld.isEmpty() || cleanNew.isEmpty()) return
+        val next = getRiceDestinationOptions().map {
+            if (it.equals(cleanOld, ignoreCase = true)) cleanNew else it
+        }
+        saveRiceDestinationOptions(next)
+    }
 
     fun getDistinctDestinations(): List<String> {
         val db = dbHelper.readableDatabase
@@ -1472,6 +1576,8 @@ class StoreRepository(
     companion object {
         const val MACHINE_SERVICE_INTERVAL_KG = 15_000.0
         private const val VARIETY_PREFS = "paddy_store_varieties"
+        private const val RICE_DEST_CUSTOMIZED_KEY = "rice_dest_customized"
+        private const val RICE_DEST_LIST_KEY = "rice_dest_list"
         private const val MILLING_COLUMNS =
             "id, date, end_date, variety, paddy_kg, paddy_bags, rice_kg, broken_kg, husk_bags, meter_start, meter_end, service_done"
         private const val LEDGER_COLUMNS =

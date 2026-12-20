@@ -112,7 +112,7 @@ class LedgerEntryAdapter(
             if (!e.donorName.isNullOrBlank()) parts.add(ctx.getString(R.string.subtitle_donor, e.donorName))
             if (!e.donorPhone.isNullOrBlank()) parts.add(e.donorPhone)
             if (!e.donorAddress.isNullOrBlank()) parts.add(e.donorAddress)
-            if (!e.destination.isNullOrBlank()) parts.add(ctx.getString(R.string.subtitle_to, e.destination))
+            if (!e.destination.isNullOrBlank()) parts.add(ctx.getString(R.string.subtitle_to, UiHelpers.displayDestination(ctx, e.destination)))
             if (!e.note.isNullOrBlank()) parts.add(e.note)
             if (e.millingId != null) parts.add(ctx.getString(R.string.subtitle_tap_milling))
             return parts.joinToString(" · ")
@@ -246,7 +246,7 @@ class HistoryAdapter(
                 is HistoryItem.LedgerItem -> {
                     val e = item.entry
                     val dateStr = e.date ?: "—"
-                    val destStr = e.destination?.takeIf { it.isNotBlank() } ?: "—"
+                    val destStr = UiHelpers.displayDestination(ctx, e.destination)
                     when (e.kind) {
                         LedgerKind.PADDY_IN -> {
                             val extras = listOfNotNull(

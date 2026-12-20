@@ -398,8 +398,8 @@
     <string name="dialog_add_variety_title">නව වර්ගයක් එකතු කරන්න</string>
     <string name="hint_new_variety_name">වර්ගයේ නම ඇතුළත් කරන්න</string>
     <string name="btn_add">එකතු කරන්න</string>
-    <string name="dest_aramaya">Aramaya</string>
-    <string name="dest_kitchen">Kitchen</string>
+    <string name="dest_aramaya">ආරාමය</string>
+    <string name="dest_kitchen">මුළුතැන්ගෙය</string>
     <string name="label_meter_start">kWh මීටර ආරම්භය (අත්‍යවශ්‍ය නොවේ)</string>
     <string name="label_meter_end">kWh මීටර අවසානය (අත්‍යවශ්‍ය නොවේ)</string>
     <string name="hint_meter_reading">උදා: 1250.5</string>
@@ -437,4 +437,13 @@
     <string name="history_plain_milling">%1$s · වී %2$s කෙටුවා%3$s → සහල් %4$s, කුඩු %5$s, දහයියා %6$s%7$s%8$s</string>
     <string name="history_plain_correction">%1$s · %2$s තොගය සකස් කළා (%3$s)%4$s</string>
     <string name="hint_optional_blank">අත්‍යවශ්‍ය නොවේ (ගණන් නොගත්තේ නම් හිස්ව තබන්න)</string>
+    <string name="btn_manage_list">සකසන්න</string>
+    <string name="dialog_manage_list_title">ලැයිස්තුව සකසන්න</string>
+    <string name="action_edit_item">සංස්කරණය</string>
+    <string name="action_remove_item">ඉවත් කරන්න</string>
+    <string name="dialog_edit_item_title">අයිතමය සංස්කරණය</string>
+    <string name="dialog_add_dest_title">නව ගමනාන්තයක් එකතු කරන්න</string>
+    <string name="hint_item_name">නම ඇතුළත් කරන්න</string>
+    <string name="action_add_new_item">+ නව එකක් එකතු කරන්න…</string>
+    <string name="msg_list_empty">මෙම ලැයිස්තුවේ තවම අයිතම නැත.</string>
 </resources>

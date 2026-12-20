@@ -226,4 +226,10 @@ pub struct AppPrefs {
     pub custom_paddy_varieties: Vec<String>,
     #[serde(default)]
     pub custom_rice_varieties: Vec<String>,
+    #[serde(default)]
+    pub hidden_paddy_varieties: Vec<String>,
+    #[serde(default)]
+    pub hidden_rice_varieties: Vec<String>,
+    #[serde(default)]
+    pub rice_destinations: Option<Vec<String>>,
 }

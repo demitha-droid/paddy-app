@@ -16,6 +16,7 @@ import android.widget.EditText
 import android.widget.TextView
 import android.widget.Toast
 import com.temple.paddystore.R
+import com.temple.paddystore.data.StoreProvider
 import com.temple.paddystore.data.StoreRepository
 import com.temple.paddystore.model.Commodity
 import com.temple.paddystore.model.HistoryItem
@@ -71,6 +72,9 @@ object UiHelpers {
         field.setAdapter(adapter)
     }
 
+    private fun isEditor(context: Context): Boolean =
+        StoreProvider.getFirebaseSyncManager(context).isEditorAuthorized
+
     fun bindVarietyDropdown(
         context: Context,
         repo: StoreRepository,
@@ -78,29 +82,59 @@ object UiHelpers {
         field: AutoCompleteTextView,
         pickButton: Button
     ) {
+        val titleRes = if (commodity == Commodity.RICE) R.string.label_rice_variety
+        else R.string.label_paddy_variety
         val opener = View.OnClickListener {
             val existing = repo.getVarietyOptions(commodity)
+            val editor = isEditor(context)
             val addNewLabel = context.getString(R.string.action_add_new_variety)
             val clearLabel = "— (${context.getString(R.string.hint_optional)})"
             val options = ArrayList<String>(existing.size + 2)
             options.addAll(existing)
-            options.add(addNewLabel)
+            if (editor) options.add(addNewLabel)
             options.add(clearLabel)
 
-            AlertDialog.Builder(context)
-                .setTitle(
-                    if (commodity == Commodity.RICE) R.string.label_rice_variety
-                    else R.string.label_paddy_variety
-                )
+            val builder = AlertDialog.Builder(context)
+                .setTitle(titleRes)
                 .setItems(options.toTypedArray()) { _, which ->
-                    when (val chosen = options[which]) {
-                        addNewLabel -> promptNewVariety(context, repo, commodity, field)
-                        clearLabel -> field.setText("")
+                    val chosen = options[which]
+                    when {
+                        editor && chosen == addNewLabel ->
+                            promptNewVariety(context, repo, commodity, field)
+                        chosen == clearLabel -> field.setText("")
                         else -> field.setText(chosen)
                     }
                 }
                 .setNegativeButton(R.string.btn_cancel, null)
-                .show()
+
+            if (editor) {
+                builder.setNeutralButton(R.string.btn_manage_list) { _, _ ->
+                    showManageDropdownDialog(
+                        context = context,
+                        title = context.getString(titleRes),
+                        loadItems = { repo.getVarietyOptions(commodity) },
+                        displayItem = { it },
+                        onAdd = { name ->
+                            repo.addCustomVariety(commodity, name)
+                            field.setText(name)
+                        },
+                        onRename = { oldVal, newVal ->
+                            repo.renameVarietyOption(commodity, oldVal, newVal)
+                            if (field.text.toString().trim().equals(oldVal, ignoreCase = true)) {
+                                field.setText(newVal)
+                            }
+                        },
+                        onRemove = { oldVal ->
+                            repo.removeVarietyOption(commodity, oldVal)
+                            if (field.text.toString().trim().equals(oldVal, ignoreCase = true)) {
+                                field.setText("")
+                            }
+                        },
+                        addTitleRes = R.string.dialog_add_variety_title
+                    )
+                }
+            }
+            builder.show()
         }
         field.setOnClickListener(opener)
         pickButton.setOnClickListener(opener)
@@ -130,27 +164,174 @@ object UiHelpers {
             .show()
     }
 
+    private fun showManageDropdownDialog(
+        context: Context,
+        title: String,
+        loadItems: () -> List<String>,
+        displayItem: (String) -> String,
+        onAdd: (String) -> Unit,
+        onRename: (String, String) -> Unit,
+        onRemove: (String) -> Unit,
+        addTitleRes: Int
+    ) {
+        val items = loadItems()
+        val displayItems = items.map(displayItem).toTypedArray()
+        val builder = AlertDialog.Builder(context)
+            .setTitle("${context.getString(R.string.dialog_manage_list_title)} · $title")
+            .setNegativeButton(R.string.more_menu_close, null)
+            .setPositiveButton(R.string.btn_add) { _, _ ->
+                val input = EditText(context).apply {
+                    hint = context.getString(R.string.hint_item_name)
+                    setPadding(48, 32, 48, 24)
+                }
+                AlertDialog.Builder(context)
+                    .setTitle(addTitleRes)
+                    .setView(input)
+                    .setNegativeButton(R.string.btn_cancel, null)
+                    .setPositiveButton(R.string.btn_add) { _, _ ->
+                        val name = input.text.toString().trim()
+                        if (name.isNotEmpty()) onAdd(name)
+                    }
+                    .show()
+            }
+
+        if (items.isEmpty()) {
+            builder.setMessage(R.string.msg_list_empty)
+        } else {
+            builder.setItems(displayItems) { _, which ->
+                val chosenRaw = items[which]
+                val chosenDisplay = displayItems[which]
+                val actions = arrayOf(
+                    context.getString(R.string.action_edit_item),
+                    context.getString(R.string.action_remove_item)
+                )
+                AlertDialog.Builder(context)
+                    .setTitle(chosenDisplay)
+                    .setItems(actions) { _, act ->
+                        if (act == 0) {
+                            val input = EditText(context).apply {
+                                hint = context.getString(R.string.hint_item_name)
+                                setText(chosenDisplay)
+                                setSelection(text.length)
+                                setPadding(48, 32, 48, 24)
+                            }
+                            AlertDialog.Builder(context)
+                                .setTitle(R.string.dialog_edit_item_title)
+                                .setView(input)
+                                .setNegativeButton(R.string.btn_cancel, null)
+                                .setPositiveButton(R.string.btn_update_milling) { _, _ ->
+                                    val updated = input.text.toString().trim()
+                                    if (updated.isNotEmpty()) onRename(chosenRaw, updated)
+                                }
+                                .show()
+                        } else {
+                            onRemove(chosenRaw)
+                        }
+                    }
+                    .setNegativeButton(R.string.btn_cancel, null)
+                    .show()
+            }
+        }
+        builder.show()
+    }
+
+    fun displayDestination(context: Context, raw: String?): String {
+        val trimmed = raw?.trim().orEmpty()
+        if (trimmed.isEmpty()) return "—"
+        return when (trimmed.lowercase()) {
+            "aramaya", "arama", "ආරාමය" -> context.getString(R.string.dest_aramaya)
+            "kitchen", "මුළුතැන්ගෙය" -> context.getString(R.string.dest_kitchen)
+            else -> trimmed
+        }
+    }
+
+    fun canonicalDestination(raw: String?): String? {
+        val trimmed = raw?.trim().orEmpty()
+        if (trimmed.isEmpty()) return null
+        return when (trimmed.lowercase()) {
+            "aramaya", "arama", "ආරාමය" -> "Aramaya"
+            "kitchen", "මුළුතැන්ගෙය" -> "Kitchen"
+            else -> trimmed
+        }
+    }
+
     fun bindRiceDestinationDropdown(
         context: Context,
+        repo: StoreRepository,
         field: AutoCompleteTextView,
         pickButton: Button
     ) {
         val opener = View.OnClickListener {
-            val aramaya = context.getString(R.string.dest_aramaya)
-            val kitchen = context.getString(R.string.dest_kitchen)
+            val rawOptions = repo.getRiceDestinationOptions()
+            val editor = isEditor(context)
+            val addNewLabel = context.getString(R.string.action_add_new_item)
             val clearLabel = "— (${context.getString(R.string.hint_optional)})"
-            val options = arrayOf(aramaya, kitchen, clearLabel)
-            AlertDialog.Builder(context)
+            val displayList = ArrayList<String>(rawOptions.size + 2)
+            for (raw in rawOptions) displayList.add(displayDestination(context, raw))
+            if (editor) displayList.add(addNewLabel)
+            displayList.add(clearLabel)
+
+            val builder = AlertDialog.Builder(context)
                 .setTitle(R.string.field_destination)
-                .setItems(options) { _, which ->
-                    when (which) {
-                        0 -> field.setText("Aramaya")
-                        1 -> field.setText("Kitchen")
+                .setItems(displayList.toTypedArray()) { _, which ->
+                    when {
+                        which < rawOptions.size -> field.setText(displayList[which])
+                        editor && displayList[which] == addNewLabel -> {
+                            val input = EditText(context).apply {
+                                hint = context.getString(R.string.hint_item_name)
+                                setPadding(48, 32, 48, 24)
+                            }
+                            AlertDialog.Builder(context)
+                                .setTitle(R.string.dialog_add_dest_title)
+                                .setView(input)
+                                .setNegativeButton(R.string.btn_cancel, null)
+                                .setPositiveButton(R.string.btn_add) { _, _ ->
+                                    val name = input.text.toString().trim()
+                                    val canonical = canonicalDestination(name)
+                                    if (canonical != null) {
+                                        repo.addRiceDestination(canonical)
+                                        field.setText(displayDestination(context, canonical))
+                                    }
+                                }
+                                .show()
+                        }
                         else -> field.setText("")
                     }
                 }
                 .setNegativeButton(R.string.btn_cancel, null)
-                .show()
+
+            if (editor) {
+                builder.setNeutralButton(R.string.btn_manage_list) { _, _ ->
+                    showManageDropdownDialog(
+                        context = context,
+                        title = context.getString(R.string.field_destination),
+                        loadItems = { repo.getRiceDestinationOptions() },
+                        displayItem = { displayDestination(context, it) },
+                        onAdd = { name ->
+                            val canonical = canonicalDestination(name) ?: return@showManageDropdownDialog
+                            repo.addRiceDestination(canonical)
+                            field.setText(displayDestination(context, canonical))
+                        },
+                        onRename = { oldVal, newVal ->
+                            val newCanonical = canonicalDestination(newVal) ?: return@showManageDropdownDialog
+                            repo.renameRiceDestination(oldVal, newCanonical)
+                            val curCanon = canonicalDestination(field.text.toString())
+                            if (curCanon != null && curCanon.equals(oldVal, ignoreCase = true)) {
+                                field.setText(displayDestination(context, newCanonical))
+                            }
+                        },
+                        onRemove = { oldVal ->
+                            repo.removeRiceDestination(oldVal)
+                            val curCanon = canonicalDestination(field.text.toString())
+                            if (curCanon != null && curCanon.equals(oldVal, ignoreCase = true)) {
+                                field.setText("")
+                            }
+                        },
+                        addTitleRes = R.string.dialog_add_dest_title
+                    )
+                }
+            }
+            builder.show()
         }
         field.setOnClickListener(opener)
         pickButton.setOnClickListener(opener)
@@ -679,7 +860,7 @@ object UiHelpers {
             }
         }
         if (!e.destination.isNullOrBlank()) {
-            lines.add(context.getString(R.string.detail_row_dest, e.destination))
+            lines.add(context.getString(R.string.detail_row_dest, displayDestination(context, e.destination)))
         }
         if (!e.note.isNullOrBlank()) {
             lines.add(context.getString(R.string.detail_row_note, e.note))
