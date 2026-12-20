@@ -411,6 +411,17 @@ fn get_or_render(
     Some(glyph)
 }
 
+pub fn measure_text_width(ctx: &egui::Context, text: &str, size: f32, bold: bool) -> f32 {
+    if text.is_empty() {
+        return 0.0;
+    }
+    if let Some(g) = get_or_render(ctx, text, size, bold, false, 0.0, false) {
+        g.logical_size.x
+    } else {
+        text.chars().count() as f32 * size * 0.62
+    }
+}
+
 pub fn show_label(ui: &mut egui::Ui, text: &str, size: f32, bold: bool, color: Color32) {
     if text.is_empty() {
         return;

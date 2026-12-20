@@ -5,7 +5,10 @@ import com.temple.paddystore.model.Commodity
 import com.temple.paddystore.model.LedgerEntry
 import com.temple.paddystore.model.LedgerKind
 import com.temple.paddystore.model.MillingRecord
+import com.temple.paddystore.model.NoticePriority
+import com.temple.paddystore.model.NoticeStatus
 import com.temple.paddystore.model.OpResult
+import com.temple.paddystore.model.StoreNotice
 import com.temple.paddystore.util.Validation
 import org.json.JSONArray
 import org.json.JSONObject
@@ -24,14 +27,15 @@ import kotlin.math.abs
  */
 object BackupCodec {
     private const val APP_ID = "PaddyStore"
-    private const val FORMAT_VERSION = 3
+    private const val FORMAT_VERSION = 4
     const val MAX_BACKUP_BYTES = 16 * 1024 * 1024
 
     fun encode(snapshot: BackupSnapshot): String {
         val sortedMillings = snapshot.millings.sortedBy { it.id }
         val sortedLedger = snapshot.ledgerEntries.sortedBy { it.id }
+        val sortedNotices = snapshot.notices.sortedBy { it.id }
 
-        val checksum = computeChecksum(FORMAT_VERSION, sortedMillings, sortedLedger)
+        val checksum = computeChecksum(FORMAT_VERSION, sortedMillings, sortedLedger, sortedNotices)
 
         val root = JSONObject()
         root.put("app", APP_ID)
@@ -83,6 +87,25 @@ object BackupCodec {
         }
         root.put("ledger", ledgerArr)
 
+        val noticesArr = JSONArray()
+        for (n in sortedNotices) {
+            noticesArr.put(
+                JSONObject().apply {
+                    put("id", n.id)
+                    put("title", n.title)
+                    put("note", n.note ?: JSONObject.NULL)
+                    put("priority", n.priority.dbValue)
+                    put("status", n.status.dbValue)
+                    put("created_by", n.createdBy ?: JSONObject.NULL)
+                    put("created_at", n.createdAt)
+                    put("updated_at", n.updatedAt)
+                    put("resolved_by", n.resolvedBy ?: JSONObject.NULL)
+                    put("resolved_at", n.resolvedAt ?: JSONObject.NULL)
+                }
+            )
+        }
+        root.put("notices", noticesArr)
+
         return root.toString(2)
     }
 
@@ -104,7 +127,7 @@ object BackupCodec {
             return OpResult.Error("Invalid backup file: not a Paddy Store backup.")
         }
         val version = root.optInt("version", -1)
-        if (version != 1 && version != 2 && version != FORMAT_VERSION) {
+        if (version != 1 && version != 2 && version != 3 && version != FORMAT_VERSION) {
             return OpResult.Error("Unsupported backup version ($version).")
         }
 
@@ -150,8 +173,56 @@ object BackupCodec {
 
         val sortedMillings = millings.sortedBy { it.id }
         val sortedLedger = ledgerEntries.sortedBy { it.id }
+        val noticesList = ArrayList<StoreNotice>()
+        val includesNotices = version >= 4
 
-        val actualChecksum = computeChecksum(version, sortedMillings, sortedLedger)
+        if (includesNotices) {
+            val noticesArr = root.optJSONArray("notices")
+                ?: return OpResult.Error("Invalid backup file: missing 'notices' table.")
+            val noticeIds = HashSet<String>(noticesArr.length())
+            for (i in 0 until noticesArr.length()) {
+                val obj = noticesArr.optJSONObject(i)
+                    ?: return OpResult.Error("Invalid notice record at index $i.")
+                val id = optNullableString(obj, "id")
+                    ?: return OpResult.Error("Invalid notice id at row $i.")
+                if (!noticeIds.add(id)) {
+                    return OpResult.Error("Invalid backup: duplicate notice id $id.")
+                }
+                val title = optNullableString(obj, "title")
+                    ?: return OpResult.Error("Invalid notice title at row $i.")
+                if (title.length > 120) {
+                    return OpResult.Error("Notice title too long at row $i.")
+                }
+                val note = optNullableString(obj, "note")
+                if (note != null && note.length > 500) {
+                    return OpResult.Error("Notice note too long at row $i.")
+                }
+                val createdAt = optStrictLong(obj, "created_at")
+                    ?: return OpResult.Error("Invalid notice created_at at row $i.")
+                val updatedAt = optStrictLong(obj, "updated_at")
+                    ?: return OpResult.Error("Invalid notice updated_at at row $i.")
+                val resolvedAt = if (!obj.has("resolved_at") || obj.isNull("resolved_at")) null
+                else optStrictLong(obj, "resolved_at")
+                    ?: return OpResult.Error("Invalid notice resolved_at at row $i.")
+                noticesList.add(
+                    StoreNotice(
+                        id = id,
+                        title = title,
+                        note = note,
+                        priority = NoticePriority.fromDb(obj.optString("priority", "NORMAL")),
+                        status = NoticeStatus.fromDb(obj.optString("status", "OPEN")),
+                        createdBy = optNullableString(obj, "created_by"),
+                        createdAt = createdAt,
+                        updatedAt = updatedAt,
+                        resolvedBy = optNullableString(obj, "resolved_by"),
+                        resolvedAt = resolvedAt
+                    )
+                )
+            }
+        }
+        val sortedNotices = noticesList.sortedBy { it.id }
+
+        val actualChecksum = computeChecksum(version, sortedMillings, sortedLedger, sortedNotices)
         if (!constantTimeEquals(expectedChecksum, actualChecksum)) {
             return OpResult.Error("Backup file has been modified or tampered with (checksum mismatch). Existing data kept untouched.")
         }
@@ -161,7 +232,14 @@ object BackupCodec {
             return OpResult.Error(semanticError)
         }
 
-        return OpResult.Success(BackupSnapshot(millings = sortedMillings, ledgerEntries = sortedLedger))
+        return OpResult.Success(
+            BackupSnapshot(
+                millings = sortedMillings,
+                ledgerEntries = sortedLedger,
+                notices = sortedNotices,
+                includesNotices = includesNotices
+            )
+        )
     }
 
     private fun parseMillingObj(obj: JSONObject, index: Int, version: Int): OpResult<MillingRecord> {
@@ -454,12 +532,17 @@ object BackupCodec {
     private fun computeChecksum(
         version: Int,
         millings: List<MillingRecord>,
-        ledger: List<LedgerEntry>
+        ledger: List<LedgerEntry>,
+        notices: List<StoreNotice> = emptyList()
     ): String {
         val md = MessageDigest.getInstance("SHA-256")
-        val sb = StringBuilder(256 + (millings.size + ledger.size) * 64)
+        val sb = StringBuilder(256 + (millings.size + ledger.size + notices.size) * 64)
         sb.append(APP_ID).append('|').append(version).append('|')
-            .append(millings.size).append('|').append(ledger.size).append('\n')
+            .append(millings.size).append('|').append(ledger.size)
+        if (version >= 4) {
+            sb.append('|').append(notices.size)
+        }
+        sb.append('\n')
 
         for (m in millings) {
             sb.append("M|")
@@ -498,6 +581,22 @@ object BackupCodec {
                     .append('|').append(escapeField(e.donorAddress))
             }
             sb.append('\n')
+        }
+        if (version >= 4) {
+            for (n in notices) {
+                sb.append("N|")
+                    .append(escapeField(n.id)).append('|')
+                    .append(escapeField(n.title)).append('|')
+                    .append(escapeField(n.note)).append('|')
+                    .append(n.priority.dbValue).append('|')
+                    .append(n.status.dbValue).append('|')
+                    .append(escapeField(n.createdBy)).append('|')
+                    .append(n.createdAt).append('|')
+                    .append(n.updatedAt).append('|')
+                    .append(escapeField(n.resolvedBy)).append('|')
+                    .append(n.resolvedAt?.toString() ?: "~")
+                    .append('\n')
+            }
         }
 
         val digest = md.digest(sb.toString().toByteArray(StandardCharsets.UTF_8))

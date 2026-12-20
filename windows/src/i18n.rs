@@ -1413,3 +1413,183 @@ pub fn canonical_destination(raw: &str) -> String {
         _ => trimmed.to_string(),
     }
 }
+
+pub fn notices_title(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Store Needs",
+        Lang::Si => "ගබඩාවේ අවශ්‍යතා",
+    }
+}
+
+pub fn notices_desc(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Notices posted by editors about items the paddy store currently needs.",
+        Lang::Si => "වී ගබඩාවට දැනට අවශ්‍ය දේවල් පිළිබඳව සංස්කාරකවරුන් පළ කළ දැනුම්දීම්.",
+    }
+}
+
+pub fn notices_btn_post(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "+ Post Need",
+        Lang::Si => "+ අවශ්‍යතාවක් දමන්න",
+    }
+}
+
+pub fn notices_tab_open(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Needed",
+        Lang::Si => "අවශ්‍යයි",
+    }
+}
+
+pub fn notices_tab_fulfilled(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Fulfilled",
+        Lang::Si => "ලැබුණි",
+    }
+}
+
+pub fn notices_empty_open(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "No active store needs right now.",
+        Lang::Si => "දැනට අවශ්‍යතා දැනුම්දීම් නැත.",
+    }
+}
+
+pub fn notices_empty_fulfilled(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "No fulfilled notices yet.",
+        Lang::Si => "තවම සම්පූර්ණ කළ දැනුම්දීම් නැත.",
+    }
+}
+
+pub fn notices_priority_normal(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Normal",
+        Lang::Si => "සාමාන්‍ය",
+    }
+}
+
+pub fn notices_priority_urgent(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Urgent",
+        Lang::Si => "හදිසි",
+    }
+}
+
+pub fn notices_btn_mark_fulfilled(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Mark Fulfilled",
+        Lang::Si => "ලැබුණි",
+    }
+}
+
+pub fn notices_btn_reopen(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Reopen",
+        Lang::Si => "නැවත විවෘත කරන්න",
+    }
+}
+
+pub fn notices_btn_edit(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Edit",
+        Lang::Si => "සංස්කරණය",
+    }
+}
+
+pub fn notices_dialog_post_title(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Post Store Need",
+        Lang::Si => "ගබඩා අවශ්‍යතාවක් දමන්න",
+    }
+}
+
+pub fn notices_dialog_edit_title(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Edit Store Need",
+        Lang::Si => "දැනුම්දීම සංස්කරණය",
+    }
+}
+
+pub fn notices_presets_label(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Quick Picks",
+        Lang::Si => "ඉක්මන් තේරීම්",
+    }
+}
+
+pub fn notices_presets(lang: Lang) -> [&'static str; 5] {
+    match lang {
+        Lang::En => [
+            "Store needs masks",
+            "Need paddy bags",
+            "Need bag stitching thread",
+            "Need machine oil / grease",
+            "Need cleaning supplies",
+        ],
+        Lang::Si => [
+            "ගබඩාවට මුඛ ආවරණ (Masks) අවශ්‍යයි",
+            "වී මලු අවශ්‍යයි",
+            "මලු මහන නූල් අවශ්‍යයි",
+            "යන්ත්‍ර තෙල් / ග්‍රීස් අවශ්‍යයි",
+            "පිරිසිදු කිරීමේ ද්‍රව්‍ය අවශ්‍යයි",
+        ],
+    }
+}
+
+pub fn notices_field_title(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "What is needed",
+        Lang::Si => "අවශ්‍ය දෙය",
+    }
+}
+
+pub fn notices_field_note(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Details / Quantity (optional)",
+        Lang::Si => "විස්තර / ප්‍රමාණය (අත්‍යවශ්‍ය නොවේ)",
+    }
+}
+
+pub fn notices_field_priority(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Priority",
+        Lang::Si => "ප්‍රමුඛතාව",
+    }
+}
+
+pub fn notices_err_title_required(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Please enter what the store needs.",
+        Lang::Si => "කරුණාකර ගබඩාවට අවශ්‍ය දෙය ඇතුළත් කරන්න.",
+    }
+}
+
+pub fn notices_err_title_len(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Message must be 120 characters or fewer.",
+        Lang::Si => "අක්ෂර 120ට අඩුවෙන් ඇතුළත් කරන්න.",
+    }
+}
+
+pub fn notices_toast_posted(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Store need posted.",
+        Lang::Si => "දැනුම්දීම පළ කරන ලදී.",
+    }
+}
+
+pub fn notices_toast_updated(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Store need updated.",
+        Lang::Si => "දැනුම්දීම යාවත්කාලීන කරන ලදී.",
+    }
+}
+
+pub fn notices_banner_more(lang: Lang, count: usize) -> String {
+    match lang {
+        Lang::En => format!("+{} more", count),
+        Lang::Si => format!("තවත් +{}", count),
+    }
+}

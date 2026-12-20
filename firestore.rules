@@ -6,6 +6,20 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/editors/$(request.auth.uid));
     }
 
+    // Store needs / notices: readable by everyone; only authorized editors can write valid records.
+    match /stores/main/notices/{noticeId} {
+      allow read: if true;
+      allow create, update: if isAuthorizedEditor()
+        && request.resource.data.keys().hasAll(['id', 'title', 'priority', 'status', 'createdAt', 'updatedAt'])
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 1
+        && request.resource.data.title.size() <= 120
+        && (!('note' in request.resource.data) || request.resource.data.note == null || (request.resource.data.note is string && request.resource.data.note.size() <= 500))
+        && request.resource.data.priority in ['NORMAL', 'URGENT']
+        && request.resource.data.status in ['OPEN', 'FULFILLED'];
+      allow delete: if isAuthorizedEditor();
+    }
+
     // All viewers (mobile & Windows PC) can read store data without signing in.
     // Only authenticated users whose UID exists in /editors/{uid} can write.
     match /stores/main/{document=**} {

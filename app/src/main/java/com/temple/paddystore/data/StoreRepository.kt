@@ -11,9 +11,12 @@ import com.temple.paddystore.model.LedgerEntry
 import com.temple.paddystore.model.LedgerKind
 import com.temple.paddystore.model.MillingDetail
 import com.temple.paddystore.model.MillingRecord
+import com.temple.paddystore.model.NoticePriority
+import com.temple.paddystore.model.NoticeStatus
 import com.temple.paddystore.model.OpResult
 import com.temple.paddystore.model.PeriodSummary
 import com.temple.paddystore.model.StockBalances
+import com.temple.paddystore.model.StoreNotice
 import com.temple.paddystore.model.WeightUnit
 import com.temple.paddystore.util.Formatters
 import com.temple.paddystore.util.LocaleHelper
@@ -21,11 +24,13 @@ import com.temple.paddystore.util.Validation
 import kotlin.math.abs
 
 /**
- * Snapshot of both SQLite tables used for deterministic backup export and transactional restore.
+ * Snapshot of all SQLite tables used for deterministic backup export and transactional restore.
  */
 data class BackupSnapshot(
     val millings: List<MillingRecord>,
-    val ledgerEntries: List<LedgerEntry>
+    val ledgerEntries: List<LedgerEntry>,
+    val notices: List<StoreNotice> = emptyList(),
+    val includesNotices: Boolean = false
 )
 
 /**
@@ -1334,25 +1339,40 @@ class StoreRepository(
                 while (c.moveToNext()) ledger.add(readLedgerCursor(c))
             }
 
+            val notices = ArrayList<StoreNotice>()
+            db.rawQuery(
+                "SELECT $NOTICE_COLUMNS FROM notices ORDER BY id ASC",
+                null
+            ).use { c ->
+                while (c.moveToNext()) notices.add(readNoticeCursor(c))
+            }
+
             db.setTransactionSuccessful()
-            BackupSnapshot(millings = millings, ledgerEntries = ledger)
+            BackupSnapshot(
+                millings = millings,
+                ledgerEntries = ledger,
+                notices = notices,
+                includesNotices = true
+            )
         } finally {
             db.endTransaction()
         }
     }
 
     fun applyValidatedBackup(snapshot: BackupSnapshot): OpResult<Unit> {
-        val result = replaceSnapshotInternal(snapshot)
+        val result = replaceSnapshotInternal(snapshot, includeNotices = snapshot.includesNotices)
         if (result is OpResult.Success) onDataChanged()
         return result
     }
 
     fun applyCloudSnapshot(snapshot: BackupSnapshot): Boolean {
         val current = exportSnapshot()
-        if (current == snapshot) return false
+        if (current.millings == snapshot.millings && current.ledgerEntries == snapshot.ledgerEntries) {
+            return false
+        }
         isApplyingCloudSnapshot = true
         return try {
-            val res = replaceSnapshotInternal(snapshot)
+            val res = replaceSnapshotInternal(snapshot, includeNotices = false)
             if (res is OpResult.Success) {
                 onDataChanged()
                 true
@@ -1364,12 +1384,15 @@ class StoreRepository(
         }
     }
 
-    private fun replaceSnapshotInternal(snapshot: BackupSnapshot): OpResult<Unit> {
+    private fun replaceSnapshotInternal(snapshot: BackupSnapshot, includeNotices: Boolean): OpResult<Unit> {
         val db = dbHelper.writableDatabase
         db.beginTransaction()
         return try {
             db.delete("ledger", null, null)
             db.delete("milling", null, null)
+            if (includeNotices) {
+                db.delete("notices", null, null)
+            }
 
             for (m in snapshot.millings) {
                 val cv = ContentValues().apply {
@@ -1409,6 +1432,12 @@ class StoreRepository(
                 db.insertOrThrow("ledger", null, cv)
             }
 
+            if (includeNotices) {
+                for (n in snapshot.notices) {
+                    db.insertOrThrow("notices", null, noticeContentValues(n))
+                }
+            }
+
             db.setTransactionSuccessful()
             OpResult.Success(Unit)
         } catch (_: Exception) {
@@ -1417,6 +1446,108 @@ class StoreRepository(
             db.endTransaction()
         }
     }
+
+    fun getNotices(limit: Int = 50): List<StoreNotice> {
+        val db = dbHelper.readableDatabase
+        val out = ArrayList<StoreNotice>()
+        db.rawQuery(
+            """
+            SELECT $NOTICE_COLUMNS FROM notices
+            ORDER BY CASE status WHEN 'OPEN' THEN 0 ELSE 1 END,
+                     CASE priority WHEN 'URGENT' THEN 0 ELSE 1 END,
+                     updated_at DESC
+            LIMIT ?
+            """.trimIndent(),
+            arrayOf(limit.toString())
+        ).use { c ->
+            while (c.moveToNext()) out.add(readNoticeCursor(c))
+        }
+        return out
+    }
+
+    fun getOpenNotices(): List<StoreNotice> {
+        val db = dbHelper.readableDatabase
+        val out = ArrayList<StoreNotice>()
+        db.rawQuery(
+            """
+            SELECT $NOTICE_COLUMNS FROM notices
+            WHERE status = 'OPEN'
+            ORDER BY CASE priority WHEN 'URGENT' THEN 0 ELSE 1 END,
+                     updated_at DESC
+            """.trimIndent(),
+            null
+        ).use { c ->
+            while (c.moveToNext()) out.add(readNoticeCursor(c))
+        }
+        return out
+    }
+
+    fun upsertNoticeLocal(notice: StoreNotice) {
+        val db = dbHelper.writableDatabase
+        db.insertWithOnConflict("notices", null, noticeContentValues(notice), SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun deleteNoticeLocal(id: String) {
+        val db = dbHelper.writableDatabase
+        db.delete("notices", "id = ?", arrayOf(id))
+    }
+
+    fun replaceNoticesFromCloud(notices: List<StoreNotice>): Boolean {
+        val sortedNew = notices.sortedBy { it.id }
+        val db = dbHelper.writableDatabase
+        val current = ArrayList<StoreNotice>()
+        db.rawQuery("SELECT $NOTICE_COLUMNS FROM notices ORDER BY id ASC", null).use { c ->
+            while (c.moveToNext()) current.add(readNoticeCursor(c))
+        }
+        if (current == sortedNew) return false
+        db.beginTransaction()
+        try {
+            db.delete("notices", null, null)
+            for (n in sortedNew) {
+                db.insertOrThrow("notices", null, noticeContentValues(n))
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        return true
+    }
+
+    fun getLastSeenNoticesAt(): Long {
+        val prefs = appContext?.getSharedPreferences(VARIETY_PREFS, Context.MODE_PRIVATE) ?: return 0L
+        return prefs.getLong(LAST_SEEN_NOTICES_KEY, 0L)
+    }
+
+    fun setLastSeenNoticesAt(tsMillis: Long) {
+        val prefs = appContext?.getSharedPreferences(VARIETY_PREFS, Context.MODE_PRIVATE) ?: return
+        prefs.edit().putLong(LAST_SEEN_NOTICES_KEY, tsMillis).apply()
+    }
+
+    private fun noticeContentValues(n: StoreNotice): ContentValues = ContentValues().apply {
+        put("id", n.id)
+        put("title", n.title)
+        putNullableString(this, "note", n.note)
+        put("priority", n.priority.dbValue)
+        put("status", n.status.dbValue)
+        putNullableString(this, "created_by", n.createdBy)
+        put("created_at", n.createdAt)
+        put("updated_at", n.updatedAt)
+        putNullableString(this, "resolved_by", n.resolvedBy)
+        putNullableLong(this, "resolved_at", n.resolvedAt)
+    }
+
+    private fun readNoticeCursor(c: Cursor): StoreNotice = StoreNotice(
+        id = c.getString(0),
+        title = c.getString(1),
+        note = if (c.isNull(2)) null else c.getString(2),
+        priority = NoticePriority.fromDb(c.getString(3)),
+        status = NoticeStatus.fromDb(c.getString(4)),
+        createdBy = if (c.isNull(5)) null else c.getString(5),
+        createdAt = c.getLong(6),
+        updatedAt = c.getLong(7),
+        resolvedBy = if (c.isNull(8)) null else c.getString(8),
+        resolvedAt = if (c.isNull(9)) null else c.getLong(9)
+    )
 
     fun clearAllData(): OpResult<Unit> {
         val db = dbHelper.writableDatabase
@@ -1578,9 +1709,12 @@ class StoreRepository(
         private const val VARIETY_PREFS = "paddy_store_varieties"
         private const val RICE_DEST_CUSTOMIZED_KEY = "rice_dest_customized"
         private const val RICE_DEST_LIST_KEY = "rice_dest_list"
+        private const val LAST_SEEN_NOTICES_KEY = "last_seen_notices_at"
         private const val MILLING_COLUMNS =
             "id, date, end_date, variety, paddy_kg, paddy_bags, rice_kg, broken_kg, husk_bags, meter_start, meter_end, service_done"
         private const val LEDGER_COLUMNS =
             "id, date, commodity, delta_kg, delta_bags, kind, variety, harvest_date, destination, note, milling_id, donor_name, donor_phone, donor_address"
+        private const val NOTICE_COLUMNS =
+            "id, title, note, priority, status, created_by, created_at, updated_at, resolved_by, resolved_at"
     }
 }

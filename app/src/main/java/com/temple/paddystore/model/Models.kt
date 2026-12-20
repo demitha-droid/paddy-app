@@ -190,3 +190,36 @@ sealed class OpResult<out T> {
     data class Success<T>(val data: T) : OpResult<T>()
     data class Error(val message: String) : OpResult<Nothing>()
 }
+
+enum class NoticePriority(val dbValue: String) {
+    NORMAL("NORMAL"),
+    URGENT("URGENT");
+
+    companion object {
+        fun fromDb(value: String?): NoticePriority =
+            if (value == URGENT.dbValue) URGENT else NORMAL
+    }
+}
+
+enum class NoticeStatus(val dbValue: String) {
+    OPEN("OPEN"),
+    FULFILLED("FULFILLED");
+
+    companion object {
+        fun fromDb(value: String?): NoticeStatus =
+            if (value == FULFILLED.dbValue) FULFILLED else OPEN
+    }
+}
+
+data class StoreNotice(
+    val id: String,
+    val title: String,
+    val note: String? = null,
+    val priority: NoticePriority = NoticePriority.NORMAL,
+    val status: NoticeStatus = NoticeStatus.OPEN,
+    val createdBy: String? = null,
+    val createdAt: Long = 0L,
+    val updatedAt: Long = 0L,
+    val resolvedBy: String? = null,
+    val resolvedAt: Long? = null
+)

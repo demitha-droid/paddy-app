@@ -14,8 +14,8 @@ use crate::firebase::{self, FirebaseSyncClient, SyncEvent};
 use crate::formatters;
 use crate::i18n;
 use crate::models::{
-    AppPrefs, Commodity, HistoryItem, Lang, LedgerEntry, MillingDetail, PeriodSummary, Section,
-    StockBalances, ThemeMode,
+    AppPrefs, Commodity, HistoryItem, Lang, LedgerEntry, MillingDetail, NoticePriority,
+    NoticeStatus, PeriodSummary, Section, StockBalances, StoreNotice, ThemeMode,
 };
 use crate::report;
 use crate::sinhala_render;
@@ -93,6 +93,14 @@ struct DropdownModalState {
     error: Option<String>,
 }
 
+struct EditNoticeState {
+    existing: Option<StoreNotice>,
+    title: String,
+    note: String,
+    priority: NoticePriority,
+    error: Option<String>,
+}
+
 enum DropdownAction {
     Select(String),
     Add,
@@ -121,6 +129,7 @@ pub struct PaddyStoreApp {
     destinations: Vec<String>,
     rice_destinations: Vec<String>,
     donor_names: Vec<String>,
+    notices: Vec<StoreNotice>,
 
     // Firebase & Editor Mode (starts in View-Only Mode by default)
     firebase: Arc<FirebaseSyncClient>,
@@ -138,6 +147,9 @@ pub struct PaddyStoreApp {
     detail_error: Option<String>,
     edit_milling: Option<EditMillingState>,
     dropdown_modal: Option<DropdownModalState>,
+    show_notices_modal: bool,
+    notices_show_open: bool,
+    edit_notice: Option<EditNoticeState>,
     reset_step: u8,
 
     // Forms
@@ -226,6 +238,7 @@ impl PaddyStoreApp {
             destinations: Vec::new(),
             rice_destinations: Vec::new(),
             donor_names: Vec::new(),
+            notices: Vec::new(),
 
             firebase,
             is_editor: false,
@@ -241,6 +254,9 @@ impl PaddyStoreApp {
             detail_error: None,
             edit_milling: None,
             dropdown_modal: None,
+            show_notices_modal: false,
+            notices_show_open: true,
+            edit_notice: None,
             reset_step: 0,
 
             paddy_date: today.clone(),
@@ -360,7 +376,57 @@ impl PaddyStoreApp {
         if let Ok(dn) = self.db.get_distinct_donor_names() {
             self.donor_names = dn;
         }
+        self.reload_notices();
         self.refresh_summary_and_report();
+    }
+
+    fn reload_notices(&mut self) {
+        if let Ok(list) = self.db.get_notices(50) {
+            self.notices = list;
+        }
+    }
+
+    fn open_notices_modal(&mut self) {
+        self.reload_notices();
+        let max_open = self
+            .notices
+            .iter()
+            .filter(|n| n.status == NoticeStatus::Open)
+            .map(|n| n.updated_at)
+            .max()
+            .unwrap_or(0);
+        let now_ms = Local::now().timestamp_millis();
+        self.prefs.last_seen_notices_at = now_ms.max(max_open);
+        save_prefs(&self.data_dir, &self.prefs);
+        self.show_notices_modal = true;
+    }
+
+    fn upsert_notice_and_sync(&mut self, notice: StoreNotice) {
+        let _ = self.db.upsert_notice(&notice);
+        self.reload_notices();
+        let open_count = self
+            .notices
+            .iter()
+            .filter(|n| n.status == NoticeStatus::Open)
+            .count();
+        self.write_auto_backup();
+        if self.is_editor {
+            self.firebase.upsert_notice_async(notice, open_count);
+        }
+    }
+
+    fn delete_notice_and_sync(&mut self, id: &str) {
+        let _ = self.db.delete_notice(id);
+        self.reload_notices();
+        let open_count = self
+            .notices
+            .iter()
+            .filter(|n| n.status == NoticeStatus::Open)
+            .count();
+        self.write_auto_backup();
+        if self.is_editor {
+            self.firebase.delete_notice_async(id.to_string(), open_count);
+        }
     }
 
     fn refresh_dropdown_lists(&mut self) {
@@ -837,6 +903,19 @@ impl PaddyStoreApp {
                         Err(e) => self.set_toast(e, true),
                     }
                 }
+                SyncEvent::RemoteNotices(remote_notices) => {
+                    if let Ok(true) = self.db.replace_notices_from_cloud(&remote_notices) {
+                        self.reload_notices();
+                        self.write_auto_backup();
+                    }
+                }
+                SyncEvent::NoticeOpResult { ok, error } => {
+                    if !ok {
+                        if let Some(err) = error {
+                            self.set_toast(err, true);
+                        }
+                    }
+                }
             }
         }
     }
@@ -1030,6 +1109,8 @@ impl eframe::App for PaddyStoreApp {
         self.draw_detail_modal(ctx, &p);
         self.draw_edit_milling_modal(ctx, &p);
         self.draw_dropdown_modal(ctx, &p);
+        self.draw_notices_modal(ctx, &p);
+        self.draw_edit_notice_modal(ctx, &p);
         self.draw_reset_modals(ctx, &p);
         self.draw_editor_login_modal(ctx, &p);
 
@@ -1301,6 +1382,86 @@ impl PaddyStoreApp {
 
                 ui.add_space(6.0);
 
+                // Bell icon button + red unread count badge for Store Needs notices
+                let open_notices: Vec<&StoreNotice> = self
+                    .notices
+                    .iter()
+                    .filter(|n| n.status == NoticeStatus::Open)
+                    .collect();
+                let unread_count = open_notices
+                    .iter()
+                    .filter(|n| n.updated_at > self.prefs.last_seen_notices_at)
+                    .count();
+                let has_urgent = open_notices
+                    .iter()
+                    .any(|n| n.priority == NoticePriority::Urgent);
+                let (bell_rect, bell_resp) =
+                    ui.allocate_exact_size(Vec2::new(34.0, 34.0), Sense::click());
+                let bell_bg = if bell_resp.hovered() {
+                    p.card_alt_bg
+                } else {
+                    p.pill_bg
+                };
+                ui.painter()
+                    .rect(bell_rect, Rounding::same(17.0), bell_bg, Stroke::new(1.0_f32, p.card_stroke));
+                let bell_col = if has_urgent {
+                    p.accent_crimson
+                } else if !open_notices.is_empty() {
+                    p.accent_gold
+                } else {
+                    p.text_secondary
+                };
+                let bc = bell_rect.center();
+                let bs = Stroke::new(1.6_f32, bell_col);
+                // Crisp vector bell silhouette
+                ui.painter().line_segment(
+                    [Pos2::new(bc.x - 5.5, bc.y + 3.0), Pos2::new(bc.x + 5.5, bc.y + 3.0)],
+                    bs,
+                );
+                ui.painter().line_segment(
+                    [Pos2::new(bc.x - 4.5, bc.y + 2.5), Pos2::new(bc.x - 4.0, bc.y - 2.0)],
+                    bs,
+                );
+                ui.painter().line_segment(
+                    [Pos2::new(bc.x + 4.5, bc.y + 2.5), Pos2::new(bc.x + 4.0, bc.y - 2.0)],
+                    bs,
+                );
+                ui.painter().line_segment(
+                    [Pos2::new(bc.x - 4.0, bc.y - 2.0), Pos2::new(bc.x - 2.0, bc.y - 5.0)],
+                    bs,
+                );
+                ui.painter().line_segment(
+                    [Pos2::new(bc.x + 4.0, bc.y - 2.0), Pos2::new(bc.x + 2.0, bc.y - 5.0)],
+                    bs,
+                );
+                ui.painter().line_segment(
+                    [Pos2::new(bc.x - 2.0, bc.y - 5.0), Pos2::new(bc.x + 2.0, bc.y - 5.0)],
+                    bs,
+                );
+                ui.painter().circle_filled(Pos2::new(bc.x, bc.y + 5.2), 1.4, bell_col);
+                if unread_count > 0 {
+                    let badge_txt = if unread_count > 9 {
+                        "9+".to_string()
+                    } else {
+                        unread_count.to_string()
+                    };
+                    let badge_center = Pos2::new(bell_rect.max.x - 3.0, bell_rect.min.y + 5.0);
+                    ui.painter()
+                        .circle_filled(badge_center, 7.5, p.accent_crimson);
+                    ui.painter().text(
+                        badge_center,
+                        egui::Align2::CENTER_CENTER,
+                        badge_txt,
+                        egui::FontId::proportional(9.5),
+                        Color32::WHITE,
+                    );
+                }
+                if bell_resp.on_hover_text(i18n::notices_title(lang)).clicked() {
+                    self.open_notices_modal();
+                }
+
+                ui.add_space(6.0);
+
                 if self.is_editor {
                     let sign_out_w = if lang == Lang::Si { 100.0 } else { 86.0 };
                     if styled_btn(
@@ -1378,6 +1539,78 @@ impl PaddyStoreApp {
     fn draw_dashboard(&mut self, ui: &mut egui::Ui, p: &Palette) {
         let lang = self.lang();
         let avail_w = ui.available_width();
+
+        // Active Store Needs Banner (stays visible until an editor marks it Fulfilled)
+        let open_notices: Vec<StoreNotice> = self
+            .notices
+            .iter()
+            .filter(|n| n.status == NoticeStatus::Open)
+            .cloned()
+            .collect();
+        if let Some(top) = open_notices.first() {
+            let is_urgent = top.priority == NoticePriority::Urgent;
+            let accent = if is_urgent {
+                p.accent_crimson
+            } else {
+                p.accent_gold
+            };
+            let banner_resp = Frame::none()
+                .fill(accent.gamma_multiply(0.11))
+                .stroke(Stroke::new(1.2_f32, accent.gamma_multiply(0.65)))
+                .rounding(Rounding::same(12.0))
+                .inner_margin(Margin::symmetric(14.0, 9.0))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal(|ui| {
+                        let pill_bg = if is_urgent {
+                            p.accent_crimson
+                        } else {
+                            p.pill_bg
+                        };
+                        let pill_fg = if is_urgent {
+                            Color32::WHITE
+                        } else {
+                            p.text_primary
+                        };
+                        Frame::none()
+                            .fill(pill_bg)
+                            .rounding(Rounding::same(999.0))
+                            .inner_margin(Margin::symmetric(8.0, 2.0))
+                            .show(ui, |ui| {
+                                txt(
+                                    ui,
+                                    if is_urgent {
+                                        i18n::notices_priority_urgent(lang)
+                                    } else {
+                                        i18n::notices_priority_normal(lang)
+                                    },
+                                    11.0,
+                                    true,
+                                    pill_fg,
+                                );
+                            });
+                        ui.add_space(6.0);
+                        txt(ui, &top.title, 13.5, true, p.text_primary);
+                        if open_notices.len() > 1 {
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                txt(
+                                    ui,
+                                    &i18n::notices_banner_more(lang, open_notices.len() - 1),
+                                    12.0,
+                                    true,
+                                    p.text_secondary,
+                                );
+                            });
+                        }
+                    });
+                })
+                .response
+                .interact(Sense::click());
+            if banner_resp.clicked() {
+                self.open_notices_modal();
+            }
+            ui.add_space(12.0);
+        }
 
         // Top KPI Row: 4 exact-width cards side-by-side on wide canvas (>= 840px), or 2x2 if narrower
         let kpi_gap = ui.spacing().item_spacing.x;
@@ -4299,6 +4532,530 @@ impl PaddyStoreApp {
         }
     }
 
+    fn draw_notices_modal(&mut self, ctx: &egui::Context, p: &Palette) {
+        if !self.show_notices_modal {
+            return;
+        }
+        let lang = self.lang();
+        let is_editor = self.is_editor;
+        let mut keep_open = true;
+        let mut to_toggle: Option<StoreNotice> = None;
+        let mut to_edit: Option<StoreNotice> = None;
+        let mut to_delete: Option<String> = None;
+        let mut open_add = false;
+        let filtered: Vec<StoreNotice> = self
+            .notices
+            .iter()
+            .filter(|n| {
+                if self.notices_show_open {
+                    n.status == NoticeStatus::Open
+                } else {
+                    n.status == NoticeStatus::Fulfilled
+                }
+            })
+            .cloned()
+            .collect();
+        let filtered_empty = filtered.is_empty();
+        let scroll_h: f32 = match filtered.len() {
+            0 => 84.0,
+            1 => 130.0,
+            2 => 248.0,
+            _ => 300.0,
+        };
+        let modal_h = if filtered_empty {
+            280.0
+        } else {
+            (204.0 + scroll_h).min(510.0)
+        };
+
+        // Subtle backdrop scrim behind the modal
+        egui::Area::new(egui::Id::new("notices_modal_scrim"))
+            .order(egui::Order::Middle)
+            .fixed_pos(Pos2::ZERO)
+            .show(ctx, |ui| {
+                let rect = ctx.screen_rect();
+                ui.painter()
+                    .rect_filled(rect, Rounding::ZERO, Color32::from_black_alpha(105));
+                ui.allocate_rect(rect, Sense::click());
+            });
+
+        egui::Window::new(i18n::notices_title(lang))
+            .order(egui::Order::Foreground)
+            .collapsible(false)
+            .resizable(false)
+            .title_bar(false)
+            .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+            .fixed_size(Vec2::new(560.0, modal_h))
+            .frame(
+                Frame::none()
+                    .fill(p.card_bg)
+                    .stroke(Stroke::new(1.2_f32, p.card_stroke))
+                    .rounding(Rounding::same(14.0))
+                    .inner_margin(Margin::same(20.0)),
+            )
+            .show(ctx, |ui| {
+                let inner_w = ui.available_width();
+                ui.horizontal(|ui| {
+                    let post_w = if is_editor {
+                        (sinhala_render::measure_text_width(
+                            ui.ctx(),
+                            i18n::notices_btn_post(lang),
+                            14.0,
+                            true,
+                        ) + 32.0)
+                            .max(132.0)
+                    } else {
+                        0.0
+                    };
+                    let title_w = (inner_w - post_w - 12.0).max(160.0);
+                    let (t_rect, _) = ui.allocate_exact_size(Vec2::new(title_w, 40.0), Sense::hover());
+                    sinhala_render::paint_text_left(
+                        ui,
+                        Pos2::new(t_rect.min.x, t_rect.center().y),
+                        i18n::notices_title(lang),
+                        17.5,
+                        true,
+                        p.text_primary,
+                        title_w,
+                    );
+                    if is_editor {
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if primary_btn(ui, i18n::notices_btn_post(lang), post_w, p).clicked() {
+                                open_add = true;
+                            }
+                        });
+                    }
+                });
+                ui.add_space(2.0);
+                txt(ui, i18n::notices_desc(lang), 12.0, false, p.text_secondary);
+                ui.add_space(12.0);
+
+                let tab_gap = 8.0_f32;
+                let tab_w = (inner_w - tab_gap) / 2.0;
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = tab_gap;
+                    if option_chip(
+                        ui,
+                        i18n::notices_tab_open(lang),
+                        self.notices_show_open,
+                        tab_w,
+                        p,
+                    )
+                    .clicked()
+                    {
+                        self.notices_show_open = true;
+                    }
+                    if option_chip(
+                        ui,
+                        i18n::notices_tab_fulfilled(lang),
+                        !self.notices_show_open,
+                        tab_w,
+                        p,
+                    )
+                    .clicked()
+                    {
+                        self.notices_show_open = false;
+                    }
+                });
+                ui.add_space(12.0);
+
+                if filtered.is_empty() {
+                    let (er, _) = ui.allocate_exact_size(Vec2::new(inner_w, 84.0), Sense::hover());
+                    ui.painter().rect(
+                        er,
+                        Rounding::same(10.0),
+                        p.card_alt_bg,
+                        Stroke::new(1.0_f32, p.card_stroke),
+                    );
+                    let empty_lbl = if self.notices_show_open {
+                        i18n::notices_empty_open(lang)
+                    } else {
+                        i18n::notices_empty_fulfilled(lang)
+                    };
+                    sinhala_render::paint_text_centered(
+                        ui,
+                        er,
+                        empty_lbl,
+                        13.0,
+                        false,
+                        p.text_muted,
+                    );
+                } else {
+                    egui::ScrollArea::vertical()
+                        .id_salt("notices_modal_scroll")
+                        .max_height(scroll_h)
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            for n in &filtered {
+                                let is_urgent = n.priority == NoticePriority::Urgent
+                                    && n.status == NoticeStatus::Open;
+                                let border = if is_urgent {
+                                    p.accent_crimson.gamma_multiply(0.65)
+                                } else {
+                                    p.card_stroke
+                                };
+                                let frame_w = ui.available_width();
+                                Frame::none()
+                                    .fill(if is_urgent {
+                                        p.accent_crimson.gamma_multiply(0.08)
+                                    } else {
+                                        p.card_alt_bg
+                                    })
+                                    .stroke(Stroke::new(1.0_f32, border))
+                                    .rounding(Rounding::same(10.0))
+                                    .inner_margin(Margin::same(12.0))
+                                    .show(ui, |ui| {
+                                        ui.set_width((frame_w - 26.0).max(160.0));
+                                        ui.horizontal(|ui| {
+                                            ui.spacing_mut().item_spacing.x = 8.0;
+                                            let badge_bg = if is_urgent {
+                                                p.accent_crimson
+                                            } else {
+                                                p.pill_bg
+                                            };
+                                            let badge_fg = if is_urgent {
+                                                Color32::WHITE
+                                            } else {
+                                                p.text_secondary
+                                            };
+                                            let badge_lbl = if n.status == NoticeStatus::Fulfilled {
+                                                i18n::notices_tab_fulfilled(lang)
+                                            } else if is_urgent {
+                                                i18n::notices_priority_urgent(lang)
+                                            } else {
+                                                i18n::notices_priority_normal(lang)
+                                            };
+                                            let badge_w = (sinhala_render::measure_text_width(
+                                                ui.ctx(),
+                                                badge_lbl,
+                                                10.5,
+                                                true,
+                                            ) + 18.0)
+                                                .max(54.0);
+                                            let (br, _) = ui.allocate_exact_size(
+                                                Vec2::new(badge_w, 22.0),
+                                                Sense::hover(),
+                                            );
+                                            ui.painter().rect_filled(br, Rounding::same(999.0), badge_bg);
+                                            sinhala_render::paint_text_centered(
+                                                ui,
+                                                br,
+                                                badge_lbl,
+                                                10.5,
+                                                true,
+                                                badge_fg,
+                                            );
+                                            let remain_w = ui.available_width().max(80.0);
+                                            let (tr, _) = ui.allocate_exact_size(
+                                                Vec2::new(remain_w, 22.0),
+                                                Sense::hover(),
+                                            );
+                                            sinhala_render::paint_text_left(
+                                                ui,
+                                                Pos2::new(tr.min.x, tr.center().y),
+                                                &n.title,
+                                                14.0,
+                                                true,
+                                                p.text_primary,
+                                                remain_w,
+                                            );
+                                        });
+                                        if let Some(note) = &n.note {
+                                            if !note.trim().is_empty() {
+                                                ui.add_space(4.0);
+                                                txt(ui, note, 12.5, false, p.text_secondary);
+                                            }
+                                        }
+                                        let ts = if n.status == NoticeStatus::Fulfilled {
+                                            n.resolved_at.unwrap_or(n.updated_at)
+                                        } else {
+                                            n.updated_at
+                                        };
+                                        let date_s = chrono::DateTime::from_timestamp_millis(ts)
+                                            .map(|d| {
+                                                d.with_timezone(&Local)
+                                                    .format("%Y-%m-%d %H:%M")
+                                                    .to_string()
+                                            })
+                                            .unwrap_or_else(|| "—".to_string());
+                                        let who = if n.status == NoticeStatus::Fulfilled {
+                                            n.resolved_by
+                                                .as_deref()
+                                                .or(n.created_by.as_deref())
+                                                .unwrap_or("")
+                                        } else {
+                                            n.created_by.as_deref().unwrap_or("")
+                                        };
+                                        let meta = if who.is_empty() {
+                                            date_s
+                                        } else {
+                                            format!("{} · {}", date_s, who)
+                                        };
+                                        ui.add_space(5.0);
+                                        txt(ui, &meta, 11.0, false, p.text_muted);
+
+                                        if is_editor {
+                                            ui.add_space(8.0);
+                                            ui.horizontal(|ui| {
+                                                ui.spacing_mut().item_spacing.x = 6.0;
+                                                let tgl_lbl = if n.status == NoticeStatus::Open {
+                                                    i18n::notices_btn_mark_fulfilled(lang)
+                                                } else {
+                                                    i18n::notices_btn_reopen(lang)
+                                                };
+                                                if auto_pill_btn(ui, tgl_lbl, p).clicked() {
+                                                    to_toggle = Some(n.clone());
+                                                }
+                                                if auto_pill_btn(ui, i18n::notices_btn_edit(lang), p)
+                                                    .clicked()
+                                                {
+                                                    to_edit = Some(n.clone());
+                                                }
+                                                let del_w = (sinhala_render::measure_text_width(
+                                                    ui.ctx(),
+                                                    i18n::delete_btn(lang),
+                                                    11.5,
+                                                    true,
+                                                ) + 26.0)
+                                                    .max(68.0);
+                                                if styled_btn(
+                                                    ui,
+                                                    i18n::delete_btn(lang),
+                                                    del_w,
+                                                    28.0,
+                                                    14.0,
+                                                    p.accent_crimson.gamma_multiply(0.14),
+                                                    p.accent_crimson.gamma_multiply(0.24),
+                                                    Stroke::NONE,
+                                                    11.5,
+                                                    true,
+                                                    p.accent_crimson,
+                                                )
+                                                .clicked()
+                                                {
+                                                    to_delete = Some(n.id.clone());
+                                                }
+                                            });
+                                        }
+                                    });
+                                ui.add_space(8.0);
+                            }
+                        });
+                }
+
+                ui.add_space(12.0);
+                if secondary_btn(ui, i18n::close_label(lang), inner_w, p).clicked() {
+                    keep_open = false;
+                }
+            });
+
+        if open_add {
+            self.edit_notice = Some(EditNoticeState {
+                existing: None,
+                title: String::new(),
+                note: String::new(),
+                priority: NoticePriority::Normal,
+                error: None,
+            });
+        }
+        if let Some(n) = to_edit {
+            self.edit_notice = Some(EditNoticeState {
+                title: n.title.clone(),
+                note: n.note.clone().unwrap_or_default(),
+                priority: n.priority,
+                existing: Some(n),
+                error: None,
+            });
+        }
+        if let Some(n) = to_toggle {
+            let now_ms = Local::now().timestamp_millis();
+            let updated = if n.status == NoticeStatus::Open {
+                StoreNotice {
+                    status: NoticeStatus::Fulfilled,
+                    updated_at: now_ms,
+                    resolved_by: self.editor_email.clone(),
+                    resolved_at: Some(now_ms),
+                    ..n
+                }
+            } else {
+                StoreNotice {
+                    status: NoticeStatus::Open,
+                    updated_at: now_ms,
+                    resolved_by: None,
+                    resolved_at: None,
+                    ..n
+                }
+            };
+            self.upsert_notice_and_sync(updated);
+        }
+        if let Some(id) = to_delete {
+            self.delete_notice_and_sync(&id);
+        }
+        self.show_notices_modal = keep_open;
+    }
+
+    fn draw_edit_notice_modal(&mut self, ctx: &egui::Context, p: &Palette) {
+        let Some(mut dlg) = self.edit_notice.take() else {
+            return;
+        };
+        let lang = self.lang();
+        let is_edit = dlg.existing.is_some();
+        let title = if is_edit {
+            i18n::notices_dialog_edit_title(lang)
+        } else {
+            i18n::notices_dialog_post_title(lang)
+        };
+        let mut keep_open = true;
+        let mut commit: Option<StoreNotice> = None;
+
+        egui::Area::new(egui::Id::new("edit_notice_scrim"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(Pos2::ZERO)
+            .show(ctx, |ui| {
+                let rect = ctx.screen_rect();
+                ui.painter()
+                    .rect_filled(rect, Rounding::ZERO, Color32::from_black_alpha(115));
+                ui.allocate_rect(rect, Sense::click());
+            });
+
+        egui::Window::new(title)
+            .order(egui::Order::Tooltip)
+            .collapsible(false)
+            .resizable(false)
+            .title_bar(false)
+            .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+            .fixed_size(Vec2::new(500.0, 400.0))
+            .frame(
+                Frame::none()
+                    .fill(p.card_bg)
+                    .stroke(Stroke::new(1.2_f32, p.card_stroke))
+                    .rounding(Rounding::same(14.0))
+                    .inner_margin(Margin::same(20.0)),
+            )
+            .show(ctx, |ui| {
+                let inner_w = ui.available_width();
+                txt(ui, title, 16.5, true, p.text_primary);
+                ui.add_space(8.0);
+                txt(ui, i18n::notices_presets_label(lang), 11.5, true, p.text_secondary);
+                ui.add_space(4.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
+                    for preset in i18n::notices_presets(lang) {
+                        if auto_pill_btn(ui, preset, p).clicked() {
+                            dlg.title = preset.to_string();
+                        }
+                    }
+                });
+                ui.add_space(10.0);
+                field_row(ui, i18n::notices_field_title(lang), &mut dlg.title, p);
+                ui.add_space(6.0);
+                field_row(ui, i18n::notices_field_note(lang), &mut dlg.note, p);
+                ui.add_space(8.0);
+                txt(ui, i18n::notices_field_priority(lang), 12.0, true, p.text_secondary);
+                ui.add_space(4.0);
+                let gap = 8.0_f32;
+                let half_w = (inner_w - gap) / 2.0;
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = gap;
+                    if option_chip(
+                        ui,
+                        i18n::notices_priority_normal(lang),
+                        dlg.priority == NoticePriority::Normal,
+                        half_w,
+                        p,
+                    )
+                    .clicked()
+                    {
+                        dlg.priority = NoticePriority::Normal;
+                    }
+                    if option_chip(
+                        ui,
+                        i18n::notices_priority_urgent(lang),
+                        dlg.priority == NoticePriority::Urgent,
+                        half_w,
+                        p,
+                    )
+                    .clicked()
+                    {
+                        dlg.priority = NoticePriority::Urgent;
+                    }
+                });
+                if let Some(err) = &dlg.error {
+                    ui.add_space(4.0);
+                    txt(ui, err, 12.0, false, p.accent_crimson);
+                }
+                ui.add_space(14.0);
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = gap;
+                    if secondary_btn(ui, i18n::cancel_btn(lang), half_w, p).clicked() {
+                        keep_open = false;
+                    }
+                    let save_lbl = if is_edit {
+                        i18n::btn_save_changes(lang)
+                    } else {
+                        i18n::notices_btn_post(lang)
+                    };
+                    if primary_btn(ui, save_lbl, half_w, p).clicked() {
+                        let clean_title = dlg.title.trim().to_string();
+                        if clean_title.is_empty() {
+                            dlg.error = Some(i18n::notices_err_title_required(lang).to_string());
+                        } else if clean_title.chars().count() > 120 {
+                            dlg.error = Some(i18n::notices_err_title_len(lang).to_string());
+                        } else {
+                            let clean_note = {
+                                let t = dlg.note.trim();
+                                if t.is_empty() {
+                                    None
+                                } else {
+                                    Some(t.chars().take(500).collect::<String>())
+                                }
+                            };
+                            let now_ms = Local::now().timestamp_millis();
+                            let built = if let Some(ref ex) = dlg.existing {
+                                StoreNotice {
+                                    title: clean_title,
+                                    note: clean_note,
+                                    priority: dlg.priority,
+                                    updated_at: now_ms,
+                                    ..ex.clone()
+                                }
+                            } else {
+                                let seq = now_ms as u64 ^ (self.notices.len() as u64).wrapping_mul(31);
+                                StoreNotice {
+                                    id: format!("n_{}_{:x}", now_ms, seq & 0xffff),
+                                    title: clean_title,
+                                    note: clean_note,
+                                    priority: dlg.priority,
+                                    status: NoticeStatus::Open,
+                                    created_by: self.editor_email.clone(),
+                                    created_at: now_ms,
+                                    updated_at: now_ms,
+                                    resolved_by: None,
+                                    resolved_at: None,
+                                }
+                            };
+                            commit = Some(built);
+                            keep_open = false;
+                        }
+                    }
+                });
+            });
+
+        if let Some(n) = commit {
+            self.upsert_notice_and_sync(n);
+            self.set_toast(
+                if is_edit {
+                    i18n::notices_toast_updated(lang)
+                } else {
+                    i18n::notices_toast_posted(lang)
+                },
+                false,
+            );
+        } else if keep_open {
+            self.edit_notice = Some(dlg);
+        }
+    }
+
     fn draw_reset_modals(&mut self, ctx: &egui::Context, p: &Palette) {
         if self.reset_step == 0 {
             return;
@@ -4787,6 +5544,24 @@ fn danger_btn(ui: &mut egui::Ui, text: &str, width: f32, p: &Palette) -> egui::R
         14.0,
         true,
         Color32::WHITE,
+    )
+}
+
+fn auto_pill_btn(ui: &mut egui::Ui, text: &str, p: &Palette) -> egui::Response {
+    let text_w = sinhala_render::measure_text_width(ui.ctx(), text, 11.5, true);
+    let w = (text_w + 26.0).clamp(64.0, 340.0);
+    styled_btn(
+        ui,
+        text,
+        w,
+        28.0,
+        14.0,
+        p.pill_bg,
+        p.card_alt_bg,
+        Stroke::new(1.0_f32, p.card_stroke),
+        11.5,
+        true,
+        p.text_primary,
     )
 }
 

@@ -20,6 +20,9 @@ import com.temple.paddystore.model.Commodity
 import com.temple.paddystore.model.LedgerEntry
 import com.temple.paddystore.model.LedgerKind
 import com.temple.paddystore.model.MillingRecord
+import com.temple.paddystore.model.NoticePriority
+import com.temple.paddystore.model.NoticeStatus
+import com.temple.paddystore.model.StoreNotice
 import com.temple.paddystore.util.Validation
 import org.json.JSONObject
 import java.util.concurrent.CopyOnWriteArrayList
@@ -69,6 +72,7 @@ sealed class SignInOutcome {
 interface SyncStateListener {
     fun onAuthStateChanged(isEditor: Boolean, editorEmail: String?, unauthorizedError: Boolean)
     fun onCloudDataUpdated()
+    fun onNoticesUpdated() {}
 }
 
 /**
@@ -95,6 +99,7 @@ class FirebaseSyncManager(
     private var millingsListener: ListenerRegistration? = null
     private var ledgerListener: ListenerRegistration? = null
     private var balancesListener: ListenerRegistration? = null
+    private var noticesListener: ListenerRegistration? = null
 
     @Volatile
     private var latestRemoteMillings: List<MillingRecord>? = null
@@ -173,9 +178,11 @@ class FirebaseSyncManager(
         millingsListener?.remove()
         ledgerListener?.remove()
         balancesListener?.remove()
+        noticesListener?.remove()
         millingsListener = null
         ledgerListener = null
         balancesListener = null
+        noticesListener = null
         ioExecutor.shutdownNow()
     }
 
@@ -324,6 +331,82 @@ class FirebaseSyncManager(
                 latestRemoteLedger = parseLedger(snap)
                 tryApplyRemoteSnapshot()
             }
+
+        noticesListener = mainDoc.collection("notices")
+            .addSnapshotListener { snap, err ->
+                if (err != null || snap == null) return@addSnapshotListener
+                val parsed = parseNotices(snap)
+                ioExecutor.execute {
+                    val changed = repo.replaceNoticesFromCloud(parsed)
+                    if (changed) {
+                        mainHandler.post {
+                            for (l in listeners) l.onNoticesUpdated()
+                        }
+                    }
+                }
+            }
+    }
+
+    fun upsertNotice(notice: StoreNotice, onDone: (Boolean, String?) -> Unit = { _, _ -> }) {
+        repo.upsertNoticeLocal(notice)
+        mainHandler.post {
+            for (l in listeners) l.onNoticesUpdated()
+        }
+        val fbDb = firestore
+        val mainDoc = mainStoreDoc()
+        if (!isFirebaseConfigured || !isEditorAuthorized || fbDb == null || mainDoc == null) {
+            onDone(true, null)
+            return
+        }
+        val batch = fbDb.batch()
+        val data = hashMapOf<String, Any?>(
+            "id" to notice.id,
+            "title" to notice.title,
+            "note" to notice.note,
+            "priority" to notice.priority.dbValue,
+            "status" to notice.status.dbValue,
+            "createdBy" to notice.createdBy,
+            "createdAt" to notice.createdAt,
+            "updatedAt" to notice.updatedAt,
+            "resolvedBy" to notice.resolvedBy,
+            "resolvedAt" to notice.resolvedAt
+        )
+        batch.set(mainDoc.collection("notices").document(notice.id), data)
+        batch.set(
+            mainDoc.collection("meta").document("notices_state"),
+            hashMapOf<String, Any?>(
+                "updatedAt" to FieldValue.serverTimestamp(),
+                "openCount" to repo.getOpenNotices().size
+            )
+        )
+        batch.commit()
+            .addOnSuccessListener { onDone(true, null) }
+            .addOnFailureListener { e -> onDone(false, e.localizedMessage) }
+    }
+
+    fun deleteNotice(id: String, onDone: (Boolean, String?) -> Unit = { _, _ -> }) {
+        repo.deleteNoticeLocal(id)
+        mainHandler.post {
+            for (l in listeners) l.onNoticesUpdated()
+        }
+        val fbDb = firestore
+        val mainDoc = mainStoreDoc()
+        if (!isFirebaseConfigured || !isEditorAuthorized || fbDb == null || mainDoc == null) {
+            onDone(true, null)
+            return
+        }
+        val batch = fbDb.batch()
+        batch.delete(mainDoc.collection("notices").document(id))
+        batch.set(
+            mainDoc.collection("meta").document("notices_state"),
+            hashMapOf<String, Any?>(
+                "updatedAt" to FieldValue.serverTimestamp(),
+                "openCount" to repo.getOpenNotices().size
+            )
+        )
+        batch.commit()
+            .addOnSuccessListener { onDone(true, null) }
+            .addOnFailureListener { e -> onDone(false, e.localizedMessage) }
     }
 
     private fun tryApplyRemoteSnapshot() {
@@ -585,6 +668,30 @@ class FirebaseSyncManager(
                     donorName = doc.getString("donorName"),
                     donorPhone = doc.getString("donorPhone"),
                     donorAddress = doc.getString("donorAddress")
+                )
+            )
+        }
+        return out.sortedBy { it.id }
+    }
+
+    private fun parseNotices(snap: QuerySnapshot): List<StoreNotice> {
+        val out = ArrayList<StoreNotice>(snap.size())
+        for (doc in snap.documents) {
+            val id = doc.getString("id")?.takeIf { it.isNotBlank() } ?: doc.id
+            val title = doc.getString("title")?.trim().orEmpty()
+            if (title.isEmpty()) continue
+            out.add(
+                StoreNotice(
+                    id = id,
+                    title = title,
+                    note = doc.getString("note")?.takeIf { it.isNotBlank() },
+                    priority = NoticePriority.fromDb(doc.getString("priority")),
+                    status = NoticeStatus.fromDb(doc.getString("status")),
+                    createdBy = doc.getString("createdBy"),
+                    createdAt = doc.getLong("createdAt") ?: 0L,
+                    updatedAt = doc.getLong("updatedAt") ?: 0L,
+                    resolvedBy = doc.getString("resolvedBy"),
+                    resolvedAt = doc.getLong("resolvedAt")
                 )
             )
         }

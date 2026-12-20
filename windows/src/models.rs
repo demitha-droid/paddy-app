@@ -212,10 +212,72 @@ pub struct PeriodSummary {
     pub milling_sessions: Vec<MillingRecord>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum NoticePriority {
+    Normal,
+    Urgent,
+}
+
+impl NoticePriority {
+    pub fn db_value(self) -> &'static str {
+        match self {
+            Self::Normal => "NORMAL",
+            Self::Urgent => "URGENT",
+        }
+    }
+
+    pub fn from_db(s: &str) -> Self {
+        if s == "URGENT" {
+            Self::Urgent
+        } else {
+            Self::Normal
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum NoticeStatus {
+    Open,
+    Fulfilled,
+}
+
+impl NoticeStatus {
+    pub fn db_value(self) -> &'static str {
+        match self {
+            Self::Open => "OPEN",
+            Self::Fulfilled => "FULFILLED",
+        }
+    }
+
+    pub fn from_db(s: &str) -> Self {
+        if s == "FULFILLED" {
+            Self::Fulfilled
+        } else {
+            Self::Open
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StoreNotice {
+    pub id: String,
+    pub title: String,
+    pub note: Option<String>,
+    pub priority: NoticePriority,
+    pub status: NoticeStatus,
+    pub created_by: Option<String>,
+    pub created_at: i64,
+    pub updated_at: i64,
+    pub resolved_by: Option<String>,
+    pub resolved_at: Option<i64>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct BackupSnapshot {
     pub millings: Vec<MillingRecord>,
     pub ledger_entries: Vec<LedgerEntry>,
+    pub notices: Vec<StoreNotice>,
+    pub includes_notices: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -232,4 +294,6 @@ pub struct AppPrefs {
     pub hidden_rice_varieties: Vec<String>,
     #[serde(default)]
     pub rice_destinations: Option<Vec<String>>,
+    #[serde(default)]
+    pub last_seen_notices_at: i64,
 }

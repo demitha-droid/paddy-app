@@ -14,6 +14,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.temple.paddystore.R
 import com.temple.paddystore.data.StoreRepository
 import com.temple.paddystore.model.Commodity
+import com.temple.paddystore.model.NoticePriority
 import com.temple.paddystore.util.Formatters
 import com.temple.paddystore.util.LocaleHelper
 import com.temple.paddystore.util.ThemeHelper
@@ -27,7 +28,8 @@ class DashboardSection(
     private val context: Context,
     parent: ViewGroup,
     private val repo: StoreRepository,
-    private val onNavigate: (Section) -> Unit
+    private val onNavigate: (Section) -> Unit,
+    private val onOpenNotices: () -> Unit = {}
 ) : SectionController {
 
     override val rootView: View =
@@ -44,6 +46,11 @@ class DashboardSection(
     private val serviceRatioText: TextView = rootView.findViewById(R.id.dash_service_ratio)
     private val serviceProgress: ProgressBar = rootView.findViewById(R.id.dash_service_progress)
     private val serviceStatusText: TextView = rootView.findViewById(R.id.dash_service_status)
+
+    private val noticeBanner: View = rootView.findViewById(R.id.dash_notice_banner)
+    private val noticePill: TextView = rootView.findViewById(R.id.dash_notice_pill)
+    private val noticeText: TextView = rootView.findViewById(R.id.dash_notice_text)
+    private val noticeMore: TextView = rootView.findViewById(R.id.dash_notice_more)
 
     private val btnPaddyCorrect: View = rootView.findViewById(R.id.btn_dash_paddy_correct)
     private val btnRiceCorrect: View = rootView.findViewById(R.id.btn_dash_rice_correct)
@@ -86,6 +93,7 @@ class DashboardSection(
         serviceCard.setOnClickListener {
             if (isEditorMode) onNavigate(Section.MILLING)
         }
+        noticeBanner.setOnClickListener { onOpenNotices() }
 
         rootView.findViewById<Button>(R.id.btn_dash_add_paddy).setOnClickListener {
             if (isEditorMode) onNavigate(Section.PADDY)
@@ -125,6 +133,42 @@ class DashboardSection(
         val balances = repo.getBalances()
         val sinceKg = repo.getMilledSinceLastServiceKg()
         val limitKg = StoreRepository.MACHINE_SERVICE_INTERVAL_KG
+
+        val openNotices = repo.getOpenNotices()
+        if (openNotices.isEmpty()) {
+            noticeBanner.visibility = View.GONE
+        } else {
+            val top = openNotices.first()
+            val isUrgent = top.priority == NoticePriority.URGENT
+            val d = context.resources.displayMetrics.density
+            val bPadH = (12 * d).toInt()
+            val bPadV = (8 * d).toInt()
+            val pPadH = (8 * d).toInt()
+            val pPadV = (2 * d).toInt()
+            noticeBanner.setBackgroundResource(
+                if (isUrgent) R.drawable.bg_card_milling else R.drawable.bg_card_broken
+            )
+            noticeBanner.setPadding(bPadH, bPadV, bPadH, bPadV)
+            noticePill.setText(
+                if (isUrgent) R.string.notices_priority_urgent else R.string.notices_priority_normal
+            )
+            noticePill.setBackgroundResource(
+                if (isUrgent) R.drawable.bg_notice_badge else R.drawable.bg_btn_secondary
+            )
+            noticePill.setPadding(pPadH, pPadV, pPadH, pPadV)
+            noticePill.setTextColor(
+                if (isUrgent) 0xFFFFFFFF.toInt()
+                else ThemeHelper.resolveColor(context, R.attr.psTextPrimary)
+            )
+            noticeText.text = top.title
+            if (openNotices.size > 1) {
+                noticeMore.text = context.getString(R.string.notices_banner_more, openNotices.size - 1)
+                noticeMore.visibility = View.VISIBLE
+            } else {
+                noticeMore.visibility = View.GONE
+            }
+            noticeBanner.visibility = View.VISIBLE
+        }
 
         paddyKgText.text = Formatters.formatWeightWithUnit(balances.paddyKg, unit, context)
         paddyBagsText.text = context.getString(R.string.stock_bags_fmt, Formatters.formatBags(balances.paddyBags))

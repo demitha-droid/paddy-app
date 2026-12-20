@@ -10,7 +10,10 @@ use eframe::egui;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
-use crate::models::{BackupSnapshot, Commodity, LedgerEntry, LedgerKind, MillingRecord, StockBalances};
+use crate::models::{
+    BackupSnapshot, Commodity, LedgerEntry, LedgerKind, MillingRecord, NoticePriority,
+    NoticeStatus, StockBalances, StoreNotice,
+};
 use crate::validation;
 use crate::winhttp;
 
@@ -89,6 +92,11 @@ pub enum SyncEvent {
     RemoteSnapshot {
         snapshot: BackupSnapshot,
         remote_initialized: bool,
+    },
+    RemoteNotices(Vec<StoreNotice>),
+    NoticeOpResult {
+        ok: bool,
+        error: Option<String>,
     },
 }
 
@@ -549,10 +557,78 @@ impl FirebaseSyncClient {
         }
     }
 
-    /// Lightweight live sync loop: polls the tiny `stock/balances` `updateTime` every 3s
-    /// (plus a safety full check every 30s) and immediately fetches & pushes snapshot updates.
+    fn pull_notices_once(&self, cfg: &SharedFirebaseConfig) {
+        if let Some(notices) = fetch_remote_notices(cfg) {
+            let _ = self.events_tx.send(SyncEvent::RemoteNotices(notices));
+            self.ctx.request_repaint();
+        }
+    }
+
+    pub fn upsert_notice_async(self: &Arc<Self>, notice: StoreNotice, open_count: usize) {
+        let Some(cfg) = self.config.clone() else {
+            return;
+        };
+        let me = Arc::clone(self);
+        thread::spawn(move || {
+            let Some(mut active) = me.editor.lock().ok().and_then(|g| g.clone()) else {
+                let _ = me.events_tx.send(SyncEvent::NoticeOpResult {
+                    ok: false,
+                    error: Some("Sign in as editor to post notices.".to_string()),
+                });
+                me.ctx.request_repaint();
+                return;
+            };
+            if let Some((tok, new_ref)) = refresh_id_token(&cfg.api_key, &active.refresh_token) {
+                active.id_token = tok;
+                active.refresh_token = new_ref;
+                if let Ok(mut g) = me.editor.lock() {
+                    *g = Some(active.clone());
+                }
+            }
+            let res = push_notice_commit(&cfg, &active, Some(&notice), None, open_count);
+            let _ = me.events_tx.send(SyncEvent::NoticeOpResult {
+                ok: res.is_ok(),
+                error: res.err(),
+            });
+            me.ctx.request_repaint();
+        });
+    }
+
+    pub fn delete_notice_async(self: &Arc<Self>, notice_id: String, open_count: usize) {
+        let Some(cfg) = self.config.clone() else {
+            return;
+        };
+        let me = Arc::clone(self);
+        thread::spawn(move || {
+            let Some(mut active) = me.editor.lock().ok().and_then(|g| g.clone()) else {
+                let _ = me.events_tx.send(SyncEvent::NoticeOpResult {
+                    ok: false,
+                    error: Some("Sign in as editor to delete notices.".to_string()),
+                });
+                me.ctx.request_repaint();
+                return;
+            };
+            if let Some((tok, new_ref)) = refresh_id_token(&cfg.api_key, &active.refresh_token) {
+                active.id_token = tok;
+                active.refresh_token = new_ref;
+                if let Ok(mut g) = me.editor.lock() {
+                    *g = Some(active.clone());
+                }
+            }
+            let res = push_notice_commit(&cfg, &active, None, Some(&notice_id), open_count);
+            let _ = me.events_tx.send(SyncEvent::NoticeOpResult {
+                ok: res.is_ok(),
+                error: res.err(),
+            });
+            me.ctx.request_repaint();
+        });
+    }
+
+    /// Lightweight live sync loop: polls tiny `stock/balances` and `meta/notices_state` `updateTime`
+    /// markers every 3s (plus a safety full check every 30s) and immediately fetches & pushes updates.
     fn realtime_sync_loop(&self, cfg: &SharedFirebaseConfig) {
         let mut last_marker: Option<String> = None;
+        let mut last_notice_marker: Option<String> = None;
         let mut ticks_since_full = 10u32;
 
         while !self.stop_flag.load(Ordering::Relaxed) {
@@ -565,11 +641,27 @@ impl FirebaseSyncClient {
                 _ => false,
             };
 
-            if marker_changed || ticks_since_full >= 10 {
+            let n_marker = fetch_notices_update_marker(&cfg.project_id, &cfg.api_key);
+            let n_marker_changed = match (&last_notice_marker, &n_marker) {
+                (Some(prev), Some(curr)) => prev != curr,
+                (None, Some(_)) => true,
+                _ => false,
+            };
+
+            let full_tick = ticks_since_full >= 10;
+            if marker_changed || full_tick {
                 if let Some(m) = marker {
                     last_marker = Some(m);
                 }
                 self.pull_once(cfg);
+            }
+            if n_marker_changed || full_tick {
+                if let Some(nm) = n_marker {
+                    last_notice_marker = Some(nm);
+                }
+                self.pull_notices_once(cfg);
+            }
+            if marker_changed || n_marker_changed || full_tick {
                 ticks_since_full = 0;
             } else {
                 ticks_since_full += 1;
@@ -584,6 +676,21 @@ impl FirebaseSyncClient {
             }
         }
     }
+}
+
+fn fetch_notices_update_marker(project_id: &str, api_key: &str) -> Option<String> {
+    let url = format!(
+        "https://firestore.googleapis.com/v1/projects/{}/databases/(default)/documents/stores/main/meta/notices_state?key={}",
+        project_id, api_key
+    );
+    let (status, resp) = winhttp::http_request("GET", &url, None, None, 8_000).ok()?;
+    if status != 200 {
+        return None;
+    }
+    let v: Value = serde_json::from_str(&resp).ok()?;
+    v.get("updateTime")
+        .and_then(|x| x.as_str())
+        .map(|s| s.to_string())
 }
 
 fn fetch_balances_update_marker(project_id: &str, api_key: &str) -> Option<String> {
@@ -702,9 +809,108 @@ fn fetch_remote_snapshot(cfg: &SharedFirebaseConfig) -> Option<(BackupSnapshot, 
         BackupSnapshot {
             millings,
             ledger_entries,
+            notices: Vec::new(),
+            includes_notices: false,
         },
         remote_initialized,
     ))
+}
+
+fn fetch_remote_notices(cfg: &SharedFirebaseConfig) -> Option<Vec<StoreNotice>> {
+    let docs = list_collection_docs(&cfg.project_id, &cfg.api_key, "notices")?;
+    let mut out = Vec::new();
+    for doc in docs {
+        if let Some(n) = parse_fs_notice(&doc) {
+            out.push(n);
+        }
+    }
+    out.sort_by(|a, b| a.id.cmp(&b.id));
+    Some(out)
+}
+
+fn parse_fs_notice(doc: &Value) -> Option<StoreNotice> {
+    let fields = doc.get("fields")?.as_object()?;
+    let id = read_fs_str(fields, "id").or_else(|| {
+        doc.get("name")
+            .and_then(|v| v.as_str())
+            .and_then(|p| p.rsplit('/').next())
+            .map(|s| s.to_string())
+    })?;
+    let title = read_fs_str(fields, "title")?;
+    if title.trim().is_empty() {
+        return None;
+    }
+    Some(StoreNotice {
+        id,
+        title,
+        note: read_fs_str(fields, "note"),
+        priority: NoticePriority::from_db(
+            read_fs_str(fields, "priority").as_deref().unwrap_or("NORMAL"),
+        ),
+        status: NoticeStatus::from_db(
+            read_fs_str(fields, "status").as_deref().unwrap_or("OPEN"),
+        ),
+        created_by: read_fs_str(fields, "createdBy"),
+        created_at: read_fs_int(fields, "createdAt").unwrap_or(0),
+        updated_at: read_fs_int(fields, "updatedAt").unwrap_or(0),
+        resolved_by: read_fs_str(fields, "resolvedBy"),
+        resolved_at: read_fs_int(fields, "resolvedAt"),
+    })
+}
+
+fn push_notice_commit(
+    cfg: &SharedFirebaseConfig,
+    editor: &ActiveEditor,
+    upsert: Option<&StoreNotice>,
+    delete_id: Option<&str>,
+    open_count: usize,
+) -> Result<(), String> {
+    let db_prefix = format!(
+        "projects/{}/databases/(default)/documents/stores/main",
+        cfg.project_id
+    );
+    let commit_url = format!(
+        "https://firestore.googleapis.com/v1/projects/{}/databases/(default)/documents:commit",
+        cfg.project_id
+    );
+    let mut writes: Vec<Value> = Vec::new();
+    if let Some(n) = upsert {
+        let mut f = Map::new();
+        f.insert("id".into(), fs_str(&n.id));
+        f.insert("title".into(), fs_str(&n.title));
+        f.insert("note".into(), fs_opt_str(n.note.as_deref()));
+        f.insert("priority".into(), fs_str(n.priority.db_value()));
+        f.insert("status".into(), fs_str(n.status.db_value()));
+        f.insert("createdBy".into(), fs_opt_str(n.created_by.as_deref()));
+        f.insert("createdAt".into(), fs_int(n.created_at));
+        f.insert("updatedAt".into(), fs_int(n.updated_at));
+        f.insert("resolvedBy".into(), fs_opt_str(n.resolved_by.as_deref()));
+        f.insert("resolvedAt".into(), fs_opt_int(n.resolved_at));
+        writes.push(json!({
+            "update": {
+                "name": format!("{}/notices/{}", db_prefix, n.id),
+                "fields": f
+            }
+        }));
+    } else if let Some(id) = delete_id {
+        writes.push(json!({
+            "delete": format!("{}/notices/{}", db_prefix, id)
+        }));
+    }
+    let mut mf = Map::new();
+    mf.insert("openCount".into(), fs_int(open_count as i64));
+    writes.push(fs_write_with_server_time(
+        &format!("{}/meta/notices_state", db_prefix),
+        mf,
+    ));
+
+    let body = json!({ "writes": writes }).to_string();
+    let (status, resp) =
+        winhttp::http_request("POST", &commit_url, Some(&editor.id_token), Some(&body), 15_000)?;
+    if status != 200 {
+        return Err(format!("Firestore notice commit {} failed: {}", status, resp));
+    }
+    Ok(())
 }
 
 fn push_commit_to_firestore(
@@ -1040,10 +1246,10 @@ pub fn apply_cloud_snapshot_if_changed(
     if !remote_initialized && snapshot.millings.is_empty() && snapshot.ledger_entries.is_empty() {
         return Ok(false);
     }
-    if &current == snapshot {
+    if current.millings == snapshot.millings && current.ledger_entries == snapshot.ledger_entries {
         return Ok(false);
     }
-    db.apply_validated_backup(snapshot)?;
+    db.apply_cloud_stock_snapshot(snapshot)?;
     Ok(true)
 }
 

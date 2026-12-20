@@ -24,6 +24,7 @@ class StoreDatabaseHelper(context: Context) : SQLiteOpenHelper(
 
     override fun onCreate(db: SQLiteDatabase) {
         createTablesV3(db)
+        createNoticesTable(db)
         createIndexes(db)
     }
 
@@ -92,6 +93,29 @@ class StoreDatabaseHelper(context: Context) : SQLiteOpenHelper(
             db.execSQL("ALTER TABLE ledger_v3 RENAME TO ledger")
             createIndexes(db)
         }
+        if (oldVersion < 4) {
+            createNoticesTable(db)
+            createIndexes(db)
+        }
+    }
+
+    private fun createNoticesTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS notices (
+                id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                note TEXT,
+                priority TEXT NOT NULL DEFAULT 'NORMAL',
+                status TEXT NOT NULL DEFAULT 'OPEN',
+                created_by TEXT,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                resolved_by TEXT,
+                resolved_at INTEGER
+            )
+            """.trimIndent()
+        )
     }
 
     private fun createTablesV3(db: SQLiteDatabase) {
@@ -140,10 +164,11 @@ class StoreDatabaseHelper(context: Context) : SQLiteOpenHelper(
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_ledger_commodity ON ledger(commodity)")
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_ledger_milling_id ON ledger(milling_id)")
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_milling_date ON milling(date)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_notices_status_time ON notices(status, updated_at DESC)")
     }
 
     companion object {
         const val DB_NAME = "paddy_store.db"
-        const val DB_VERSION = 3
+        const val DB_VERSION = 4
     }
 }

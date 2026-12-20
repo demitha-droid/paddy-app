@@ -56,8 +56,9 @@ class MainActivity : Activity(), SyncStateListener {
     private lateinit var headerSectionTitle: TextView
     private lateinit var headerDateSubtitle: TextView
     private lateinit var btnHeaderEditor: Button
-    private lateinit var btnHeaderSettings: View
-    private lateinit var iconHeaderSettings: ImageView
+    private lateinit var btnHeaderNotices: View
+    private lateinit var iconHeaderNotices: ImageView
+    private lateinit var badgeHeaderNotices: TextView
 
     private val dockTabs = EnumMap<Section, BottomDockTab>(Section::class.java)
     private val moreTileViews = EnumMap<Section, TextView>(Section::class.java)
@@ -96,9 +97,11 @@ class MainActivity : Activity(), SyncStateListener {
         headerSectionTitle = findViewById(R.id.header_section_title)
         headerDateSubtitle = findViewById(R.id.header_date_subtitle)
         btnHeaderEditor = findViewById(R.id.btn_header_editor)
-        btnHeaderSettings = findViewById(R.id.btn_header_settings)
-        iconHeaderSettings = findViewById(R.id.icon_header_settings)
+        btnHeaderNotices = findViewById(R.id.btn_header_notices)
+        iconHeaderNotices = findViewById(R.id.icon_header_notices)
+        badgeHeaderNotices = findViewById(R.id.badge_header_notices)
         updateHeaderDate()
+        updateNoticesBadge()
 
         autoBackup.onBackupWrittenListener = {
             if (activeSection == Section.BACKUP) {
@@ -110,8 +113,8 @@ class MainActivity : Activity(), SyncStateListener {
             handleEditorAuthAction()
         }
 
-        btnHeaderSettings.setOnClickListener {
-            switchSection(Section.SETTINGS)
+        btnHeaderNotices.setOnClickListener {
+            openNoticesDialog()
         }
 
         findViewById<Button>(R.id.btn_lang_switch).setOnClickListener {
@@ -135,6 +138,7 @@ class MainActivity : Activity(), SyncStateListener {
         super.onResume()
         ThemeHelper.applySystemBars(this)
         updateHeaderDate()
+        updateNoticesBadge()
         controllers[activeSection]?.refresh()
     }
 
@@ -165,6 +169,43 @@ class MainActivity : Activity(), SyncStateListener {
 
     override fun onCloudDataUpdated() {
         controllers[activeSection]?.refresh()
+    }
+
+    override fun onNoticesUpdated() {
+        updateNoticesBadge()
+        if (activeSection == Section.DASHBOARD) {
+            controllers[Section.DASHBOARD]?.refresh()
+        }
+    }
+
+    private fun openNoticesDialog() {
+        NoticesUi.showNoticesDialog(this, repo, firebaseSync) {
+            updateNoticesBadge()
+            controllers[Section.DASHBOARD]?.refresh()
+        }
+    }
+
+    private fun updateNoticesBadge() {
+        val open = repo.getOpenNotices()
+        val lastSeen = repo.getLastSeenNoticesAt()
+        val unread = open.count { it.updatedAt > lastSeen }
+        val hasUrgent = open.any { it.priority == com.temple.paddystore.model.NoticePriority.URGENT }
+        iconHeaderNotices.setColorFilter(
+            ThemeHelper.resolveColor(
+                this,
+                when {
+                    hasUrgent -> R.attr.psTextError
+                    open.isNotEmpty() -> R.attr.psTextGold
+                    else -> R.attr.psTextSecondary
+                }
+            )
+        )
+        if (unread > 0) {
+            badgeHeaderNotices.text = if (unread > 9) "9+" else unread.toString()
+            badgeHeaderNotices.visibility = View.VISIBLE
+        } else {
+            badgeHeaderNotices.visibility = View.GONE
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -309,7 +350,6 @@ class MainActivity : Activity(), SyncStateListener {
         styleDockTab(dockMore, inMoreSection)
 
         headerSectionTitle.setText(sectionTitleRes(resolvedTarget))
-        updateHeaderSettingsStyle(resolvedTarget == Section.SETTINGS)
 
         val controller = controllers[resolvedTarget] ?: createController(resolvedTarget).also {
             controllers[resolvedTarget] = it
@@ -337,18 +377,6 @@ class MainActivity : Activity(), SyncStateListener {
         headerDateSubtitle.text = Formatters.formatHeaderDate(locale)
     }
 
-    private fun updateHeaderSettingsStyle(active: Boolean) {
-        btnHeaderSettings.setBackgroundResource(
-            if (active) R.drawable.bg_header_icon_circle_active else R.drawable.bg_header_icon_circle
-        )
-        iconHeaderSettings.setColorFilter(
-            ThemeHelper.resolveColor(
-                this,
-                if (active) R.attr.psTextGold else R.attr.psTextSecondary
-            )
-        )
-    }
-
     private fun sectionTitleRes(section: Section): Int {
         return when (section) {
             Section.DASHBOARD -> R.string.header_overview
@@ -371,7 +399,8 @@ class MainActivity : Activity(), SyncStateListener {
                 context = this,
                 parent = container,
                 repo = repo,
-                onNavigate = { target -> switchSection(target) }
+                onNavigate = { target -> switchSection(target) },
+                onOpenNotices = { openNoticesDialog() }
             )
             Section.PADDY -> PaddySection(this, container, repo)
             Section.RICE -> RiceSection(this, container, repo)

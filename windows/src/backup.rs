@@ -1,4 +1,7 @@
-use crate::models::{BackupSnapshot, Commodity, LedgerEntry, LedgerKind, MillingRecord};
+use crate::models::{
+    BackupSnapshot, Commodity, LedgerEntry, LedgerKind, MillingRecord, NoticePriority,
+    NoticeStatus, StoreNotice,
+};
 use crate::validation::{self, EPSILON, MAX_BAGS, MAX_KG, MAX_KWH};
 use chrono::Local;
 use serde_json::{json, Map, Value};
@@ -8,7 +11,7 @@ use std::fs;
 use std::path::Path;
 
 pub const APP_ID: &str = "PaddyStore";
-pub const FORMAT_VERSION: i64 = 3;
+pub const FORMAT_VERSION: i64 = 4;
 pub const MAX_BACKUP_BYTES: usize = 16 * 1024 * 1024;
 
 fn fmt_java_double(v: f64) -> String {
@@ -50,15 +53,21 @@ pub fn compute_checksum(
     version: i64,
     millings: &[MillingRecord],
     ledger: &[LedgerEntry],
+    notices: &[StoreNotice],
 ) -> String {
-    let mut sb = String::with_capacity(256 + (millings.len() + ledger.len()) * 64);
+    let mut sb = String::with_capacity(256 + (millings.len() + ledger.len() + notices.len()) * 64);
     sb.push_str(&format!(
-        "{}|{}|{}|{}\n",
+        "{}|{}|{}|{}",
         APP_ID,
         version,
         millings.len(),
         ledger.len()
     ));
+    if version >= 4 {
+        sb.push('|');
+        sb.push_str(&notices.len().to_string());
+    }
+    sb.push('\n');
     for m in millings {
         sb.push_str(&format!(
             "M|{}|{}|{}|{}|{}|{}|{}|{}",
@@ -110,6 +119,23 @@ pub fn compute_checksum(
         }
         sb.push('\n');
     }
+    if version >= 4 {
+        for n in notices {
+            sb.push_str(&format!(
+                "N|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}\n",
+                escape_field(Some(&n.id)),
+                escape_field(Some(&n.title)),
+                escape_field(n.note.as_deref()),
+                n.priority.db_value(),
+                n.status.db_value(),
+                escape_field(n.created_by.as_deref()),
+                n.created_at,
+                n.updated_at,
+                escape_field(n.resolved_by.as_deref()),
+                fmt_opt_i64(n.resolved_at)
+            ));
+        }
+    }
     let digest = Sha256::digest(sb.as_bytes());
     hex::encode(digest)
 }
@@ -119,8 +145,15 @@ pub fn encode_snapshot(snapshot: &BackupSnapshot) -> String {
     sorted_millings.sort_by_key(|m| m.id);
     let mut sorted_ledger = snapshot.ledger_entries.clone();
     sorted_ledger.sort_by_key(|e| e.id);
+    let mut sorted_notices = snapshot.notices.clone();
+    sorted_notices.sort_by(|a, b| a.id.cmp(&b.id));
 
-    let checksum = compute_checksum(FORMAT_VERSION, &sorted_millings, &sorted_ledger);
+    let checksum = compute_checksum(
+        FORMAT_VERSION,
+        &sorted_millings,
+        &sorted_ledger,
+        &sorted_notices,
+    );
 
     let milling_arr: Vec<Value> = sorted_millings
         .iter()
@@ -164,6 +197,24 @@ pub fn encode_snapshot(snapshot: &BackupSnapshot) -> String {
         })
         .collect();
 
+    let notices_arr: Vec<Value> = sorted_notices
+        .iter()
+        .map(|n| {
+            json!({
+                "id": n.id,
+                "title": n.title,
+                "note": n.note,
+                "priority": n.priority.db_value(),
+                "status": n.status.db_value(),
+                "created_by": n.created_by,
+                "created_at": n.created_at,
+                "updated_at": n.updated_at,
+                "resolved_by": n.resolved_by,
+                "resolved_at": n.resolved_at
+            })
+        })
+        .collect();
+
     let root = json!({
         "app": APP_ID,
         "version": FORMAT_VERSION,
@@ -171,6 +222,7 @@ pub fn encode_snapshot(snapshot: &BackupSnapshot) -> String {
         "checksum_sha256": checksum,
         "milling": milling_arr,
         "ledger": ledger_arr,
+        "notices": notices_arr,
     });
     serde_json::to_string_pretty(&root).unwrap_or_default()
 }
@@ -196,7 +248,7 @@ pub fn decode_and_validate(raw_json: &str) -> Result<BackupSnapshot, String> {
         .get("version")
         .and_then(|v| v.as_i64())
         .ok_or_else(|| "Unsupported backup version (-1).".to_string())?;
-    if version != 1 && version != 2 && version != FORMAT_VERSION {
+    if version != 1 && version != 2 && version != 3 && version != FORMAT_VERSION {
         return Err(format!("Unsupported backup version ({}).", version));
     }
 
@@ -247,7 +299,67 @@ pub fn decode_and_validate(raw_json: &str) -> Result<BackupSnapshot, String> {
     millings.sort_by_key(|m| m.id);
     ledger_entries.sort_by_key(|e| e.id);
 
-    let actual_checksum = compute_checksum(version, &millings, &ledger_entries);
+    let includes_notices = version >= 4;
+    let mut notices = Vec::new();
+    if includes_notices {
+        let notices_arr = root
+            .get("notices")
+            .and_then(|v| v.as_array())
+            .ok_or_else(|| "Invalid backup file: missing 'notices' table.".to_string())?;
+        let mut notice_ids = HashSet::with_capacity(notices_arr.len());
+        for (i, item) in notices_arr.iter().enumerate() {
+            let obj = item
+                .as_object()
+                .ok_or_else(|| format!("Invalid notice record at index {}.", i))?;
+            let id = opt_nullable_string(obj, "id")
+                .ok_or_else(|| format!("Invalid notice id at row {}.", i))?;
+            if !notice_ids.insert(id.clone()) {
+                return Err(format!("Invalid backup: duplicate notice id {}.", id));
+            }
+            let title = opt_nullable_string(obj, "title")
+                .ok_or_else(|| format!("Invalid notice title at row {}.", i))?;
+            if title.chars().count() > 120 {
+                return Err(format!("Notice title too long at row {}.", i));
+            }
+            let note = opt_nullable_string(obj, "note");
+            if let Some(ref nt) = note {
+                if nt.chars().count() > 500 {
+                    return Err(format!("Notice note too long at row {}.", i));
+                }
+            }
+            let created_at = opt_strict_i64(obj, "created_at")
+                .ok_or_else(|| format!("Invalid notice created_at at row {}.", i))?;
+            let updated_at = opt_strict_i64(obj, "updated_at")
+                .ok_or_else(|| format!("Invalid notice updated_at at row {}.", i))?;
+            let resolved_at = match obj.get("resolved_at") {
+                None => None,
+                Some(v) if v.is_null() => None,
+                Some(_) => Some(
+                    opt_strict_i64(obj, "resolved_at")
+                        .ok_or_else(|| format!("Invalid notice resolved_at at row {}.", i))?,
+                ),
+            };
+            notices.push(StoreNotice {
+                id,
+                title,
+                note,
+                priority: NoticePriority::from_db(
+                    obj.get("priority").and_then(|v| v.as_str()).unwrap_or("NORMAL"),
+                ),
+                status: NoticeStatus::from_db(
+                    obj.get("status").and_then(|v| v.as_str()).unwrap_or("OPEN"),
+                ),
+                created_by: opt_nullable_string(obj, "created_by"),
+                created_at,
+                updated_at,
+                resolved_by: opt_nullable_string(obj, "resolved_by"),
+                resolved_at,
+            });
+        }
+        notices.sort_by(|a, b| a.id.cmp(&b.id));
+    }
+
+    let actual_checksum = compute_checksum(version, &millings, &ledger_entries, &notices);
     if !constant_time_eq(&expected_checksum, &actual_checksum) {
         return Err("Backup file has been modified or tampered with (checksum mismatch). Existing data kept untouched.".to_string());
     }
@@ -256,6 +368,8 @@ pub fn decode_and_validate(raw_json: &str) -> Result<BackupSnapshot, String> {
     Ok(BackupSnapshot {
         millings,
         ledger_entries,
+        notices,
+        includes_notices,
     })
 }
 
@@ -846,6 +960,19 @@ mod tests {
         let snap = BackupSnapshot {
             millings,
             ledger_entries: entries,
+            notices: vec![StoreNotice {
+                id: "n_1".to_string(),
+                title: "Store needs masks".to_string(),
+                note: Some("2 boxes | dust".to_string()),
+                priority: NoticePriority::Urgent,
+                status: NoticeStatus::Open,
+                created_by: Some("editor@temple.org".to_string()),
+                created_at: 1766220000000,
+                updated_at: 1766220000000,
+                resolved_by: None,
+                resolved_at: None,
+            }],
+            includes_notices: true,
         };
         let encoded = encode_snapshot(&snap);
         let decoded = decode_and_validate(&encoded).unwrap();
@@ -853,6 +980,8 @@ mod tests {
 
         let tampered = encoded.replacen("Kurunegala", "Kandy", 1);
         assert!(decode_and_validate(&tampered).is_err());
+        let tampered_notice = encoded.replacen("masks", "gloves", 1);
+        assert!(decode_and_validate(&tampered_notice).is_err());
     }
 
     #[test]
@@ -874,7 +1003,7 @@ mod tests {
             donor_phone: None,
             donor_address: None,
         }];
-        let checksum_v1 = compute_checksum(1, &millings, &entries);
+        let checksum_v1 = compute_checksum(1, &millings, &entries, &[]);
         let raw_v1 = serde_json::json!({
             "app": "PaddyStore",
             "version": 1,

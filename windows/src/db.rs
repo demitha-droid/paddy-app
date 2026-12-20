@@ -6,11 +6,12 @@ use crate::formatters;
 use crate::i18n;
 use crate::models::{
     BackupSnapshot, Commodity, HistoryItem, Lang, LedgerEntry, LedgerKind, MillingDetail,
-    MillingRecord, PeriodSummary, StockBalances,
+    MillingRecord, NoticePriority, NoticeStatus, PeriodSummary, StockBalances, StoreNotice,
 };
 use crate::validation;
 
-pub const DB_VERSION: i32 = 3;
+#[allow(dead_code)]
+pub const DB_VERSION: i32 = 4;
 pub const MACHINE_SERVICE_INTERVAL_KG: f64 = 15_000.0;
 
 pub struct StoreDb {
@@ -99,7 +100,20 @@ impl StoreDb {
                     CREATE INDEX IF NOT EXISTS idx_ledger_commodity ON ledger(commodity);
                     CREATE INDEX IF NOT EXISTS idx_ledger_milling_id ON ledger(milling_id);
                     CREATE INDEX IF NOT EXISTS idx_milling_date ON milling(date);
-                    PRAGMA user_version = 3;
+                    CREATE TABLE IF NOT EXISTS notices (
+                        id TEXT PRIMARY KEY,
+                        title TEXT NOT NULL,
+                        note TEXT,
+                        priority TEXT NOT NULL DEFAULT 'NORMAL',
+                        status TEXT NOT NULL DEFAULT 'OPEN',
+                        created_by TEXT,
+                        created_at INTEGER NOT NULL,
+                        updated_at INTEGER NOT NULL,
+                        resolved_by TEXT,
+                        resolved_at INTEGER
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_notices_status_time ON notices(status, updated_at DESC);
+                    PRAGMA user_version = 4;
                     ",
                 )
                 .map_err(|e| format!("Init v3 schema failed: {}", e))?;
@@ -172,6 +186,28 @@ impl StoreDb {
             )
             .map_err(|e| format!("Migrate v3 schema failed: {}", e))?;
             tx.commit().map_err(|e| format!("Commit v3 migrate failed: {}", e))?;
+        }
+        if user_version < 4 {
+            self.conn
+                .execute_batch(
+                    "
+                    CREATE TABLE IF NOT EXISTS notices (
+                        id TEXT PRIMARY KEY,
+                        title TEXT NOT NULL,
+                        note TEXT,
+                        priority TEXT NOT NULL DEFAULT 'NORMAL',
+                        status TEXT NOT NULL DEFAULT 'OPEN',
+                        created_by TEXT,
+                        created_at INTEGER NOT NULL,
+                        updated_at INTEGER NOT NULL,
+                        resolved_by TEXT,
+                        resolved_at INTEGER
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_notices_status_time ON notices(status, updated_at DESC);
+                    PRAGMA user_version = 4;
+                    ",
+                )
+                .map_err(|e| format!("Migrate v4 schema failed: {}", e))?;
         }
         Ok(())
     }
@@ -1325,13 +1361,42 @@ impl StoreDb {
             ledger_entries.push(r.map_err(|e| format!("Read ledger export failed: {}", e))?);
         }
 
+        let mut n_stmt = self
+            .conn
+            .prepare(
+                "SELECT id, title, note, priority, status, created_by, created_at, updated_at, resolved_by, resolved_at
+                 FROM notices ORDER BY id ASC",
+            )
+            .map_err(|e| format!("Prepare notices export failed: {}", e))?;
+        let n_rows = n_stmt
+            .query_map([], Self::map_notice_row)
+            .map_err(|e| format!("Query notices export failed: {}", e))?;
+        let mut notices = Vec::new();
+        for r in n_rows {
+            notices.push(r.map_err(|e| format!("Read notice export failed: {}", e))?);
+        }
+
         Ok(BackupSnapshot {
             millings,
             ledger_entries,
+            notices,
+            includes_notices: true,
         })
     }
 
     pub fn apply_validated_backup(&mut self, snapshot: &BackupSnapshot) -> Result<(), String> {
+        self.apply_snapshot_inner(snapshot, snapshot.includes_notices)
+    }
+
+    pub fn apply_cloud_stock_snapshot(&mut self, snapshot: &BackupSnapshot) -> Result<(), String> {
+        self.apply_snapshot_inner(snapshot, false)
+    }
+
+    fn apply_snapshot_inner(
+        &mut self,
+        snapshot: &BackupSnapshot,
+        include_notices: bool,
+    ) -> Result<(), String> {
         let tx = self
             .conn
             .transaction()
@@ -1340,6 +1405,10 @@ impl StoreDb {
             .map_err(|e| format!("Clear ledger failed: {}", e))?;
         tx.execute("DELETE FROM milling", [])
             .map_err(|e| format!("Clear milling failed: {}", e))?;
+        if include_notices {
+            tx.execute("DELETE FROM notices", [])
+                .map_err(|e| format!("Clear notices failed: {}", e))?;
+        }
 
         for m in &snapshot.millings {
             tx.execute(
@@ -1387,8 +1456,158 @@ impl StoreDb {
             .map_err(|e| format!("Restore ledger row failed: {}", e))?;
         }
 
+        if include_notices {
+            for n in &snapshot.notices {
+                tx.execute(
+                    "INSERT INTO notices (id, title, note, priority, status, created_by, created_at, updated_at, resolved_by, resolved_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                    params![
+                        n.id,
+                        n.title,
+                        n.note,
+                        n.priority.db_value(),
+                        n.status.db_value(),
+                        n.created_by,
+                        n.created_at,
+                        n.updated_at,
+                        n.resolved_by,
+                        n.resolved_at
+                    ],
+                )
+                .map_err(|e| format!("Restore notice row failed: {}", e))?;
+            }
+        }
+
         tx.commit().map_err(|e| format!("Commit restore failed: {}", e))?;
         Ok(())
+    }
+
+    pub fn get_notices(&self, limit: i64) -> Result<Vec<StoreNotice>, String> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT id, title, note, priority, status, created_by, created_at, updated_at, resolved_by, resolved_at
+                 FROM notices
+                 ORDER BY CASE status WHEN 'OPEN' THEN 0 ELSE 1 END,
+                          CASE priority WHEN 'URGENT' THEN 0 ELSE 1 END,
+                          updated_at DESC
+                 LIMIT ?1",
+            )
+            .map_err(|e| format!("Prepare get_notices failed: {}", e))?;
+        let rows = stmt
+            .query_map(params![limit], Self::map_notice_row)
+            .map_err(|e| format!("Query get_notices failed: {}", e))?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r.map_err(|e| format!("Read notice failed: {}", e))?);
+        }
+        Ok(out)
+    }
+
+    pub fn upsert_notice(&mut self, n: &StoreNotice) -> Result<(), String> {
+        self.conn
+            .execute(
+                "INSERT INTO notices (id, title, note, priority, status, created_by, created_at, updated_at, resolved_by, resolved_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                 ON CONFLICT(id) DO UPDATE SET
+                    title = excluded.title,
+                    note = excluded.note,
+                    priority = excluded.priority,
+                    status = excluded.status,
+                    created_by = excluded.created_by,
+                    created_at = excluded.created_at,
+                    updated_at = excluded.updated_at,
+                    resolved_by = excluded.resolved_by,
+                    resolved_at = excluded.resolved_at",
+                params![
+                    n.id,
+                    n.title,
+                    n.note,
+                    n.priority.db_value(),
+                    n.status.db_value(),
+                    n.created_by,
+                    n.created_at,
+                    n.updated_at,
+                    n.resolved_by,
+                    n.resolved_at
+                ],
+            )
+            .map_err(|e| format!("Upsert notice failed: {}", e))?;
+        Ok(())
+    }
+
+    pub fn delete_notice(&mut self, id: &str) -> Result<(), String> {
+        self.conn
+            .execute("DELETE FROM notices WHERE id = ?1", params![id])
+            .map_err(|e| format!("Delete notice failed: {}", e))?;
+        Ok(())
+    }
+
+    pub fn replace_notices_from_cloud(&mut self, notices: &[StoreNotice]) -> Result<bool, String> {
+        let mut sorted_new = notices.to_vec();
+        sorted_new.sort_by(|a, b| a.id.cmp(&b.id));
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT id, title, note, priority, status, created_by, created_at, updated_at, resolved_by, resolved_at
+                 FROM notices ORDER BY id ASC",
+            )
+            .map_err(|e| format!("Prepare notices compare failed: {}", e))?;
+        let mut current = Vec::new();
+        let rows = stmt
+            .query_map([], Self::map_notice_row)
+            .map_err(|e| format!("Query notices compare failed: {}", e))?;
+        for r in rows {
+            current.push(r.map_err(|e| format!("Read notice compare failed: {}", e))?);
+        }
+        drop(stmt);
+        if current == sorted_new {
+            return Ok(false);
+        }
+        let tx = self
+            .conn
+            .transaction()
+            .map_err(|e| format!("Begin notices sync tx failed: {}", e))?;
+        tx.execute("DELETE FROM notices", [])
+            .map_err(|e| format!("Clear notices failed: {}", e))?;
+        for n in &sorted_new {
+            tx.execute(
+                "INSERT INTO notices (id, title, note, priority, status, created_by, created_at, updated_at, resolved_by, resolved_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                params![
+                    n.id,
+                    n.title,
+                    n.note,
+                    n.priority.db_value(),
+                    n.status.db_value(),
+                    n.created_by,
+                    n.created_at,
+                    n.updated_at,
+                    n.resolved_by,
+                    n.resolved_at
+                ],
+            )
+            .map_err(|e| format!("Insert synced notice failed: {}", e))?;
+        }
+        tx.commit().map_err(|e| format!("Commit notices sync failed: {}", e))?;
+        Ok(true)
+    }
+
+    fn map_notice_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<StoreNotice> {
+        let prio_s: String = row.get(3)?;
+        let stat_s: String = row.get(4)?;
+        Ok(StoreNotice {
+            id: row.get(0)?,
+            title: row.get(1)?,
+            note: row.get(2)?,
+            priority: NoticePriority::from_db(&prio_s),
+            status: NoticeStatus::from_db(&stat_s),
+            created_by: row.get(5)?,
+            created_at: row.get(6)?,
+            updated_at: row.get(7)?,
+            resolved_by: row.get(8)?,
+            resolved_at: row.get(9)?,
+        })
     }
 
     pub fn clear_all_data(&mut self) -> Result<(), String> {
@@ -1583,5 +1802,79 @@ mod tests {
         let restored = db.get_balances().unwrap();
         assert_eq!(restored.paddy_bags, 10);
         assert!((restored.rice_kg - 50.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn test_notices_crud_ordering_and_backup_v4_roundtrip() {
+        let mut db = StoreDb::open_in_memory().unwrap();
+        let n_normal = StoreNotice {
+            id: "n_1".to_string(),
+            title: "Need paddy bags".to_string(),
+            note: None,
+            priority: NoticePriority::Normal,
+            status: NoticeStatus::Open,
+            created_by: Some("a@temple.org".to_string()),
+            created_at: 100,
+            updated_at: 100,
+            resolved_by: None,
+            resolved_at: None,
+        };
+        let n_urgent = StoreNotice {
+            id: "n_2".to_string(),
+            title: "Store needs masks".to_string(),
+            note: Some("2 boxes".to_string()),
+            priority: NoticePriority::Urgent,
+            status: NoticeStatus::Open,
+            created_by: Some("b@temple.org".to_string()),
+            created_at: 90,
+            updated_at: 90,
+            resolved_by: None,
+            resolved_at: None,
+        };
+        let n_done = StoreNotice {
+            id: "n_3".to_string(),
+            title: "Need thread".to_string(),
+            note: None,
+            priority: NoticePriority::Urgent,
+            status: NoticeStatus::Fulfilled,
+            created_by: Some("a@temple.org".to_string()),
+            created_at: 110,
+            updated_at: 200,
+            resolved_by: Some("b@temple.org".to_string()),
+            resolved_at: Some(200),
+        };
+        db.upsert_notice(&n_normal).unwrap();
+        db.upsert_notice(&n_done).unwrap();
+        db.upsert_notice(&n_urgent).unwrap();
+
+        let list = db.get_notices(50).unwrap();
+        assert_eq!(list.len(), 3);
+        assert_eq!(list[0].id, "n_2"); // OPEN + URGENT first
+        assert_eq!(list[1].id, "n_1"); // OPEN + NORMAL second
+        assert_eq!(list[2].id, "n_3"); // FULFILLED last
+
+        // Backup v4 includes notices
+        let snap = db.export_snapshot().unwrap();
+        assert_eq!(snap.notices.len(), 3);
+        let encoded = backup::encode_snapshot(&snap);
+        let decoded = backup::decode_and_validate(&encoded).unwrap();
+        assert!(decoded.includes_notices);
+        assert_eq!(decoded.notices.len(), 3);
+
+        // Idempotent cloud replace
+        assert!(!db.replace_notices_from_cloud(&[n_normal.clone(), n_urgent.clone(), n_done.clone()]).unwrap());
+        // Cloud stock sync leaves notices untouched
+        let empty_stock = BackupSnapshot {
+            millings: vec![],
+            ledger_entries: vec![],
+            notices: vec![],
+            includes_notices: false,
+        };
+        db.apply_cloud_stock_snapshot(&empty_stock).unwrap();
+        assert_eq!(db.get_notices(50).unwrap().len(), 3);
+
+        // Delete removes cleanly
+        db.delete_notice("n_1").unwrap();
+        assert_eq!(db.get_notices(50).unwrap().len(), 2);
     }
 }
