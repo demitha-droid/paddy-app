@@ -262,6 +262,16 @@ object MeterReadingsUi {
                     setTextColor(ThemeHelper.resolveColor(context, R.attr.psTextSecondary))
                 })
             }
+            if (r.riceKg != null) {
+                textCol.addView(TextView(context).apply {
+                    text = context.getString(
+                        R.string.meter_rice_kg_fmt,
+                        Formatters.formatKg(r.riceKg)
+                    )
+                    textSize = 11.5f
+                    setTextColor(ThemeHelper.resolveColor(context, R.attr.psTextSecondary))
+                })
+            }
             if (!r.note.isNullOrBlank()) {
                 textCol.addView(TextView(context).apply {
                     text = r.note
@@ -294,6 +304,7 @@ object MeterReadingsUi {
                     meterStart = r.meterStart,
                     meterEnd = r.meterEnd,
                     kwh = r.kwh,
+                    riceKg = r.riceKg,
                     note = r.note,
                     updatedAt = r.updatedAt
                 )
@@ -458,6 +469,11 @@ object MeterReadingsUi {
             InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL,
             existing?.meterEnd?.let { Formatters.formatPlainKgForInput(it) }
         )
+        val riceKgInput = makeInput(
+            context.getString(R.string.meter_hint_rice_kg),
+            InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL,
+            existing?.riceKg?.let { Formatters.formatPlainKgForInput(it) }
+        )
         val noteInput = makeInput(
             context.getString(R.string.hint_optional),
             InputType.TYPE_CLASS_TEXT,
@@ -513,6 +529,9 @@ object MeterReadingsUi {
         meterRow.addView(leftCol)
         meterRow.addView(rightCol)
         root.addView(meterRow)
+
+        root.addView(makeLabel(context.getString(R.string.meter_label_rice_kg)))
+        root.addView(riceKgInput)
 
         root.addView(makeLabel(context.getString(R.string.label_note_optional)))
         root.addView(noteInput)
@@ -575,6 +594,13 @@ object MeterReadingsUi {
                     return@setOnClickListener
                 }
 
+                val riceRaw = riceKgInput.text.toString().trim()
+                val riceVal = if (riceRaw.isEmpty()) null else riceRaw.toDoubleOrNull()
+                if (riceRaw.isNotEmpty() && (riceVal == null || !riceVal.isFinite() || riceVal < 0.0 || riceVal > Validation.MAX_KG)) {
+                    Toast.makeText(context, context.getString(R.string.meter_err_rice_kg), Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+
                 val note = noteInput.text.toString().trim().take(300).ifEmpty { null }
                 val rec = MeterReading(
                     id = existing?.id ?: ("mr_" + UUID.randomUUID().toString().replace("-", "").take(16)),
@@ -583,6 +609,7 @@ object MeterReadingsUi {
                     meterStart = ms?.let { Validation.roundKg(it) },
                     meterEnd = me?.let { Validation.roundKg(it) },
                     kwh = Validation.roundKg(kwhVal),
+                    riceKg = riceVal?.let { Validation.roundKg(it) },
                     note = note,
                     updatedAt = System.currentTimeMillis()
                 )

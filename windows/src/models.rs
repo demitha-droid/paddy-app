@@ -271,6 +271,7 @@ pub struct StoreNotice {
     pub updated_at: i64,
     pub resolved_by: Option<String>,
     pub resolved_at: Option<i64>,
+    pub resolved_note: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -281,6 +282,7 @@ pub struct MeterReading {
     pub meter_start: Option<f64>,
     pub meter_end: Option<f64>,
     pub kwh: f64,
+    pub rice_kg: Option<f64>,
     pub note: Option<String>,
     pub updated_at: i64,
 }
@@ -296,6 +298,7 @@ pub struct KwhDisplayReading {
     pub meter_start: Option<f64>,
     pub meter_end: Option<f64>,
     pub kwh: f64,
+    pub rice_kg: Option<f64>,
     pub note: Option<String>,
     pub updated_at: i64,
 }

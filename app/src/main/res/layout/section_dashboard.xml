@@ -8,36 +8,38 @@
     android:paddingEnd="12dp"
     android:paddingBottom="7dp">
 
-    <!-- Active Store Needs Banner (stays visible until editor marks Fulfilled) -->
+    <!-- Active Store Needs Banner (same compact height as Aramaya Rice Needs) -->
     <LinearLayout
         android:id="@+id/dash_notice_banner"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="8dp"
+        android:layout_marginBottom="6dp"
         android:background="@drawable/bg_card_milling"
         android:clickable="true"
         android:focusable="true"
         android:gravity="center_vertical"
+        android:minHeight="62dp"
         android:orientation="horizontal"
-        android:paddingStart="12dp"
-        android:paddingTop="8dp"
-        android:paddingEnd="12dp"
-        android:paddingBottom="8dp"
+        android:paddingStart="11dp"
+        android:paddingTop="7dp"
+        android:paddingEnd="11dp"
+        android:paddingBottom="7dp"
         android:visibility="gone">
 
         <TextView
             android:id="@+id/dash_notice_pill"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="8dp"
+            android:layout_marginEnd="10dp"
             android:background="@drawable/bg_notice_badge"
-            android:paddingStart="8dp"
-            android:paddingTop="2dp"
-            android:paddingEnd="8dp"
-            android:paddingBottom="2dp"
+            android:includeFontPadding="false"
+            android:paddingStart="12dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="6dp"
             android:text="@string/notices_priority_urgent"
             android:textColor="#FFFFFF"
-            android:textSize="10.5sp"
+            android:textSize="13sp"
             android:textStyle="bold" />
 
         <TextView
@@ -46,9 +48,10 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:ellipsize="end"
+            android:includeFontPadding="false"
             android:maxLines="2"
             android:textColor="?attr/psTextPrimary"
-            android:textSize="13sp"
+            android:textSize="15.5sp"
             android:textStyle="bold" />
 
         <TextView
@@ -56,13 +59,14 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
+            android:includeFontPadding="false"
             android:textColor="?attr/psTextSecondary"
-            android:textSize="11.5sp"
+            android:textSize="13sp"
             android:textStyle="bold"
             android:visibility="gone" />
     </LinearLayout>
 
-    <!-- Row 0: Aramaya Rice Needed Meter (above the 4 stock widgets) -->
+    <!-- Row 0: Aramaya Rice Needs Meter -->
     <LinearLayout
         android:id="@+id/dash_aramaya_card"
         android:layout_width="match_parent"
@@ -71,6 +75,7 @@
         android:background="@drawable/bg_card"
         android:clickable="true"
         android:focusable="true"
+        android:minHeight="62dp"
         android:orientation="vertical"
         android:paddingStart="11dp"
         android:paddingTop="7dp"
@@ -435,6 +440,209 @@
         </LinearLayout>
     </LinearLayout>
 
+    <!-- Row 2.5: Side-by-side kWh & Service Meter Bento Cards (below Rice Dust & Husk) -->
+    <LinearLayout
+        android:id="@+id/dash_meters_row"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:baselineAligned="false"
+        android:orientation="horizontal">
+
+        <!-- Left: kWh Meter Card -->
+        <LinearLayout
+            android:id="@+id/dash_kwh_card"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="5dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_card_rice"
+            android:clickable="true"
+            android:focusable="true"
+            android:minHeight="86dp"
+            android:orientation="vertical"
+            android:paddingStart="10dp"
+            android:paddingTop="7dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="7dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/dash_kwh_title"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
+                    android:singleLine="true"
+                    android:text="@string/dash_kwh_title"
+                    android:textColor="?attr/psTextBlue"
+                    android:textSize="12.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/dash_kwh_count"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_btn_secondary"
+                    android:includeFontPadding="false"
+                    android:paddingStart="7dp"
+                    android:paddingTop="2dp"
+                    android:paddingEnd="7dp"
+                    android:paddingBottom="2dp"
+                    android:singleLine="true"
+                    android:text="0"
+                    android:textColor="?attr/psTextPrimary"
+                    android:textSize="10.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/dash_kwh_total"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:singleLine="true"
+                android:text="0 kWh"
+                android:textColor="?attr/psTextPrimary"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+
+            <com.temple.paddystore.ui.KwhMeterBarView
+                android:id="@+id/dash_kwh_bar"
+                android:layout_width="match_parent"
+                android:layout_height="7dp"
+                android:layout_marginTop="5dp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <View
+                    android:id="@+id/dash_kwh_latest_dot"
+                    android:layout_width="7dp"
+                    android:layout_height="7dp"
+                    android:layout_marginEnd="5dp"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/dash_kwh_latest"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
+                    android:singleLine="true"
+                    android:text="@string/dash_kwh_empty_short"
+                    android:textColor="?attr/psTextSecondary"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Right: Service Meter Card -->
+        <LinearLayout
+            android:id="@+id/dash_service_card"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="5dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_card_paddy"
+            android:clickable="true"
+            android:focusable="true"
+            android:minHeight="86dp"
+            android:orientation="vertical"
+            android:paddingStart="10dp"
+            android:paddingTop="7dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="7dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/dash_service_title"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
+                    android:singleLine="true"
+                    android:text="@string/dash_service_title"
+                    android:textColor="?attr/psTextGold"
+                    android:textSize="12.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/dash_service_pct"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_btn_secondary"
+                    android:includeFontPadding="false"
+                    android:paddingStart="7dp"
+                    android:paddingTop="2dp"
+                    android:paddingEnd="7dp"
+                    android:paddingBottom="2dp"
+                    android:singleLine="true"
+                    android:text="0%"
+                    android:textColor="?attr/psTextPrimary"
+                    android:textSize="10.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/dash_service_ratio"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:singleLine="true"
+                android:text="0 / 15,000 kg"
+                android:textColor="?attr/psTextPrimary"
+                android:textSize="14.5sp"
+                android:textStyle="bold" />
+
+            <ProgressBar
+                android:id="@+id/dash_service_progress"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="7dp"
+                android:layout_marginTop="6dp"
+                android:max="15000"
+                android:maxHeight="7dp"
+                android:minHeight="7dp"
+                android:progress="0"
+                android:progressDrawable="@drawable/progress_service_bar" />
+
+            <TextView
+                android:id="@+id/dash_service_status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:singleLine="true"
+                android:text="15,000 kg left"
+                android:textColor="?attr/psTextGold"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+
     <!-- Row 3: Flexible Recent History Feed (fills vertical space down to kWh meter & service meter) -->
     <LinearLayout
         android:id="@+id/dash_history_card"
@@ -506,173 +714,6 @@
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1" />
-    </LinearLayout>
-
-    <!-- Row 3.5: Milling kWh Meter (new color per recorded meter reading) -->
-    <LinearLayout
-        android:id="@+id/dash_kwh_card"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:background="@drawable/bg_card"
-        android:clickable="true"
-        android:focusable="true"
-        android:orientation="vertical"
-        android:paddingStart="11dp"
-        android:paddingTop="6dp"
-        android:paddingEnd="11dp"
-        android:paddingBottom="6dp">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/dash_kwh_title"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:includeFontPadding="false"
-                android:singleLine="true"
-                android:text="@string/dash_kwh_title"
-                android:textColor="?attr/psTextPrimary"
-                android:textSize="13.5sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/dash_kwh_total"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:includeFontPadding="false"
-                android:singleLine="true"
-                android:text="Total: 0 kWh"
-                android:textColor="?attr/psTextBlue"
-                android:textSize="13sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <com.temple.paddystore.ui.KwhMeterBarView
-            android:id="@+id/dash_kwh_bar"
-            android:layout_width="match_parent"
-            android:layout_height="11dp"
-            android:layout_marginTop="6dp" />
-
-        <LinearLayout
-            android:id="@+id/dash_kwh_latest_row"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="5dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <View
-                android:id="@+id/dash_kwh_latest_dot"
-                android:layout_width="8dp"
-                android:layout_height="8dp"
-                android:layout_marginEnd="6dp"
-                android:visibility="gone" />
-
-            <TextView
-                android:id="@+id/dash_kwh_latest"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:includeFontPadding="false"
-                android:singleLine="true"
-                android:text="@string/dash_kwh_empty"
-                android:textColor="?attr/psTextSecondary"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <HorizontalScrollView
-            android:id="@+id/dash_kwh_chips_scroll"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="5dp"
-            android:scrollbars="none"
-            android:visibility="gone">
-
-            <LinearLayout
-                android:id="@+id/dash_kwh_chips"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal" />
-        </HorizontalScrollView>
-    </LinearLayout>
-
-    <!-- Row 4: 15,000 kg Machine Service Meter Card -->
-    <LinearLayout
-        android:id="@+id/dash_service_card"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:background="@drawable/bg_card"
-        android:clickable="true"
-        android:focusable="true"
-        android:orientation="vertical"
-        android:paddingStart="11dp"
-        android:paddingTop="7dp"
-        android:paddingEnd="11dp"
-        android:paddingBottom="7dp">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/dash_service_title"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:includeFontPadding="false"
-                android:singleLine="true"
-                android:text="@string/dash_service_title"
-                android:textColor="?attr/psTextPrimary"
-                android:textSize="13.5sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/dash_service_ratio"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:includeFontPadding="false"
-                android:singleLine="true"
-                android:text="0 / 15,000 kg"
-                android:textColor="?attr/psTextGold"
-                android:textSize="13.5sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <ProgressBar
-            android:id="@+id/dash_service_progress"
-            style="?android:attr/progressBarStyleHorizontal"
-            android:layout_width="match_parent"
-            android:layout_height="9dp"
-            android:layout_marginTop="6dp"
-            android:max="15000"
-            android:maxHeight="9dp"
-            android:minHeight="9dp"
-            android:progress="0"
-            android:progressDrawable="@drawable/progress_service_bar" />
-
-        <TextView
-            android:id="@+id/dash_service_status"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="5dp"
-            android:includeFontPadding="false"
-            android:singleLine="true"
-            android:text="15,000 kg left until service (0%)"
-            android:textColor="?attr/psTextSecondary"
-            android:textSize="12sp"
-            android:textStyle="bold" />
     </LinearLayout>
 
 </LinearLayout>

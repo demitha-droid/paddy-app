@@ -65,11 +65,17 @@
     <string name="dash_correct_short">නිවැරදි</string>
     <string name="dash_action_open_rice">ඇතුළත් / නිකුත් →</string>
     <string name="dash_action_open_out">නිකුත් කරන්න →</string>
-    <string name="dash_service_title">යන්ත්‍ර සේවා මීටරය</string>
+    <string name="dash_service_title">සේවා මීටරය</string>
     <string name="dash_service_ratio_fmt">%1$s / %2$s kg</string>
     <string name="dash_service_remaining_fmt">සේවාවට තව %1$s kg ඉතිරිය (%2$s%%)</string>
     <string name="dash_service_soon_fmt">සේවාව ළඟයි! තව %1$s kg පමණි (%2$s%%)</string>
     <string name="dash_service_due_fmt">සේවාව අවශ්‍යයි! 15,000 kg සම්පූර්ණයි (+%1$s kg)</string>
+    <string name="dash_service_left_short_fmt">තව %1$s kg</string>
+    <string name="dash_service_soon_short_fmt">ළඟයි! %1$s kg</string>
+    <string name="dash_service_due_short_fmt">සේවාව! +%1$s kg</string>
+    <string name="dash_kwh_empty_short">කියවීම් නැත</string>
+    <string name="dash_kwh_reading_one">කියවීම 1</string>
+    <string name="dash_kwh_readings_count_fmt">කියවීම් %1$s</string>
     <string name="dash_kwh_title">විදුලි මීටරය (kWh)</string>
     <string name="dash_kwh_total_fmt">මුළු: %1$s kWh</string>
     <string name="dash_kwh_latest_fmt">අවසන්: %1$s kWh · %2$s</string>
@@ -89,6 +95,10 @@
     <string name="meter_label_kwh">භාවිතා කළ kWh (හෝ පහත ආරම්භ/අවසන්)</string>
     <string name="meter_label_start_reading">මීටර් ආරම්භය (විකල්ප)</string>
     <string name="meter_label_end_reading">මීටර් අවසානය (විකල්ප)</string>
+    <string name="meter_label_rice_kg">කෙටූ සහල් (kg, විකල්ප)</string>
+    <string name="meter_hint_rice_kg">උදා: 250 (විකල්ප)</string>
+    <string name="meter_rice_kg_fmt">කෙටූ සහල්: %1$s kg</string>
+    <string name="meter_err_rice_kg">නිවැරදි සහල් ප්‍රමාණයක් ඇතුළත් කරන්න (0–1,000,000 kg).</string>
     <string name="meter_badge_milling">කෙටීම</string>
     <string name="meter_badge_manual">අතින්</string>
     <string name="meter_btn_pick_date">තෝරන්න</string>
@@ -426,13 +436,13 @@
     <string name="note_stock_count_bags">තොග ගණන් කිරීම: මලු %1$s</string>
 
     <!-- Firebase Editor Access & Cloud Sync -->
-    <string name="editor_login_btn">සංස්කාරක පිවිසුම</string>
+    <string name="editor_login_btn">පිවිසුම</string>
     <string name="editor_badge_active">සංස්කාරක</string>
     <string name="editor_sign_out_btn">ඉවත් වන්න</string>
     <string name="settings_editor_title">සංස්කාරක ප්‍රවේශය</string>
     <string name="settings_editor_desc_locked">දැනට නැරඹුම් මාදිලිය (View-Only) ක්‍රියාත්මකයි. සටහන් එකතු කිරීමට හෝ මැකීමට අවසර ලත් විද්‍යුත් තැපෑලෙන් පිවිසෙන්න.</string>
     <string name="settings_editor_desc_unlocked">%1$s ලෙස පිවිසී ඇත. සියලු වෙනස්කම් Cloud Firestore වෙත සජීවීව සමමුහුර්ත වේ.</string>
-    <string name="dialog_editor_login_title">සංස්කාරක පිවිසුම</string>
+    <string name="dialog_editor_login_title">පිවිසුම</string>
     <string name="field_editor_email">විද්‍යුත් තැපෑල (Email)</string>
     <string name="field_editor_password">මුරපදය (Password)</string>
     <string name="btn_sign_in">පිවිසෙන්න</string>
@@ -536,6 +546,12 @@
     <string name="notices_err_title_len">අක්ෂර 120ට අඩුවෙන් ඇතුළත් කරන්න.</string>
     <string name="notices_toast_posted">දැනුම්දීම පළ කරන ලදී.</string>
     <string name="notices_toast_updated">දැනුම්දීම යාවත්කාලීන කරන ලදී.</string>
+    <string name="notices_dialog_fulfill_title">ලැබුණු ලෙස සලකුණු කරන්න</string>
+    <string name="notices_field_fulfill_note">ලැබුණු විස්තර / පණිවිඩය (විකල්ප)</string>
+    <string name="notices_hint_fulfill_note">උදා: පෙට්ටි 2ක් ගෙනත් කබඩ් එකේ තැබුවා</string>
+    <string name="notices_label_fulfill_note">ලැබුණු පණිවිඩය: %1$s</string>
+    <string name="notices_err_fulfill_note_len">පණිවිඩය අක්ෂර 500ට අඩුවෙන් ඇතුළත් කරන්න.</string>
+    <string name="notices_toast_fulfilled">ඉල්ලීම ලැබුණු ලෙස සලකුණු කරන ලදී.</string>
     <string name="notices_banner_more">තවත් +%1$d</string>
     <string name="notices_bell_desc">ගබඩා අවශ්‍යතා දැනුම්දීම්</string>
 </resources>

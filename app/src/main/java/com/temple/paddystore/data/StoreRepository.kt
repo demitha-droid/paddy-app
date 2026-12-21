@@ -1620,6 +1620,7 @@ class StoreRepository(
         put("updated_at", n.updatedAt)
         putNullableString(this, "resolved_by", n.resolvedBy)
         putNullableLong(this, "resolved_at", n.resolvedAt)
+        putNullableString(this, "resolved_note", n.resolvedNote)
     }
 
     private fun readNoticeCursor(c: Cursor): StoreNotice = StoreNotice(
@@ -1632,7 +1633,8 @@ class StoreRepository(
         createdAt = c.getLong(6),
         updatedAt = c.getLong(7),
         resolvedBy = if (c.isNull(8)) null else c.getString(8),
-        resolvedAt = if (c.isNull(9)) null else c.getLong(9)
+        resolvedAt = if (c.isNull(9)) null else c.getLong(9),
+        resolvedNote = if (c.isNull(10)) null else c.getString(10)
     )
 
     fun getStandaloneMeterReadings(): List<MeterReading> {
@@ -1666,6 +1668,7 @@ class StoreRepository(
                     meterStart = m.meterStart,
                     meterEnd = m.meterEnd,
                     kwh = Validation.roundKg(u),
+                    riceKg = m.riceKg?.let { Validation.roundKg(it) },
                     note = m.variety,
                     updatedAt = m.id
                 )
@@ -1683,6 +1686,7 @@ class StoreRepository(
                     meterStart = mr.meterStart,
                     meterEnd = mr.meterEnd,
                     kwh = Validation.roundKg(mr.kwh),
+                    riceKg = mr.riceKg?.let { Validation.roundKg(it) },
                     note = mr.note,
                     updatedAt = mr.updatedAt
                 )
@@ -1736,6 +1740,7 @@ class StoreRepository(
         putNullableDouble(this, "meter_start", mr.meterStart?.let { Validation.roundKg(it) })
         putNullableDouble(this, "meter_end", mr.meterEnd?.let { Validation.roundKg(it) })
         put("kwh", Validation.roundKg(mr.kwh))
+        putNullableDouble(this, "rice_kg", mr.riceKg?.let { Validation.roundKg(it) })
         putNullableString(this, "note", mr.note)
         put("updated_at", mr.updatedAt)
     }
@@ -1747,8 +1752,9 @@ class StoreRepository(
         meterStart = if (c.isNull(3)) null else Validation.roundKg(c.getDouble(3)),
         meterEnd = if (c.isNull(4)) null else Validation.roundKg(c.getDouble(4)),
         kwh = Validation.roundKg(c.getDouble(5)),
-        note = if (c.isNull(6)) null else c.getString(6),
-        updatedAt = c.getLong(7)
+        riceKg = if (c.isNull(6)) null else Validation.roundKg(c.getDouble(6)),
+        note = if (c.isNull(7)) null else c.getString(7),
+        updatedAt = c.getLong(8)
     )
 
     fun getAramayaRiceNeeds(): List<AramayaRiceNeed> {
@@ -2009,9 +2015,9 @@ class StoreRepository(
         private const val LEDGER_COLUMNS =
             "id, date, commodity, delta_kg, delta_bags, kind, variety, harvest_date, destination, note, milling_id, donor_name, donor_phone, donor_address"
         private const val NOTICE_COLUMNS =
-            "id, title, note, priority, status, created_by, created_at, updated_at, resolved_by, resolved_at"
+            "id, title, note, priority, status, created_by, created_at, updated_at, resolved_by, resolved_at, resolved_note"
         private const val METER_READING_COLUMNS =
-            "id, start_date, end_date, meter_start, meter_end, kwh, note, updated_at"
+            "id, start_date, end_date, meter_start, meter_end, kwh, rice_kg, note, updated_at"
         private const val ARAMAYA_NEED_COLUMNS =
             "id, kg, date, note, updated_at"
     }

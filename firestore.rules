@@ -15,6 +15,7 @@ service cloud.firestore {
         && request.resource.data.title.size() >= 1
         && request.resource.data.title.size() <= 120
         && (!('note' in request.resource.data) || request.resource.data.note == null || (request.resource.data.note is string && request.resource.data.note.size() <= 500))
+        && (!('resolvedNote' in request.resource.data) || request.resource.data.resolvedNote == null || (request.resource.data.resolvedNote is string && request.resource.data.resolvedNote.size() <= 500))
         && request.resource.data.priority in ['NORMAL', 'URGENT']
         && request.resource.data.status in ['OPEN', 'FULFILLED'];
       allow delete: if isAuthorizedEditor();

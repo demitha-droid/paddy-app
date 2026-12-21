@@ -461,6 +461,7 @@ class FirebaseSyncManager(
             "meterStart" to reading.meterStart?.let { Validation.roundKg(it) },
             "meterEnd" to reading.meterEnd?.let { Validation.roundKg(it) },
             "kwh" to Validation.roundKg(reading.kwh),
+            "riceKg" to reading.riceKg?.let { Validation.roundKg(it) },
             "note" to reading.note,
             "updatedAt" to reading.updatedAt
         )
@@ -524,7 +525,8 @@ class FirebaseSyncManager(
             "createdAt" to notice.createdAt,
             "updatedAt" to notice.updatedAt,
             "resolvedBy" to notice.resolvedBy,
-            "resolvedAt" to notice.resolvedAt
+            "resolvedAt" to notice.resolvedAt,
+            "resolvedNote" to notice.resolvedNote
         )
         batch.set(mainDoc.collection("notices").document(notice.id), data)
         batch.set(
@@ -846,7 +848,8 @@ class FirebaseSyncManager(
                     createdAt = doc.getLong("createdAt") ?: 0L,
                     updatedAt = doc.getLong("updatedAt") ?: 0L,
                     resolvedBy = doc.getString("resolvedBy"),
-                    resolvedAt = doc.getLong("resolvedAt")
+                    resolvedAt = doc.getLong("resolvedAt"),
+                    resolvedNote = doc.getString("resolvedNote")?.takeIf { it.isNotBlank() }
                 )
             )
         }
@@ -868,6 +871,7 @@ class FirebaseSyncManager(
                     meterStart = doc.getDouble("meterStart")?.let { Validation.roundKg(it) },
                     meterEnd = doc.getDouble("meterEnd")?.let { Validation.roundKg(it) },
                     kwh = kwh,
+                    riceKg = doc.getDouble("riceKg")?.takeIf { it.isFinite() && it >= 0.0 }?.let { Validation.roundKg(it) },
                     note = doc.getString("note")?.takeIf { it.isNotBlank() },
                     updatedAt = doc.getLong("updatedAt") ?: 0L
                 )

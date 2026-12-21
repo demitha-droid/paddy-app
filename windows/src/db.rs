@@ -12,7 +12,7 @@ use crate::models::{
 use crate::validation;
 
 #[allow(dead_code)]
-pub const DB_VERSION: i32 = 6;
+pub const DB_VERSION: i32 = 8;
 pub const MACHINE_SERVICE_INTERVAL_KG: f64 = 15_000.0;
 
 pub struct StoreDb {
@@ -111,7 +111,8 @@ impl StoreDb {
                         created_at INTEGER NOT NULL,
                         updated_at INTEGER NOT NULL,
                         resolved_by TEXT,
-                        resolved_at INTEGER
+                        resolved_at INTEGER,
+                        resolved_note TEXT
                     );
                     CREATE INDEX IF NOT EXISTS idx_notices_status_time ON notices(status, updated_at DESC);
                     CREATE TABLE IF NOT EXISTS meter_readings (
@@ -121,6 +122,7 @@ impl StoreDb {
                         meter_start REAL,
                         meter_end REAL,
                         kwh REAL NOT NULL,
+                        rice_kg REAL,
                         note TEXT,
                         updated_at INTEGER NOT NULL DEFAULT 0
                     );
@@ -133,7 +135,7 @@ impl StoreDb {
                         updated_at INTEGER NOT NULL DEFAULT 0
                     );
                     CREATE INDEX IF NOT EXISTS idx_aramaya_needs_time ON aramaya_rice_needs(updated_at DESC);
-                    PRAGMA user_version = 6;
+                    PRAGMA user_version = 8;
                     ",
                 )
                 .map_err(|e| format!("Init v3 schema failed: {}", e))?;
@@ -265,6 +267,26 @@ impl StoreDb {
                     ",
                 )
                 .map_err(|e| format!("Migrate v6 schema failed: {}", e))?;
+        }
+        if user_version < 7 {
+            if !self.has_column("meter_readings", "rice_kg")? {
+                self.conn
+                    .execute("ALTER TABLE meter_readings ADD COLUMN rice_kg REAL", [])
+                    .map_err(|e| format!("Migrate v7 add meter_readings.rice_kg failed: {}", e))?;
+            }
+            self.conn
+                .execute_batch("PRAGMA user_version = 7;")
+                .map_err(|e| format!("Migrate v7 schema version failed: {}", e))?;
+        }
+        if user_version < 8 {
+            if !self.has_column("notices", "resolved_note")? {
+                self.conn
+                    .execute("ALTER TABLE notices ADD COLUMN resolved_note TEXT", [])
+                    .map_err(|e| format!("Migrate v8 add notices.resolved_note failed: {}", e))?;
+            }
+            self.conn
+                .execute_batch("PRAGMA user_version = 8;")
+                .map_err(|e| format!("Migrate v8 schema version failed: {}", e))?;
         }
         Ok(())
     }
@@ -1445,7 +1467,7 @@ impl StoreDb {
         let mut n_stmt = self
             .conn
             .prepare(
-                "SELECT id, title, note, priority, status, created_by, created_at, updated_at, resolved_by, resolved_at
+                "SELECT id, title, note, priority, status, created_by, created_at, updated_at, resolved_by, resolved_at, resolved_note
                  FROM notices ORDER BY id ASC",
             )
             .map_err(|e| format!("Prepare notices export failed: {}", e))?;
@@ -1460,7 +1482,7 @@ impl StoreDb {
         let mut mr_stmt = self
             .conn
             .prepare(
-                "SELECT id, start_date, end_date, meter_start, meter_end, kwh, note, updated_at
+                "SELECT id, start_date, end_date, meter_start, meter_end, kwh, rice_kg, note, updated_at
                  FROM meter_readings ORDER BY id ASC",
             )
             .map_err(|e| format!("Prepare meter_readings export failed: {}", e))?;
@@ -1589,8 +1611,8 @@ impl StoreDb {
         if include_notices {
             for n in &snapshot.notices {
                 tx.execute(
-                    "INSERT INTO notices (id, title, note, priority, status, created_by, created_at, updated_at, resolved_by, resolved_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                    "INSERT INTO notices (id, title, note, priority, status, created_by, created_at, updated_at, resolved_by, resolved_at, resolved_note)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
                     params![
                         n.id,
                         n.title,
@@ -1601,7 +1623,8 @@ impl StoreDb {
                         n.created_at,
                         n.updated_at,
                         n.resolved_by,
-                        n.resolved_at
+                        n.resolved_at,
+                        n.resolved_note
                     ],
                 )
                 .map_err(|e| format!("Restore notice row failed: {}", e))?;
@@ -1610,8 +1633,8 @@ impl StoreDb {
         if include_meter_readings {
             for mr in &snapshot.meter_readings {
                 tx.execute(
-                    "INSERT INTO meter_readings (id, start_date, end_date, meter_start, meter_end, kwh, note, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    "INSERT INTO meter_readings (id, start_date, end_date, meter_start, meter_end, kwh, rice_kg, note, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
                     params![
                         mr.id,
                         mr.start_date,
@@ -1619,6 +1642,7 @@ impl StoreDb {
                         mr.meter_start.map(validation::round_kg),
                         mr.meter_end.map(validation::round_kg),
                         validation::round_kg(mr.kwh),
+                        mr.rice_kg.map(validation::round_kg),
                         mr.note,
                         mr.updated_at
                     ],
@@ -1651,7 +1675,7 @@ impl StoreDb {
         let mut stmt = self
             .conn
             .prepare(
-                "SELECT id, title, note, priority, status, created_by, created_at, updated_at, resolved_by, resolved_at
+                "SELECT id, title, note, priority, status, created_by, created_at, updated_at, resolved_by, resolved_at, resolved_note
                  FROM notices
                  ORDER BY CASE status WHEN 'OPEN' THEN 0 ELSE 1 END,
                           CASE priority WHEN 'URGENT' THEN 0 ELSE 1 END,
@@ -1672,8 +1696,8 @@ impl StoreDb {
     pub fn upsert_notice(&mut self, n: &StoreNotice) -> Result<(), String> {
         self.conn
             .execute(
-                "INSERT INTO notices (id, title, note, priority, status, created_by, created_at, updated_at, resolved_by, resolved_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                "INSERT INTO notices (id, title, note, priority, status, created_by, created_at, updated_at, resolved_by, resolved_at, resolved_note)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
                  ON CONFLICT(id) DO UPDATE SET
                     title = excluded.title,
                     note = excluded.note,
@@ -1683,7 +1707,8 @@ impl StoreDb {
                     created_at = excluded.created_at,
                     updated_at = excluded.updated_at,
                     resolved_by = excluded.resolved_by,
-                    resolved_at = excluded.resolved_at",
+                    resolved_at = excluded.resolved_at,
+                    resolved_note = excluded.resolved_note",
                 params![
                     n.id,
                     n.title,
@@ -1694,7 +1719,8 @@ impl StoreDb {
                     n.created_at,
                     n.updated_at,
                     n.resolved_by,
-                    n.resolved_at
+                    n.resolved_at,
+                    n.resolved_note
                 ],
             )
             .map_err(|e| format!("Upsert notice failed: {}", e))?;
@@ -1712,7 +1738,7 @@ impl StoreDb {
         let mut stmt = self
             .conn
             .prepare(
-                "SELECT id, start_date, end_date, meter_start, meter_end, kwh, note, updated_at
+                "SELECT id, start_date, end_date, meter_start, meter_end, kwh, rice_kg, note, updated_at
                  FROM meter_readings ORDER BY start_date ASC, updated_at ASC, id ASC",
             )
             .map_err(|e| format!("Prepare standalone meter_readings failed: {}", e))?;
@@ -1741,6 +1767,7 @@ impl StoreDb {
                         meter_start: m.meter_start,
                         meter_end: m.meter_end,
                         kwh: validation::round_kg(u),
+                        rice_kg: m.rice_kg.map(validation::round_kg),
                         note: m.variety.clone(),
                         updated_at: m.id,
                     });
@@ -1759,6 +1786,7 @@ impl StoreDb {
                     meter_start: mr.meter_start,
                     meter_end: mr.meter_end,
                     kwh: validation::round_kg(mr.kwh),
+                    rice_kg: mr.rice_kg.map(validation::round_kg),
                     note: mr.note.clone(),
                     updated_at: mr.updated_at,
                 });
@@ -1778,14 +1806,15 @@ impl StoreDb {
     pub fn upsert_meter_reading(&mut self, mr: &MeterReading) -> Result<(), String> {
         self.conn
             .execute(
-                "INSERT INTO meter_readings (id, start_date, end_date, meter_start, meter_end, kwh, note, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                "INSERT INTO meter_readings (id, start_date, end_date, meter_start, meter_end, kwh, rice_kg, note, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
                  ON CONFLICT(id) DO UPDATE SET
                     start_date = excluded.start_date,
                     end_date = excluded.end_date,
                     meter_start = excluded.meter_start,
                     meter_end = excluded.meter_end,
                     kwh = excluded.kwh,
+                    rice_kg = excluded.rice_kg,
                     note = excluded.note,
                     updated_at = excluded.updated_at",
                 params![
@@ -1795,6 +1824,7 @@ impl StoreDb {
                     mr.meter_start.map(validation::round_kg),
                     mr.meter_end.map(validation::round_kg),
                     validation::round_kg(mr.kwh),
+                    mr.rice_kg.map(validation::round_kg),
                     mr.note,
                     mr.updated_at
                 ],
@@ -1819,7 +1849,7 @@ impl StoreDb {
         let mut stmt = self
             .conn
             .prepare(
-                "SELECT id, start_date, end_date, meter_start, meter_end, kwh, note, updated_at
+                "SELECT id, start_date, end_date, meter_start, meter_end, kwh, rice_kg, note, updated_at
                  FROM meter_readings ORDER BY id ASC",
             )
             .map_err(|e| format!("Prepare meter_readings compare failed: {}", e))?;
@@ -1842,8 +1872,8 @@ impl StoreDb {
             .map_err(|e| format!("Clear meter_readings failed: {}", e))?;
         for mr in &sorted_new {
             tx.execute(
-                "INSERT INTO meter_readings (id, start_date, end_date, meter_start, meter_end, kwh, note, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                "INSERT INTO meter_readings (id, start_date, end_date, meter_start, meter_end, kwh, rice_kg, note, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
                 params![
                     mr.id,
                     mr.start_date,
@@ -1851,6 +1881,7 @@ impl StoreDb {
                     mr.meter_start.map(validation::round_kg),
                     mr.meter_end.map(validation::round_kg),
                     validation::round_kg(mr.kwh),
+                    mr.rice_kg.map(validation::round_kg),
                     mr.note,
                     mr.updated_at
                 ],
@@ -1870,8 +1901,9 @@ impl StoreDb {
             meter_start: row.get(3)?,
             meter_end: row.get(4)?,
             kwh: row.get(5)?,
-            note: row.get(6)?,
-            updated_at: row.get(7)?,
+            rice_kg: row.get(6)?,
+            note: row.get(7)?,
+            updated_at: row.get(8)?,
         })
     }
 
@@ -2004,7 +2036,7 @@ impl StoreDb {
         let mut stmt = self
             .conn
             .prepare(
-                "SELECT id, title, note, priority, status, created_by, created_at, updated_at, resolved_by, resolved_at
+                "SELECT id, title, note, priority, status, created_by, created_at, updated_at, resolved_by, resolved_at, resolved_note
                  FROM notices ORDER BY id ASC",
             )
             .map_err(|e| format!("Prepare notices compare failed: {}", e))?;
@@ -2027,8 +2059,8 @@ impl StoreDb {
             .map_err(|e| format!("Clear notices failed: {}", e))?;
         for n in &sorted_new {
             tx.execute(
-                "INSERT INTO notices (id, title, note, priority, status, created_by, created_at, updated_at, resolved_by, resolved_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                "INSERT INTO notices (id, title, note, priority, status, created_by, created_at, updated_at, resolved_by, resolved_at, resolved_note)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
                 params![
                     n.id,
                     n.title,
@@ -2039,7 +2071,8 @@ impl StoreDb {
                     n.created_at,
                     n.updated_at,
                     n.resolved_by,
-                    n.resolved_at
+                    n.resolved_at,
+                    n.resolved_note
                 ],
             )
             .map_err(|e| format!("Insert synced notice failed: {}", e))?;
@@ -2062,6 +2095,7 @@ impl StoreDb {
             updated_at: row.get(7)?,
             resolved_by: row.get(8)?,
             resolved_at: row.get(9)?,
+            resolved_note: row.get(10)?,
         })
     }
 
@@ -2273,6 +2307,7 @@ mod tests {
             updated_at: 100,
             resolved_by: None,
             resolved_at: None,
+            resolved_note: None,
         };
         let n_urgent = StoreNotice {
             id: "n_2".to_string(),
@@ -2285,6 +2320,7 @@ mod tests {
             updated_at: 90,
             resolved_by: None,
             resolved_at: None,
+            resolved_note: None,
         };
         let n_done = StoreNotice {
             id: "n_3".to_string(),
@@ -2297,6 +2333,7 @@ mod tests {
             updated_at: 200,
             resolved_by: Some("b@temple.org".to_string()),
             resolved_at: Some(200),
+            resolved_note: Some("Placed 2 spools in cupboard".to_string()),
         };
         db.upsert_notice(&n_normal).unwrap();
         db.upsert_notice(&n_done).unwrap();
@@ -2307,14 +2344,22 @@ mod tests {
         assert_eq!(list[0].id, "n_2"); // OPEN + URGENT first
         assert_eq!(list[1].id, "n_1"); // OPEN + NORMAL second
         assert_eq!(list[2].id, "n_3"); // FULFILLED last
+        assert_eq!(list[2].resolved_note.as_deref(), Some("Placed 2 spools in cupboard"));
 
-        // Backup v4 includes notices
+        // Backup v8 includes notices + resolved_note
         let snap = db.export_snapshot().unwrap();
         assert_eq!(snap.notices.len(), 3);
         let encoded = backup::encode_snapshot(&snap);
         let decoded = backup::decode_and_validate(&encoded).unwrap();
         assert!(decoded.includes_notices);
         assert_eq!(decoded.notices.len(), 3);
+        assert_eq!(
+            decoded.notices.iter().find(|n| n.id == "n_3").and_then(|n| n.resolved_note.as_deref()),
+            Some("Placed 2 spools in cupboard")
+        );
+        // Tampering with resolved_note must fail checksum check
+        let tampered = encoded.replace("Placed 2 spools in cupboard", "Tampered note");
+        assert!(backup::decode_and_validate(&tampered).is_err());
 
         // Idempotent cloud replace
         assert!(!db.replace_notices_from_cloud(&[n_normal.clone(), n_urgent.clone(), n_done.clone()]).unwrap());
@@ -2428,7 +2473,7 @@ mod tests {
         assert_eq!(readings[1].date.as_deref(), Some("2026-12-10"));
         assert_eq!(readings[1].units_used(), Some(145.5));
 
-        // Standalone meter reading merges chronologically and roundtrips through backup v5
+        // Standalone meter reading merges chronologically and roundtrips through backup v7
         let mr = MeterReading {
             id: "mr_1".to_string(),
             start_date: "2026-12-07".to_string(),
@@ -2436,6 +2481,7 @@ mod tests {
             meter_start: Some(1150.0),
             meter_end: Some(1200.0),
             kwh: 50.0,
+            rice_kg: Some(320.5),
             note: Some("Manual check".to_string()),
             updated_at: 1000,
         };
@@ -2444,6 +2490,7 @@ mod tests {
         assert_eq!(all.len(), 3);
         assert_eq!(all[0].start_date.as_deref(), Some("2026-12-01"));
         assert_eq!(all[1].start_date.as_deref(), Some("2026-12-07"));
+        assert_eq!(all[1].rice_kg, Some(320.5));
         assert!(!all[1].is_from_milling);
         assert_eq!(all[2].start_date.as_deref(), Some("2026-12-10"));
 
@@ -2453,6 +2500,7 @@ mod tests {
         assert!(decoded.includes_meter_readings);
         assert_eq!(decoded.meter_readings.len(), 1);
         assert_eq!(decoded.meter_readings[0].kwh, 50.0);
+        assert_eq!(decoded.meter_readings[0].rice_kg, Some(320.5));
 
         assert!(!db.replace_meter_readings_from_cloud(&[mr]).unwrap());
         db.delete_meter_reading("mr_1").unwrap();

@@ -221,7 +221,8 @@ data class StoreNotice(
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
     val resolvedBy: String? = null,
-    val resolvedAt: Long? = null
+    val resolvedAt: Long? = null,
+    val resolvedNote: String? = null
 )
 
 /**
@@ -235,6 +236,7 @@ data class MeterReading(
     val meterStart: Double? = null,
     val meterEnd: Double? = null,
     val kwh: Double,
+    val riceKg: Double? = null,
     val note: String? = null,
     val updatedAt: Long = 0L
 )
@@ -253,6 +255,7 @@ data class KwhDisplayReading(
     val meterStart: Double?,
     val meterEnd: Double?,
     val kwh: Double,
+    val riceKg: Double? = null,
     val note: String? = null,
     val updatedAt: Long = 0L
 )

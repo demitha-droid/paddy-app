@@ -206,8 +206,44 @@ pub fn dash_open_out(lang: Lang) -> &'static str {
 
 pub fn dash_service_title(lang: Lang) -> &'static str {
     match lang {
-        Lang::En => "Machine Service Meter",
-        Lang::Si => "යන්ත්‍ර සේවා මීටරය",
+        Lang::En => "Service Meter",
+        Lang::Si => "සේවා මීටරය",
+    }
+}
+
+pub fn dash_service_left_short(lang: Lang, rem: &str) -> String {
+    match lang {
+        Lang::En => format!("{} kg left", rem),
+        Lang::Si => format!("තව {} kg", rem),
+    }
+}
+
+pub fn dash_service_soon_short(lang: Lang, rem: &str) -> String {
+    match lang {
+        Lang::En => format!("Soon! {} kg left", rem),
+        Lang::Si => format!("ළඟයි! {} kg", rem),
+    }
+}
+
+pub fn dash_service_due_short(lang: Lang, over: &str) -> String {
+    match lang {
+        Lang::En => format!("Due! +{} kg", over),
+        Lang::Si => format!("සේවාව! +{} kg", over),
+    }
+}
+
+pub fn dash_kwh_empty_short(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "No readings",
+        Lang::Si => "කියවීම් නැත",
+    }
+}
+
+pub fn dash_kwh_readings_count(lang: Lang, count: usize) -> String {
+    match (lang, count) {
+        (Lang::En, 1) => "1 reading".to_string(),
+        (Lang::En, n) => format!("{} readings", n),
+        (Lang::Si, n) => format!("කියවීම් {}", n),
     }
 }
 
@@ -315,6 +351,34 @@ pub fn meter_label_end_reading(lang: Lang) -> &'static str {
     }
 }
 
+pub fn meter_label_rice_kg(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Rice Milled (kg, optional)",
+        Lang::Si => "කෙටූ සහල් (kg, විකල්ප)",
+    }
+}
+
+pub fn meter_hint_rice_kg(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "e.g. 250 (optional)",
+        Lang::Si => "උදා: 250 (විකල්ප)",
+    }
+}
+
+pub fn meter_rice_kg_fmt(lang: Lang, kg: &str) -> String {
+    match lang {
+        Lang::En => format!("Rice milled: {} kg", kg),
+        Lang::Si => format!("කෙටූ සහල්: {} kg", kg),
+    }
+}
+
+pub fn meter_err_rice_kg(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Enter a valid rice quantity (0–1,000,000 kg).",
+        Lang::Si => "නිවැරදි සහල් ප්‍රමාණයක් ඇතුළත් කරන්න (0–1,000,000 kg).",
+    }
+}
+
 pub fn meter_badge_milling(lang: Lang) -> &'static str {
     match lang {
         Lang::En => "Milling",
@@ -387,7 +451,7 @@ pub fn meter_toast_deleted(lang: Lang) -> &'static str {
 
 pub fn aramaya_meter_title(lang: Lang) -> &'static str {
     match lang {
-        Lang::En => "Aramaya Rice Need",
+        Lang::En => "Aramaya Rice Needs",
         Lang::Si => "ආරාමයට අවශ්‍ය සහල්",
     }
 }
@@ -527,7 +591,7 @@ pub fn aramaya_hint_note(lang: Lang) -> &'static str {
 
 pub fn aramaya_default_entry(lang: Lang) -> &'static str {
     match lang {
-        Lang::En => "Aramaya Rice Need",
+        Lang::En => "Aramaya Rice Needs",
         Lang::Si => "ආරාමයට අවශ්‍ය සහල්",
     }
 }
@@ -1323,7 +1387,7 @@ pub fn err_not_found(lang: Lang) -> &'static str {
 pub fn editor_login_btn(lang: Lang) -> &'static str {
     match lang {
         Lang::En => "Editor Login",
-        Lang::Si => "සංස්කාරක පිවිසුම",
+        Lang::Si => "පිවිසුම",
     }
 }
 
@@ -1365,7 +1429,7 @@ pub fn settings_editor_desc_unlocked(lang: Lang, email: &str) -> String {
 pub fn dialog_editor_login_title(lang: Lang) -> &'static str {
     match lang {
         Lang::En => "Editor Login",
-        Lang::Si => "සංස්කාරක පිවිසුම",
+        Lang::Si => "පිවිසුම",
     }
 }
 
@@ -1935,6 +1999,48 @@ pub fn notices_toast_updated(lang: Lang) -> &'static str {
     match lang {
         Lang::En => "Store need updated.",
         Lang::Si => "දැනුම්දීම යාවත්කාලීන කරන ලදී.",
+    }
+}
+
+pub fn notices_dialog_fulfill_title(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Mark as Fulfilled",
+        Lang::Si => "ලැබුණු ලෙස සලකුණු කරන්න",
+    }
+}
+
+pub fn notices_field_fulfill_note(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Fulfillment message (optional)",
+        Lang::Si => "ලැබුණු විස්තර / පණිවිඩය (විකල්ප)",
+    }
+}
+
+pub fn notices_hint_fulfill_note(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "e.g. Bought 2 boxes, placed in cupboard",
+        Lang::Si => "උදා: පෙට්ටි 2ක් ගෙනත් කබඩ් එකේ තැබුවා",
+    }
+}
+
+pub fn notices_label_fulfill_note(lang: Lang, msg: &str) -> String {
+    match lang {
+        Lang::En => format!("Fulfilled note: {}", msg),
+        Lang::Si => format!("ලැබුණු පණිවිඩය: {}", msg),
+    }
+}
+
+pub fn notices_err_fulfill_note_len(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Message must be 500 characters or fewer.",
+        Lang::Si => "පණිවිඩය අක්ෂර 500ට අඩුවෙන් ඇතුළත් කරන්න.",
+    }
+}
+
+pub fn notices_toast_fulfilled(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Request marked as fulfilled.",
+        Lang::Si => "ඉල්ලීම ලැබුණු ලෙස සලකුණු කරන ලදී.",
     }
 }
 

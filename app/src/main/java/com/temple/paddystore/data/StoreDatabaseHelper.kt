@@ -107,6 +107,12 @@ class StoreDatabaseHelper(context: Context) : SQLiteOpenHelper(
             createAramayaNeedsTable(db)
             createIndexes(db)
         }
+        if (oldVersion < 7) {
+            db.execSQL("ALTER TABLE meter_readings ADD COLUMN rice_kg REAL")
+        }
+        if (oldVersion < 8) {
+            db.execSQL("ALTER TABLE notices ADD COLUMN resolved_note TEXT")
+        }
     }
 
     private fun createAramayaNeedsTable(db: SQLiteDatabase) {
@@ -133,6 +139,7 @@ class StoreDatabaseHelper(context: Context) : SQLiteOpenHelper(
                 meter_start REAL,
                 meter_end REAL,
                 kwh REAL NOT NULL,
+                rice_kg REAL,
                 note TEXT,
                 updated_at INTEGER NOT NULL DEFAULT 0
             )
@@ -153,7 +160,8 @@ class StoreDatabaseHelper(context: Context) : SQLiteOpenHelper(
                 created_at INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL,
                 resolved_by TEXT,
-                resolved_at INTEGER
+                resolved_at INTEGER,
+                resolved_note TEXT
             )
             """.trimIndent()
         )
@@ -212,6 +220,6 @@ class StoreDatabaseHelper(context: Context) : SQLiteOpenHelper(
 
     companion object {
         const val DB_NAME = "paddy_store.db"
-        const val DB_VERSION = 6
+        const val DB_VERSION = 8
     }
 }

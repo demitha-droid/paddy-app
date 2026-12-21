@@ -11,7 +11,7 @@ use std::fs;
 use std::path::Path;
 
 pub const APP_ID: &str = "PaddyStore";
-pub const FORMAT_VERSION: i64 = 6;
+pub const FORMAT_VERSION: i64 = 8;
 pub const MAX_BACKUP_BYTES: usize = 16 * 1024 * 1024;
 
 fn fmt_java_double(v: f64) -> String {
@@ -139,7 +139,7 @@ pub fn compute_checksum(
     if version >= 4 {
         for n in notices {
             sb.push_str(&format!(
-                "N|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}\n",
+                "N|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
                 escape_field(Some(&n.id)),
                 escape_field(Some(&n.title)),
                 escape_field(n.note.as_deref()),
@@ -151,12 +151,17 @@ pub fn compute_checksum(
                 escape_field(n.resolved_by.as_deref()),
                 fmt_opt_i64(n.resolved_at)
             ));
+            if version >= 8 {
+                sb.push('|');
+                sb.push_str(&escape_field(n.resolved_note.as_deref()));
+            }
+            sb.push('\n');
         }
     }
     if version >= 5 {
         for mr in meter_readings {
             sb.push_str(&format!(
-                "K|{}|{}|{}|{}|{}|{}|{}|{}\n",
+                "K|{}|{}|{}|{}|{}|{}|{}|{}",
                 escape_field(Some(&mr.id)),
                 escape_field(Some(&mr.start_date)),
                 escape_field(mr.end_date.as_deref()),
@@ -166,6 +171,11 @@ pub fn compute_checksum(
                 escape_field(mr.note.as_deref()),
                 mr.updated_at
             ));
+            if version >= 7 {
+                sb.push('|');
+                sb.push_str(&fmt_opt_double(mr.rice_kg));
+            }
+            sb.push('\n');
         }
     }
     if version >= 6 {
@@ -260,7 +270,8 @@ pub fn encode_snapshot(snapshot: &BackupSnapshot) -> String {
                 "created_at": n.created_at,
                 "updated_at": n.updated_at,
                 "resolved_by": n.resolved_by,
-                "resolved_at": n.resolved_at
+                "resolved_at": n.resolved_at,
+                "resolved_note": n.resolved_note
             })
         })
         .collect();
@@ -275,6 +286,7 @@ pub fn encode_snapshot(snapshot: &BackupSnapshot) -> String {
                 "meter_start": mr.meter_start.map(validation::round_kg),
                 "meter_end": mr.meter_end.map(validation::round_kg),
                 "kwh": validation::round_kg(mr.kwh),
+                "rice_kg": mr.rice_kg.map(validation::round_kg),
                 "note": mr.note,
                 "updated_at": mr.updated_at
             })
@@ -329,7 +341,7 @@ pub fn decode_and_validate(raw_json: &str) -> Result<BackupSnapshot, String> {
         .get("version")
         .and_then(|v| v.as_i64())
         .ok_or_else(|| "Unsupported backup version (-1).".to_string())?;
-    if version != 1 && version != 2 && version != 3 && version != 4 && version != 5 && version != FORMAT_VERSION {
+    if version != 1 && version != 2 && version != 3 && version != 4 && version != 5 && version != 6 && version != 7 && version != FORMAT_VERSION {
         return Err(format!("Unsupported backup version ({}).", version));
     }
 
@@ -420,6 +432,17 @@ pub fn decode_and_validate(raw_json: &str) -> Result<BackupSnapshot, String> {
                         .ok_or_else(|| format!("Invalid notice resolved_at at row {}.", i))?,
                 ),
             };
+            let resolved_note = if version >= 8 {
+                let rn = opt_nullable_string(obj, "resolved_note");
+                if let Some(ref text) = rn {
+                    if text.chars().count() > 500 {
+                        return Err(format!("Notice resolved_note too long at row {}.", i));
+                    }
+                }
+                rn
+            } else {
+                None
+            };
             notices.push(StoreNotice {
                 id,
                 title,
@@ -435,6 +458,7 @@ pub fn decode_and_validate(raw_json: &str) -> Result<BackupSnapshot, String> {
                 updated_at,
                 resolved_by: opt_nullable_string(obj, "resolved_by"),
                 resolved_at,
+                resolved_note,
             });
         }
         notices.sort_by(|a, b| a.id.cmp(&b.id));
@@ -475,6 +499,17 @@ pub fn decode_and_validate(raw_json: &str) -> Result<BackupSnapshot, String> {
             if kwh <= 0.0 || kwh > MAX_KWH {
                 return Err(format!("Invalid meter reading kwh value at row {}.", i));
             }
+            let rice_kg = if version >= 7 {
+                match opt_finite_f64(obj, "rice_kg") {
+                    Some(v) if v < 0.0 || v > MAX_KG => {
+                        return Err(format!("Invalid meter reading rice_kg value at row {}.", i));
+                    }
+                    Some(v) => Some(validation::round_kg(v)),
+                    None => None,
+                }
+            } else {
+                None
+            };
             let note = opt_nullable_string(obj, "note");
             if let Some(ref nt) = note {
                 if nt.chars().count() > 300 {
@@ -489,6 +524,7 @@ pub fn decode_and_validate(raw_json: &str) -> Result<BackupSnapshot, String> {
                 meter_start,
                 meter_end,
                 kwh: validation::round_kg(kwh),
+                rice_kg,
                 note,
                 updated_at,
             });
@@ -1165,6 +1201,7 @@ mod tests {
                 updated_at: 1766220000000,
                 resolved_by: None,
                 resolved_at: None,
+                resolved_note: None,
             }],
             includes_notices: true,
             meter_readings: Vec::new(),

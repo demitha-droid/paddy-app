@@ -65,11 +65,17 @@
     <string name="dash_correct_short">Correct</string>
     <string name="dash_action_open_rice">Add / Issue →</string>
     <string name="dash_action_open_out">Issue →</string>
-    <string name="dash_service_title">Machine Service Meter</string>
+    <string name="dash_service_title">Service Meter</string>
     <string name="dash_service_ratio_fmt">%1$s / %2$s kg</string>
     <string name="dash_service_remaining_fmt">%1$s kg left until service (%2$s%%)</string>
     <string name="dash_service_soon_fmt">Service soon! %1$s kg left (%2$s%%)</string>
     <string name="dash_service_due_fmt">Service due! 15,000 kg reached (+%1$s kg over)</string>
+    <string name="dash_service_left_short_fmt">%1$s kg left</string>
+    <string name="dash_service_soon_short_fmt">Soon! %1$s kg left</string>
+    <string name="dash_service_due_short_fmt">Due! +%1$s kg</string>
+    <string name="dash_kwh_empty_short">No readings</string>
+    <string name="dash_kwh_reading_one">1 reading</string>
+    <string name="dash_kwh_readings_count_fmt">%1$s readings</string>
     <string name="dash_kwh_title">kWh Meter</string>
     <string name="dash_kwh_total_fmt">Total: %1$s kWh</string>
     <string name="dash_kwh_latest_fmt">Latest: %1$s kWh · %2$s</string>
@@ -89,6 +95,10 @@
     <string name="meter_label_kwh">kWh Used (or enter start/end below)</string>
     <string name="meter_label_start_reading">Meter Start (optional)</string>
     <string name="meter_label_end_reading">Meter End (optional)</string>
+    <string name="meter_label_rice_kg">Rice Milled (kg, optional)</string>
+    <string name="meter_hint_rice_kg">e.g. 250 (optional)</string>
+    <string name="meter_rice_kg_fmt">Rice milled: %1$s kg</string>
+    <string name="meter_err_rice_kg">Enter a valid rice quantity (0–1,000,000 kg).</string>
     <string name="meter_badge_milling">Milling</string>
     <string name="meter_badge_manual">Manual</string>
     <string name="meter_btn_pick_date">Pick</string>
@@ -102,7 +112,7 @@
     <string name="meter_toast_deleted">Meter reading deleted.</string>
     <string name="meter_delete_title">Delete Meter Reading</string>
     <string name="meter_delete_msg">Remove this manual meter reading?</string>
-    <string name="aramaya_meter_title">Aramaya Rice Need</string>
+    <string name="aramaya_meter_title">Aramaya Rice Needs</string>
     <string name="aramaya_no_target">No target set · Tap to add rice needed</string>
     <string name="aramaya_badge_left_fmt">%1$s left</string>
     <string name="aramaya_badge_surplus_fmt">+%1$s surplus</string>
@@ -124,7 +134,7 @@
     <string name="aramaya_label_qty_fmt">Rice Quantity (%1$s)</string>
     <string name="aramaya_label_date_optional">Date (optional)</string>
     <string name="aramaya_hint_note">e.g. Monthly alms, Katina (optional)</string>
-    <string name="aramaya_default_entry_label">Aramaya Rice Need</string>
+    <string name="aramaya_default_entry_label">Aramaya Rice Needs</string>
     <string name="aramaya_empty_list">No rice-needed entries yet.</string>
     <string name="aramaya_err_qty">Enter a valid positive rice quantity.</string>
     <string name="aramaya_toast_saved">Aramaya rice need saved.</string>
@@ -536,6 +546,12 @@
     <string name="notices_err_title_len">Message must be 120 characters or fewer.</string>
     <string name="notices_toast_posted">Store need posted.</string>
     <string name="notices_toast_updated">Store need updated.</string>
+    <string name="notices_dialog_fulfill_title">Mark as Fulfilled</string>
+    <string name="notices_field_fulfill_note">Fulfillment message (optional)</string>
+    <string name="notices_hint_fulfill_note">e.g. Bought 2 boxes, placed in cupboard</string>
+    <string name="notices_label_fulfill_note">Fulfilled note: %1$s</string>
+    <string name="notices_err_fulfill_note_len">Message must be 500 characters or fewer.</string>
+    <string name="notices_toast_fulfilled">Request marked as fulfilled.</string>
     <string name="notices_banner_more">+%1$d more</string>
     <string name="notices_bell_desc">Store needs notifications</string>
 </resources>

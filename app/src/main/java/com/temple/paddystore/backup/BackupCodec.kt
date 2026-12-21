@@ -29,7 +29,7 @@ import kotlin.math.abs
  */
 object BackupCodec {
     private const val APP_ID = "PaddyStore"
-    private const val FORMAT_VERSION = 6
+    private const val FORMAT_VERSION = 8
     const val MAX_BACKUP_BYTES = 16 * 1024 * 1024
 
     fun encode(snapshot: BackupSnapshot): String {
@@ -112,6 +112,7 @@ object BackupCodec {
                     put("updated_at", n.updatedAt)
                     put("resolved_by", n.resolvedBy ?: JSONObject.NULL)
                     put("resolved_at", n.resolvedAt ?: JSONObject.NULL)
+                    put("resolved_note", n.resolvedNote ?: JSONObject.NULL)
                 }
             )
         }
@@ -127,6 +128,7 @@ object BackupCodec {
                     put("meter_start", mr.meterStart?.let { Validation.roundKg(it) } ?: JSONObject.NULL)
                     put("meter_end", mr.meterEnd?.let { Validation.roundKg(it) } ?: JSONObject.NULL)
                     put("kwh", Validation.roundKg(mr.kwh))
+                    put("rice_kg", mr.riceKg?.let { Validation.roundKg(it) } ?: JSONObject.NULL)
                     put("note", mr.note ?: JSONObject.NULL)
                     put("updated_at", mr.updatedAt)
                 }
@@ -169,7 +171,7 @@ object BackupCodec {
             return OpResult.Error("Invalid backup file: not a Paddy Store backup.")
         }
         val version = root.optInt("version", -1)
-        if (version != 1 && version != 2 && version != 3 && version != 4 && version != 5 && version != FORMAT_VERSION) {
+        if (version != 1 && version != 2 && version != 3 && version != 4 && version != 5 && version != 6 && version != 7 && version != FORMAT_VERSION) {
             return OpResult.Error("Unsupported backup version ($version).")
         }
 
@@ -246,6 +248,15 @@ object BackupCodec {
                 val resolvedAt = if (!obj.has("resolved_at") || obj.isNull("resolved_at")) null
                 else optStrictLong(obj, "resolved_at")
                     ?: return OpResult.Error("Invalid notice resolved_at at row $i.")
+                val resolvedNote = if (version >= 8) {
+                    optNullableString(obj, "resolved_note")?.also {
+                        if (it.length > 500) {
+                            return OpResult.Error("Notice resolved_note too long at row $i.")
+                        }
+                    }
+                } else {
+                    null
+                }
                 noticesList.add(
                     StoreNotice(
                         id = id,
@@ -257,7 +268,8 @@ object BackupCodec {
                         createdAt = createdAt,
                         updatedAt = updatedAt,
                         resolvedBy = optNullableString(obj, "resolved_by"),
-                        resolvedAt = resolvedAt
+                        resolvedAt = resolvedAt,
+                        resolvedNote = resolvedNote
                     )
                 )
             }
@@ -295,6 +307,15 @@ object BackupCodec {
                 if (kwh <= 0.0 || kwh > Validation.MAX_KWH) {
                     return OpResult.Error("Invalid meter reading kwh value at row $i.")
                 }
+                val riceKg = if (version >= 7) {
+                    optFiniteDouble(obj, "rice_kg")?.also {
+                        if (it < 0.0 || it > Validation.MAX_KG) {
+                            return OpResult.Error("Invalid meter reading rice_kg value at row $i.")
+                        }
+                    }?.let { Validation.roundKg(it) }
+                } else {
+                    null
+                }
                 val note = optNullableString(obj, "note")
                 if (note != null && note.length > 300) {
                     return OpResult.Error("Meter reading note too long at row $i.")
@@ -308,6 +329,7 @@ object BackupCodec {
                         meterStart = meterStart,
                         meterEnd = meterEnd,
                         kwh = Validation.roundKg(kwh),
+                        riceKg = riceKg,
                         note = note,
                         updatedAt = updatedAt
                     )
@@ -750,7 +772,10 @@ object BackupCodec {
                     .append(n.updatedAt).append('|')
                     .append(escapeField(n.resolvedBy)).append('|')
                     .append(n.resolvedAt?.toString() ?: "~")
-                    .append('\n')
+                if (version >= 8) {
+                    sb.append('|').append(escapeField(n.resolvedNote))
+                }
+                sb.append('\n')
             }
         }
         if (version >= 5) {
@@ -764,7 +789,10 @@ object BackupCodec {
                     .append(Validation.roundKg(mr.kwh).toString()).append('|')
                     .append(escapeField(mr.note)).append('|')
                     .append(mr.updatedAt)
-                    .append('\n')
+                if (version >= 7) {
+                    sb.append('|').append(mr.riceKg?.let { Validation.roundKg(it).toString() } ?: "~")
+                }
+                sb.append('\n')
             }
         }
         if (version >= 6) {

@@ -997,6 +997,9 @@ fn parse_fs_meter_reading(doc: &Value) -> Option<MeterReading> {
         meter_start: read_fs_opt_double(fields, "meterStart"),
         meter_end: read_fs_opt_double(fields, "meterEnd"),
         kwh: crate::validation::round_kg(kwh),
+        rice_kg: read_fs_opt_double(fields, "riceKg")
+            .filter(|&v| v.is_finite() && v >= 0.0)
+            .map(crate::validation::round_kg),
         note: read_fs_str(fields, "note"),
         updated_at: read_fs_int(fields, "updatedAt").unwrap_or(0),
     })
@@ -1038,6 +1041,13 @@ fn push_meter_reading_commit(
             },
         );
         f.insert("kwh".into(), fs_double(crate::validation::round_kg(mr.kwh)));
+        f.insert(
+            "riceKg".into(),
+            match mr.rice_kg {
+                Some(v) => fs_double(crate::validation::round_kg(v)),
+                None => json!({ "nullValue": Value::Null }),
+            },
+        );
         f.insert("note".into(), fs_opt_str(mr.note.as_deref()));
         f.insert("updatedAt".into(), fs_int(mr.updated_at));
         writes.push(json!({
@@ -1247,6 +1257,7 @@ fn parse_fs_notice(doc: &Value) -> Option<StoreNotice> {
         updated_at: read_fs_int(fields, "updatedAt").unwrap_or(0),
         resolved_by: read_fs_str(fields, "resolvedBy"),
         resolved_at: read_fs_int(fields, "resolvedAt"),
+        resolved_note: read_fs_str(fields, "resolvedNote"),
     })
 }
 
@@ -1278,6 +1289,7 @@ fn push_notice_commit(
         f.insert("updatedAt".into(), fs_int(n.updated_at));
         f.insert("resolvedBy".into(), fs_opt_str(n.resolved_by.as_deref()));
         f.insert("resolvedAt".into(), fs_opt_int(n.resolved_at));
+        f.insert("resolvedNote".into(), fs_opt_str(n.resolved_note.as_deref()));
         writes.push(json!({
             "update": {
                 "name": format!("{}/notices/{}", db_prefix, n.id),

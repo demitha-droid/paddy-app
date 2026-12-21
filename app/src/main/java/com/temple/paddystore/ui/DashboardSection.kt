@@ -1,24 +1,24 @@
 package com.temple.paddystore.ui
 
 import android.app.AlertDialog
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.PorterDuff
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
-import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.LinearLayout
 import android.widget.ProgressBar
-import android.widget.ScrollView
 import android.widget.TextView
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.temple.paddystore.R
 import com.temple.paddystore.data.StoreRepository
 import com.temple.paddystore.model.Commodity
-import com.temple.paddystore.model.KwhDisplayReading
 import com.temple.paddystore.model.NoticePriority
 import com.temple.paddystore.util.Formatters
 import com.temple.paddystore.util.LocaleHelper
@@ -49,8 +49,16 @@ class DashboardSection(
     private val brokenKgText: TextView = rootView.findViewById(R.id.dash_broken_kg)
     private val huskBagsText: TextView = rootView.findViewById(R.id.dash_husk_bags)
 
+    private val kwhCard: View = rootView.findViewById(R.id.dash_kwh_card)
+    private val kwhCountText: TextView = rootView.findViewById(R.id.dash_kwh_count)
+    private val kwhTotalText: TextView = rootView.findViewById(R.id.dash_kwh_total)
+    private val kwhBar: KwhMeterBarView = rootView.findViewById(R.id.dash_kwh_bar)
+    private val kwhLatestDot: View = rootView.findViewById(R.id.dash_kwh_latest_dot)
+    private val kwhLatestText: TextView = rootView.findViewById(R.id.dash_kwh_latest)
+
     private val serviceCard: View = rootView.findViewById(R.id.dash_service_card)
     private val serviceTitle: TextView = rootView.findViewById(R.id.dash_service_title)
+    private val servicePctText: TextView = rootView.findViewById(R.id.dash_service_pct)
     private val serviceRatioText: TextView = rootView.findViewById(R.id.dash_service_ratio)
     private val serviceProgress: ProgressBar = rootView.findViewById(R.id.dash_service_progress)
     private val serviceStatusText: TextView = rootView.findViewById(R.id.dash_service_status)
@@ -65,15 +73,6 @@ class DashboardSection(
     private val btnBrokenCorrect: View = rootView.findViewById(R.id.btn_dash_broken_correct)
     private val btnHuskCorrect: View = rootView.findViewById(R.id.btn_dash_husk_correct)
 
-    private val kwhCard: View = rootView.findViewById(R.id.dash_kwh_card)
-    private val kwhTotalText: TextView = rootView.findViewById(R.id.dash_kwh_total)
-    private val kwhBar: KwhMeterBarView = rootView.findViewById(R.id.dash_kwh_bar)
-    private val kwhLatestDot: View = rootView.findViewById(R.id.dash_kwh_latest_dot)
-    private val kwhLatestText: TextView = rootView.findViewById(R.id.dash_kwh_latest)
-    private val kwhChipsScroll: View = rootView.findViewById(R.id.dash_kwh_chips_scroll)
-    private val kwhChipsContainer: LinearLayout = rootView.findViewById(R.id.dash_kwh_chips)
-    private var lastMeterReadings: List<KwhDisplayReading> = emptyList()
-
     private val aramayaCard: View = rootView.findViewById(R.id.dash_aramaya_card)
     private val aramayaTitle: TextView = rootView.findViewById(R.id.dash_aramaya_title)
     private val aramayaBadge: TextView = rootView.findViewById(R.id.dash_aramaya_badge)
@@ -81,6 +80,8 @@ class DashboardSection(
     private val aramayaStatus: TextView = rootView.findViewById(R.id.dash_aramaya_status)
 
     private var isEditorMode: Boolean = false
+    private var lastFlashedUrgentKey: String? = null
+    private var urgentFlashAnimator: ObjectAnimator? = null
 
     private val historyEmptyText: TextView = rootView.findViewById(R.id.dash_history_empty)
     private val historyRecycler: RecyclerView = rootView.findViewById(R.id.dash_history_recycler)
@@ -152,15 +153,17 @@ class DashboardSection(
 
         val openNotices = repo.getOpenNotices()
         if (openNotices.isEmpty()) {
+            stopUrgentFlash()
+            lastFlashedUrgentKey = null
             noticeBanner.visibility = View.GONE
         } else {
             val top = openNotices.first()
             val isUrgent = top.priority == NoticePriority.URGENT
             val d = context.resources.displayMetrics.density
-            val bPadH = (12 * d).toInt()
-            val bPadV = (8 * d).toInt()
-            val pPadH = (8 * d).toInt()
-            val pPadV = (2 * d).toInt()
+            val bPadH = (11 * d).toInt()
+            val bPadV = (7 * d).toInt()
+            val pPadH = (12 * d).toInt()
+            val pPadV = (6 * d).toInt()
             noticeBanner.setBackgroundResource(
                 if (isUrgent) R.drawable.bg_card_milling else R.drawable.bg_card_broken
             )
@@ -184,6 +187,17 @@ class DashboardSection(
                 noticeMore.visibility = View.GONE
             }
             noticeBanner.visibility = View.VISIBLE
+
+            if (isUrgent) {
+                val urgentKey = "${top.id}:${top.updatedAt}"
+                if (lastFlashedUrgentKey != urgentKey) {
+                    lastFlashedUrgentKey = urgentKey
+                    startUrgentFlash()
+                }
+            } else {
+                stopUrgentFlash()
+                lastFlashedUrgentKey = null
+            }
         }
 
         refreshAramayaMeter()
@@ -206,70 +220,48 @@ class DashboardSection(
             historyRecycler.visibility = View.VISIBLE
         }
 
-        serviceRatioText.text = context.getString(
-            R.string.dash_service_ratio_fmt,
-            Formatters.formatKg(sinceKg),
-            Formatters.formatKg(limitKg)
-        )
-
-        val clampedProgress = sinceKg.coerceIn(0.0, limitKg).toInt()
-        serviceProgress.max = limitKg.toInt()
-        serviceProgress.progress = clampedProgress
-
         val percent = ((sinceKg / limitKg) * 100.0).roundToInt().coerceAtLeast(0)
         val remainingKg = (limitKg - sinceKg).coerceAtLeast(0.0)
         val isDue = sinceKg >= limitKg
         val isSoon = !isDue && sinceKg >= limitKg * 0.85
 
+        val d = context.resources.displayMetrics.density
         val cardBg = when {
             isDue -> R.drawable.bg_card_milling
             isSoon -> R.drawable.bg_card_broken
-            else -> R.drawable.bg_card
+            else -> R.drawable.bg_card_paddy
         }
-        val sd = context.resources.displayMetrics.density
         serviceCard.setBackgroundResource(cardBg)
-        serviceCard.setPadding((11f * sd).toInt(), (7f * sd).toInt(), (11f * sd).toInt(), (7f * sd).toInt())
+        serviceCard.setPadding((10f * d).toInt(), (7f * d).toInt(), (10f * d).toInt(), (7f * d).toInt())
 
-        val barColorAttr = when {
-            isDue -> R.attr.psAccentCrimson
-            isSoon -> R.attr.psAccentOrange
-            else -> R.attr.psAccentGold
-        }
-        tintProgressBar(ThemeHelper.resolveColor(context, barColorAttr))
+        val accentColor = ThemeHelper.resolveColor(
+            context,
+            when {
+                isDue -> R.attr.psAccentCrimson
+                isSoon -> R.attr.psAccentOrange
+                else -> R.attr.psAccentGold
+            }
+        )
+        serviceTitle.setTextColor(accentColor)
+        servicePctText.text = "$percent%"
+        servicePctText.setTextColor(if (isDue || isSoon) accentColor else ThemeHelper.resolveColor(context, R.attr.psTextPrimary))
+        serviceRatioText.text = context.getString(
+            R.string.dash_service_ratio_fmt,
+            Formatters.formatKg(sinceKg),
+            Formatters.formatKg(limitKg)
+        )
+        serviceProgress.max = limitKg.toInt()
+        serviceProgress.progress = sinceKg.coerceIn(0.0, limitKg).toInt()
+        tintSpecificProgressBar(serviceProgress, accentColor)
 
-        when {
-            isDue -> {
-                val overKg = (sinceKg - limitKg).coerceAtLeast(0.0)
-                val dueColor = ThemeHelper.resolveColor(context, R.attr.psTextError)
-                serviceTitle.setTextColor(dueColor)
-                serviceRatioText.setTextColor(dueColor)
-                serviceStatusText.setTextColor(dueColor)
-                serviceStatusText.text = context.getString(
-                    R.string.dash_service_due_fmt,
-                    Formatters.formatKg(overKg)
-                )
-            }
-            isSoon -> {
-                val soonColor = ThemeHelper.resolveColor(context, R.attr.psTextOrange)
-                serviceTitle.setTextColor(soonColor)
-                serviceRatioText.setTextColor(soonColor)
-                serviceStatusText.setTextColor(soonColor)
-                serviceStatusText.text = context.getString(
-                    R.string.dash_service_soon_fmt,
-                    Formatters.formatKg(remainingKg),
-                    percent.toString()
-                )
-            }
-            else -> {
-                serviceTitle.setTextColor(ThemeHelper.resolveColor(context, R.attr.psTextPrimary))
-                serviceRatioText.setTextColor(ThemeHelper.resolveColor(context, R.attr.psTextGold))
-                serviceStatusText.setTextColor(ThemeHelper.resolveColor(context, R.attr.psTextSecondary))
-                serviceStatusText.text = context.getString(
-                    R.string.dash_service_remaining_fmt,
-                    Formatters.formatKg(remainingKg),
-                    percent.toString()
-                )
-            }
+        serviceStatusText.setTextColor(accentColor)
+        serviceStatusText.text = when {
+            isDue -> context.getString(
+                R.string.dash_service_due_short_fmt,
+                Formatters.formatKg((sinceKg - limitKg).coerceAtLeast(0.0))
+            )
+            isSoon -> context.getString(R.string.dash_service_soon_short_fmt, Formatters.formatKg(remainingKg))
+            else -> context.getString(R.string.dash_service_left_short_fmt, Formatters.formatKg(remainingKg))
         }
     }
 
@@ -388,18 +380,22 @@ class DashboardSection(
 
     private fun refreshKwhMeter() {
         val readings = repo.getAllKwhMeterReadings()
-        lastMeterReadings = readings
-        val d = context.resources.displayMetrics.density
+        val secondaryCol = ThemeHelper.resolveColor(context, R.attr.psTextSecondary)
+        val primaryCol = ThemeHelper.resolveColor(context, R.attr.psTextPrimary)
+
+        kwhCountText.text = when (readings.size) {
+            0 -> "0"
+            1 -> context.getString(R.string.dash_kwh_reading_one)
+            else -> context.getString(R.string.dash_kwh_readings_count_fmt, readings.size.toString())
+        }
 
         if (readings.isEmpty()) {
-            kwhTotalText.text = context.getString(R.string.dash_kwh_total_fmt, "0")
-            kwhTotalText.setTextColor(ThemeHelper.resolveColor(context, R.attr.psTextSecondary))
+            kwhTotalText.text = "0 kWh"
+            kwhTotalText.setTextColor(secondaryCol)
             kwhBar.setSegments(emptyList())
             kwhLatestDot.visibility = View.GONE
-            kwhLatestText.text = context.getString(R.string.dash_kwh_empty)
-            kwhLatestText.setTextColor(ThemeHelper.resolveColor(context, R.attr.psTextSecondary))
-            kwhChipsScroll.visibility = View.GONE
-            kwhChipsContainer.removeAllViews()
+            kwhLatestText.text = context.getString(R.string.dash_kwh_empty_short)
+            kwhLatestText.setTextColor(secondaryCol)
             return
         }
 
@@ -413,81 +409,45 @@ class DashboardSection(
             }
         }
         kwhBar.setSegments(segments)
-        kwhTotalText.text = context.getString(R.string.dash_kwh_total_fmt, Formatters.formatKg(total))
-        kwhTotalText.setTextColor(ThemeHelper.resolveColor(context, R.attr.psTextPrimary))
+        kwhTotalText.text = "${Formatters.formatKg(total)} kWh"
+        kwhTotalText.setTextColor(primaryCol)
 
-        val latestIndex = readings.lastIndex
-        val latest = readings[latestIndex]
-        val latestUnits = latest.kwh
-        val latestColor = KwhMeterBarView.colorForIndex(latestIndex)
-        val dotBg = GradientDrawable().apply {
+        val latestIdx = readings.lastIndex
+        val latestUnits = readings[latestIdx].kwh
+        val latestColor = KwhMeterBarView.colorForIndex(latestIdx)
+        kwhLatestDot.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(latestColor)
         }
-        kwhLatestDot.background = dotBg
         kwhLatestDot.visibility = View.VISIBLE
-
-        val rangeLabel = MeterReadingsUi.formatDateRange(latest).takeIf { it != "—" }
-        kwhLatestText.text = if (rangeLabel != null) {
-            context.getString(R.string.dash_kwh_latest_fmt, Formatters.formatKg(latestUnits), rangeLabel)
-        } else {
-            context.getString(R.string.dash_kwh_latest_nodate_fmt, Formatters.formatKg(latestUnits))
-        }
+        kwhLatestText.text = "+${Formatters.formatKg(latestUnits)} kWh"
         kwhLatestText.setTextColor(latestColor)
-
-        kwhChipsContainer.removeAllViews()
-        val startIdx = (readings.size - 8).coerceAtLeast(0)
-        for (i in readings.lastIndex downTo startIdx) {
-            val units = readings[i].kwh
-            if (units <= 0.0) continue
-            val color = KwhMeterBarView.colorForIndex(i)
-            val chip = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = 99f * d
-                    setColor((color and 0x00FFFFFF) or 0x1F000000)
-                    setStroke((1f * d).toInt().coerceAtLeast(1), (color and 0x00FFFFFF) or 0x66000000)
-                }
-                setPadding((7f * d).toInt(), (2f * d).toInt(), (7f * d).toInt(), (2f * d).toInt())
-                val lp = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    marginEnd = (5f * d).toInt()
-                }
-                layoutParams = lp
-            }
-            val dot = View(context).apply {
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(color)
-                }
-                layoutParams = LinearLayout.LayoutParams((7f * d).toInt(), (7f * d).toInt()).apply {
-                    marginEnd = (4f * d).toInt()
-                }
-            }
-            val label = TextView(context).apply {
-                text = "${Formatters.formatKg(units)} kWh"
-                textSize = 10.5f
-                includeFontPadding = false
-                setTextColor(ThemeHelper.resolveColor(context, R.attr.psTextPrimary))
-                setTypeface(typeface, android.graphics.Typeface.BOLD)
-            }
-            chip.addView(dot)
-            chip.addView(label)
-            kwhChipsContainer.addView(chip)
-        }
-        kwhChipsScroll.visibility = if (kwhChipsContainer.childCount > 0) View.VISIBLE else View.GONE
     }
 
-    @Suppress("DEPRECATION")
-    private fun tintProgressBar(color: Int) {
-        val layerDrawable = serviceProgress.progressDrawable?.mutate() as? LayerDrawable ?: return
-        layerDrawable.findDrawableByLayerId(android.R.id.progress)
-            ?.setColorFilter(color, PorterDuff.Mode.SRC_IN)
-        serviceProgress.progressDrawable = layerDrawable
+    private fun startUrgentFlash() {
+        stopUrgentFlash()
+        // 5 full flashes (bright -> dim -> bright x5): repeatCount = 9 in REVERSE mode.
+        urgentFlashAnimator = ObjectAnimator.ofFloat(noticeBanner, View.ALPHA, 1f, 0.25f).apply {
+            duration = 220L
+            repeatCount = 9
+            repeatMode = ValueAnimator.REVERSE
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    noticeBanner.alpha = 1f
+                }
+
+                override fun onAnimationCancel(animation: Animator) {
+                    noticeBanner.alpha = 1f
+                }
+            })
+            start()
+        }
+    }
+
+    private fun stopUrgentFlash() {
+        urgentFlashAnimator?.cancel()
+        urgentFlashAnimator = null
+        noticeBanner.alpha = 1f
     }
 
     companion object {

@@ -102,6 +102,12 @@ struct EditNoticeState {
     error: Option<String>,
 }
 
+struct FulfillNoticeState {
+    notice: StoreNotice,
+    message: String,
+    error: Option<String>,
+}
+
 struct EditMeterReadingState {
     existing: Option<MeterReading>,
     start_date: String,
@@ -109,6 +115,7 @@ struct EditMeterReadingState {
     kwh: String,
     meter_start: String,
     meter_end: String,
+    rice_kg: String,
     note: String,
     error: Option<String>,
 }
@@ -152,6 +159,8 @@ pub struct PaddyStoreApp {
     rice_destinations: Vec<String>,
     donor_names: Vec<String>,
     notices: Vec<StoreNotice>,
+    urgent_flash_key: Option<String>,
+    urgent_flash_start: Option<Instant>,
 
     // Firebase & Editor Mode (starts in View-Only Mode by default)
     firebase: Arc<FirebaseSyncClient>,
@@ -172,6 +181,7 @@ pub struct PaddyStoreApp {
     show_notices_modal: bool,
     notices_show_open: bool,
     edit_notice: Option<EditNoticeState>,
+    fulfill_notice: Option<FulfillNoticeState>,
     edit_meter_reading: Option<EditMeterReadingState>,
     show_aramaya_modal: bool,
     edit_aramaya_need: Option<EditAramayaNeedState>,
@@ -270,6 +280,8 @@ impl PaddyStoreApp {
             rice_destinations: Vec::new(),
             donor_names: Vec::new(),
             notices: Vec::new(),
+            urgent_flash_key: None,
+            urgent_flash_start: None,
 
             firebase,
             is_editor: false,
@@ -288,6 +300,7 @@ impl PaddyStoreApp {
             show_notices_modal: false,
             notices_show_open: true,
             edit_notice: None,
+            fulfill_notice: None,
             edit_meter_reading: None,
             show_aramaya_modal: false,
             edit_aramaya_need: None,
@@ -1182,6 +1195,7 @@ impl eframe::App for PaddyStoreApp {
         self.draw_dropdown_modal(ctx, &p);
         self.draw_notices_modal(ctx, &p);
         self.draw_edit_notice_modal(ctx, &p);
+        self.draw_fulfill_notice_modal(ctx, &p);
         self.draw_edit_meter_reading_modal(ctx, &p);
         self.draw_aramaya_modal(ctx, &p);
         self.draw_edit_aramaya_need_modal(ctx, &p);
@@ -1573,7 +1587,7 @@ impl PaddyStoreApp {
                             );
                         });
                 } else {
-                    let login_w = if lang == Lang::Si { 164.0 } else { 112.0 };
+                    let login_w = 112.0;
                     if styled_btn(
                         ui,
                         i18n::editor_login_btn(lang),
@@ -1629,28 +1643,57 @@ impl PaddyStoreApp {
             } else {
                 p.accent_gold
             };
+
+            let flash_alpha = if is_urgent {
+                let key = format!("{}:{}", top.id, top.updated_at);
+                if self.urgent_flash_key.as_deref() != Some(key.as_str()) {
+                    self.urgent_flash_key = Some(key);
+                    self.urgent_flash_start = Some(Instant::now());
+                }
+                if let Some(started) = self.urgent_flash_start {
+                    let elapsed = started.elapsed().as_secs_f32();
+                    let phase_len = 0.22_f32;
+                    let total_dur = phase_len * 10.0; // 5 full bright->dim->bright flashes
+                    if elapsed < total_dur {
+                        ui.ctx().request_repaint();
+                        let phase = (elapsed / phase_len).floor() as i32;
+                        let frac = (elapsed / phase_len) - phase as f32;
+                        let t = if phase % 2 == 0 { frac } else { 1.0 - frac };
+                        1.0 - 0.72 * t
+                    } else {
+                        1.0
+                    }
+                } else {
+                    1.0
+                }
+            } else {
+                self.urgent_flash_key = None;
+                self.urgent_flash_start = None;
+                1.0
+            };
+
             let banner_resp = Frame::none()
-                .fill(accent.gamma_multiply(0.11))
-                .stroke(Stroke::new(1.2_f32, accent.gamma_multiply(0.65)))
+                .fill(accent.gamma_multiply(0.11 * flash_alpha))
+                .stroke(Stroke::new(1.4_f32, accent.gamma_multiply(0.75 * flash_alpha)))
                 .rounding(Rounding::same(12.0))
-                .inner_margin(Margin::symmetric(14.0, 9.0))
+                .inner_margin(Margin::symmetric(14.0, 11.0))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.horizontal(|ui| {
                         let pill_bg = if is_urgent {
-                            p.accent_crimson
+                            p.accent_crimson.gamma_multiply(flash_alpha)
                         } else {
                             p.pill_bg
                         };
                         let pill_fg = if is_urgent {
-                            Color32::WHITE
+                            Color32::WHITE.gamma_multiply(flash_alpha)
                         } else {
                             p.text_primary
                         };
                         Frame::none()
                             .fill(pill_bg)
                             .rounding(Rounding::same(999.0))
-                            .inner_margin(Margin::symmetric(8.0, 2.0))
+                            .inner_margin(Margin::symmetric(12.0, 5.0))
                             .show(ui, |ui| {
                                 txt(
                                     ui,
@@ -1659,21 +1702,21 @@ impl PaddyStoreApp {
                                     } else {
                                         i18n::notices_priority_normal(lang)
                                     },
-                                    11.0,
+                                    13.0,
                                     true,
                                     pill_fg,
                                 );
                             });
-                        ui.add_space(6.0);
-                        txt(ui, &top.title, 13.5, true, p.text_primary);
+                        ui.add_space(10.0);
+                        txt(ui, &top.title, 15.5, true, p.text_primary.gamma_multiply(flash_alpha));
                         if open_notices.len() > 1 {
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                 txt(
                                     ui,
                                     &i18n::notices_banner_more(lang, open_notices.len() - 1),
-                                    12.0,
+                                    13.0,
                                     true,
-                                    p.text_secondary,
+                                    p.text_secondary.gamma_multiply(flash_alpha),
                                 );
                             });
                         }
@@ -1685,11 +1728,18 @@ impl PaddyStoreApp {
                 self.open_notices_modal();
             }
             ui.add_space(8.0);
+        } else {
+            self.urgent_flash_key = None;
+            self.urgent_flash_start = None;
         }
 
-        // Aramaya Rice Needed Meter directly above the 4 stock cards
+        // Aramaya Rice Needs Meter
         self.draw_dashboard_aramaya_meter_card(ui, p, lang);
-        ui.add_space(8.0);
+        ui.add_space(10.0);
+
+        // Side-by-side kWh Meter & Service Meter bento cards (matching Paddy/Rice/Rice Dust style)
+        self.draw_dashboard_meter_cards(ui, p, lang);
+        ui.add_space(10.0);
 
         // Top KPI Row: 4 exact-width cards side-by-side on wide canvas (>= 840px), or 2x2 if narrower
         let kpi_gap = ui.spacing().item_spacing.x;
@@ -1730,9 +1780,7 @@ impl PaddyStoreApp {
             });
         }
 
-        ui.add_space(8.0);
-        self.draw_dashboard_kwh_meter_card(ui, p, lang);
-        ui.add_space(10.0);
+        ui.add_space(12.0);
 
         // Main Workspace 2-Column Split filling full canvas
         let gap = ui.spacing().item_spacing.x;
@@ -2354,94 +2402,213 @@ impl PaddyStoreApp {
         }
     }
 
-    fn draw_dashboard_kwh_meter_card(&mut self, ui: &mut egui::Ui, p: &Palette, lang: Lang) {
+    fn draw_dashboard_meter_cards(&mut self, ui: &mut egui::Ui, p: &Palette, lang: Lang) {
+        let gap = ui.spacing().item_spacing.x;
+        let card_w = (ui.available_width() - gap) * 0.5;
         let readings = self.meter_readings.clone();
         let total_kwh: f64 = readings.iter().map(|r| r.kwh).sum();
 
-        let card_resp = card_frame(p)
-            .inner_margin(Margin::symmetric(16.0, 12.0))
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    txt(ui, i18n::dash_kwh_title(lang), 14.5, true, p.text_primary);
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        let total_str = formatters::format_kg(total_kwh);
-                        txt(
-                            ui,
-                            &i18n::dash_kwh_total(lang, &total_str),
-                            13.5,
-                            true,
-                            if readings.is_empty() {
-                                p.text_muted
-                            } else {
-                                p.text_primary
-                            },
-                        );
-                    });
-                });
+        let mut open_meter_reading = false;
+        let mut open_milling = false;
 
-                ui.add_space(8.0);
-                self.draw_kwh_bar(ui, p, 13.0, &readings, total_kwh);
-                ui.add_space(7.0);
+        ui.horizontal_top(|ui| {
+            // Left: kWh Meter Bento Card (matching kpi_card style)
+            ui.allocate_ui_with_layout(
+                Vec2::new(card_w, 0.0),
+                Layout::top_down(Align::LEFT),
+                |ui| {
+                    let resp = card_frame(p)
+                        .inner_margin(Margin::symmetric(14.0, 10.0))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.set_min_height(96.0);
 
-                if let Some((latest_idx, latest)) = readings.iter().enumerate().last() {
-                    let latest_kwh = latest.kwh;
-                    let latest_color = Self::kwh_segment_color(latest_idx);
-                    let latest_range = Self::format_kwh_date_range(latest);
+                            let (strip, _) =
+                                ui.allocate_exact_size(Vec2::new(30.0, 3.0), Sense::hover());
+                            ui.painter()
+                                .rect_filled(strip, Rounding::same(2.0), p.accent_blue);
+                            ui.add_space(3.0);
 
-                    ui.horizontal_wrapped(|ui| {
-                        let (dot_rect, _) =
-                            ui.allocate_exact_size(Vec2::new(10.0, 10.0), Sense::hover());
-                        ui.painter()
-                            .circle_filled(dot_rect.center(), 4.5, latest_color);
-                        txt(
-                            ui,
-                            &i18n::dash_kwh_latest(
-                                lang,
-                                &formatters::format_kg(latest_kwh),
-                                latest_range.as_deref(),
-                            ),
-                            12.5,
-                            true,
-                            latest_color,
-                        );
-
-                        ui.add_space(10.0);
-                        let start_idx = readings.len().saturating_sub(8);
-                        for i in (start_idx..readings.len()).rev() {
-                            let units = readings[i].kwh;
-                            let c = Self::kwh_segment_color(i);
-                            Frame::none()
-                                .fill(c.gamma_multiply(0.14))
-                                .stroke(Stroke::new(1.0_f32, c.gamma_multiply(0.45)))
-                                .rounding(Rounding::same(999.0))
-                                .inner_margin(Margin::symmetric(8.0, 2.0))
-                                .show(ui, |ui| {
-                                    ui.horizontal(|ui| {
-                                        let (d_rect, _) = ui.allocate_exact_size(
-                                            Vec2::new(7.0, 7.0),
-                                            Sense::hover(),
-                                        );
-                                        ui.painter().circle_filled(d_rect.center(), 3.2, c);
-                                        txt(
-                                            ui,
-                                            &format!("{} kWh", formatters::format_kg(units)),
-                                            11.0,
-                                            true,
-                                            p.text_primary,
-                                        );
-                                    });
+                            ui.horizontal(|ui| {
+                                txt(ui, i18n::dash_kwh_title(lang), 13.5, true, p.accent_blue);
+                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                    let count_lbl =
+                                        i18n::dash_kwh_readings_count(lang, readings.len());
+                                    Frame::none()
+                                        .fill(p.pill_bg)
+                                        .stroke(Stroke::new(1.0_f32, p.card_stroke))
+                                        .rounding(Rounding::same(10.0))
+                                        .inner_margin(Margin::symmetric(8.0, 2.0))
+                                        .show(ui, |ui| {
+                                            txt(ui, &count_lbl, 11.0, true, p.text_primary);
+                                        });
                                 });
-                        }
-                    });
-                } else {
-                    txt(ui, i18n::dash_kwh_empty(lang), 12.0, false, p.text_muted);
-                }
-            })
-            .response;
+                            });
+                            ui.add_space(4.0);
+                            txt(
+                                ui,
+                                &format!("{} kWh", formatters::format_kg(total_kwh)),
+                                21.0,
+                                true,
+                                if readings.is_empty() {
+                                    p.text_muted
+                                } else {
+                                    p.text_primary
+                                },
+                            );
+                            ui.add_space(5.0);
+                            self.draw_kwh_bar(ui, p, 9.0, &readings, total_kwh);
+                            ui.add_space(5.0);
+                            if let Some((latest_idx, latest)) = readings.iter().enumerate().last() {
+                                let lc = Self::kwh_segment_color(latest_idx);
+                                ui.horizontal(|ui| {
+                                    let (d_rect, _) = ui.allocate_exact_size(
+                                        Vec2::new(8.0, 8.0),
+                                        Sense::hover(),
+                                    );
+                                    ui.painter().circle_filled(d_rect.center(), 3.6, lc);
+                                    txt(
+                                        ui,
+                                        &format!("+{} kWh", formatters::format_kg(latest.kwh)),
+                                        11.5,
+                                        true,
+                                        lc,
+                                    );
+                                });
+                            } else {
+                                txt(
+                                    ui,
+                                    i18n::dash_kwh_empty_short(lang),
+                                    11.5,
+                                    false,
+                                    p.text_muted,
+                                );
+                            }
+                        })
+                        .response
+                        .interact(Sense::click());
+                    if resp.clicked() {
+                        open_meter_reading = true;
+                    }
+                },
+            );
 
-        if card_resp.interact(Sense::click()).clicked() {
+            // Right: Machine Service Meter Bento Card (matching kpi_card style)
+            ui.allocate_ui_with_layout(
+                Vec2::new(card_w, 0.0),
+                Layout::top_down(Align::LEFT),
+                |ui| {
+                    let pct_raw =
+                        (self.service_progress_kg / MACHINE_SERVICE_INTERVAL_KG) * 100.0;
+                    let pct = pct_raw.round().max(0.0) as i64;
+                    let is_due = self.service_progress_kg >= MACHINE_SERVICE_INTERVAL_KG;
+                    let is_soon = !is_due && pct_raw >= 85.0;
+                    let meter_color = if is_due {
+                        p.accent_crimson
+                    } else if is_soon {
+                        p.accent_orange
+                    } else {
+                        p.accent_gold
+                    };
+                    let svc_status = if is_due {
+                        let over = formatters::format_kg(
+                            (self.service_progress_kg - MACHINE_SERVICE_INTERVAL_KG).max(0.0),
+                        );
+                        i18n::dash_service_due_short(lang, &over)
+                    } else if is_soon {
+                        let rem = formatters::format_kg(
+                            (MACHINE_SERVICE_INTERVAL_KG - self.service_progress_kg).max(0.0),
+                        );
+                        i18n::dash_service_soon_short(lang, &rem)
+                    } else {
+                        let rem = formatters::format_kg(
+                            (MACHINE_SERVICE_INTERVAL_KG - self.service_progress_kg).max(0.0),
+                        );
+                        i18n::dash_service_left_short(lang, &rem)
+                    };
+
+                    let resp = card_frame(p)
+                        .inner_margin(Margin::symmetric(14.0, 10.0))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.set_min_height(96.0);
+
+                            let (strip, _) =
+                                ui.allocate_exact_size(Vec2::new(30.0, 3.0), Sense::hover());
+                            ui.painter()
+                                .rect_filled(strip, Rounding::same(2.0), meter_color);
+                            ui.add_space(3.0);
+
+                            ui.horizontal(|ui| {
+                                txt(
+                                    ui,
+                                    i18n::dash_service_title(lang),
+                                    13.5,
+                                    true,
+                                    meter_color,
+                                );
+                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                    Frame::none()
+                                        .fill(meter_color.gamma_multiply(0.16))
+                                        .stroke(Stroke::new(
+                                            1.0_f32,
+                                            meter_color.gamma_multiply(0.5),
+                                        ))
+                                        .rounding(Rounding::same(10.0))
+                                        .inner_margin(Margin::symmetric(8.0, 2.0))
+                                        .show(ui, |ui| {
+                                            txt(ui, &format!("{}%", pct), 11.0, true, meter_color);
+                                        });
+                                });
+                            });
+                            ui.add_space(4.0);
+                            txt(
+                                ui,
+                                &format!(
+                                    "{} / 15,000 kg",
+                                    formatters::format_kg(self.service_progress_kg)
+                                ),
+                                19.0,
+                                true,
+                                p.text_primary,
+                            );
+                            ui.add_space(6.0);
+
+                            let ratio = (self.service_progress_kg / MACHINE_SERVICE_INTERVAL_KG)
+                                .clamp(0.0, 1.0) as f32;
+                            let (bar_rect, _) = ui.allocate_exact_size(
+                                Vec2::new(ui.available_width(), 9.0),
+                                Sense::hover(),
+                            );
+                            ui.painter()
+                                .rect_filled(bar_rect, Rounding::same(4.5), p.pill_bg);
+                            if ratio > 0.0 {
+                                let fill_rect = Rect::from_min_size(
+                                    bar_rect.min,
+                                    Vec2::new(
+                                        (bar_rect.width() * ratio).max(8.0),
+                                        bar_rect.height(),
+                                    ),
+                                );
+                                ui.painter()
+                                    .rect_filled(fill_rect, Rounding::same(4.5), meter_color);
+                            }
+                            ui.add_space(5.0);
+                            txt(ui, &svc_status, 11.5, true, meter_color);
+                        })
+                        .response
+                        .interact(Sense::click());
+                    if self.is_editor && resp.clicked() {
+                        open_milling = true;
+                    }
+                },
+            );
+        });
+
+        if open_meter_reading {
             self.navigate_to(Section::MeterReading);
+        } else if open_milling {
+            self.navigate_to(Section::Milling);
         }
     }
 
@@ -2491,6 +2658,7 @@ impl PaddyStoreApp {
                             kwh: String::new(),
                             meter_start: String::new(),
                             meter_end: String::new(),
+                            rice_kg: String::new(),
                             note: String::new(),
                             error: None,
                         });
@@ -2580,6 +2748,18 @@ impl PaddyStoreApp {
                                             p.text_secondary,
                                         );
                                     }
+                                    if let Some(kg) = r.rice_kg {
+                                        txt(
+                                            ui,
+                                            &i18n::meter_rice_kg_fmt(
+                                                lang,
+                                                &formatters::format_kg(kg),
+                                            ),
+                                            11.5,
+                                            false,
+                                            p.text_secondary,
+                                        );
+                                    }
                                     if let Some(ref nt) = r.note {
                                         if !nt.trim().is_empty() {
                                             txt(ui, nt, 11.5, false, p.text_secondary);
@@ -2623,6 +2803,7 @@ impl PaddyStoreApp {
                                                     meter_start: r.meter_start,
                                                     meter_end: r.meter_end,
                                                     kwh: r.kwh,
+                                                    rice_kg: r.rice_kg,
                                                     note: r.note.clone(),
                                                     updated_at: r.updated_at,
                                                 });
@@ -2654,6 +2835,7 @@ impl PaddyStoreApp {
                 kwh: formatters::format_plain_kg_input(mr.kwh),
                 meter_start: mr.meter_start.map(formatters::format_plain_kg_input).unwrap_or_default(),
                 meter_end: mr.meter_end.map(formatters::format_plain_kg_input).unwrap_or_default(),
+                rice_kg: mr.rice_kg.map(formatters::format_plain_kg_input).unwrap_or_default(),
                 note: mr.note.clone().unwrap_or_default(),
                 existing: Some(mr),
                 error: None,
@@ -2749,6 +2931,11 @@ impl PaddyStoreApp {
                     ui.add(egui::TextEdit::singleline(&mut st.kwh).desired_width(f32::INFINITY).hint_text("e.g. 145.5"));
                     ui.add_space(8.0);
 
+                    txt(ui, i18n::meter_label_rice_kg(lang), 12.0, true, p.text_secondary);
+                    ui.add_space(3.0);
+                    ui.add(egui::TextEdit::singleline(&mut st.rice_kg).desired_width(f32::INFINITY).hint_text(i18n::meter_hint_rice_kg(lang)));
+                    ui.add_space(8.0);
+
                     txt(ui, i18n::field_note_optional(lang), 12.0, true, p.text_secondary);
                     ui.add_space(3.0);
                     ui.add(egui::TextEdit::singleline(&mut st.note).desired_width(f32::INFINITY));
@@ -2777,8 +2964,10 @@ impl PaddyStoreApp {
                             let ms_raw = st.meter_start.trim();
                             let me_raw = st.meter_end.trim();
                             let kwh_raw = st.kwh.trim();
+                            let rice_raw = st.rice_kg.trim();
                             let ms = if ms_raw.is_empty() { None } else { ms_raw.parse::<f64>().ok() };
                             let me = if me_raw.is_empty() { None } else { me_raw.parse::<f64>().ok() };
+                            let rice_kg = if rice_raw.is_empty() { None } else { rice_raw.parse::<f64>().ok() };
 
                             if !validation::is_valid_iso_date(&s_date) {
                                 st.error = Some(i18n::meter_err_date(lang).to_string());
@@ -2792,6 +2981,8 @@ impl PaddyStoreApp {
                                 st.error = Some(i18n::meter_err_kwh(lang).to_string());
                             } else if ms.is_some() && me.is_some() && me.unwrap() <= ms.unwrap() {
                                 st.error = Some(i18n::meter_err_end_reading(lang).to_string());
+                            } else if !rice_raw.is_empty() && rice_kg.map_or(true, |v| !v.is_finite() || v < 0.0 || v > validation::MAX_KG) {
+                                st.error = Some(i18n::meter_err_rice_kg(lang).to_string());
                             } else {
                                 let kwh_val = if !kwh_raw.is_empty() {
                                     kwh_raw.parse::<f64>().ok()
@@ -2822,6 +3013,7 @@ impl PaddyStoreApp {
                                             meter_start: ms.map(validation::round_kg),
                                             meter_end: me.map(validation::round_kg),
                                             kwh: validation::round_kg(k),
+                                            rice_kg: rice_kg.map(validation::round_kg),
                                             note,
                                             updated_at: Local::now().timestamp_millis(),
                                         });
@@ -2868,77 +3060,6 @@ impl PaddyStoreApp {
 
     fn draw_dashboard_left_col(&mut self, ui: &mut egui::Ui, p: &Palette) {
         let lang = self.lang();
-
-        // 15,000 kg Machine Service Meter Card
-        card_frame(p).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            let pct_raw = (self.service_progress_kg / MACHINE_SERVICE_INTERVAL_KG) * 100.0;
-            let pct = pct_raw.round() as i64;
-            let meter_color = if self.service_progress_kg >= MACHINE_SERVICE_INTERVAL_KG {
-                p.accent_crimson
-            } else if pct_raw >= 85.0 {
-                p.accent_orange
-            } else {
-                p.accent_gold
-            };
-
-            ui.horizontal(|ui| {
-                txt(ui, i18n::dash_service_title(lang), 15.5, true, p.text_primary);
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    Frame::none()
-                        .fill(meter_color.gamma_multiply(0.16))
-                        .rounding(Rounding::same(10.0))
-                        .inner_margin(Margin::symmetric(8.0, 3.0))
-                        .show(ui, |ui| {
-                            txt(ui, &format!("{}%", pct), 12.0, true, meter_color);
-                        });
-                });
-            });
-            ui.add_space(8.0);
-            txt(
-                ui,
-                &format!(
-                    "{} / 15,000 kg",
-                    formatters::format_kg(self.service_progress_kg)
-                ),
-                20.0,
-                true,
-                p.text_primary,
-            );
-            ui.add_space(8.0);
-
-            let ratio =
-                (self.service_progress_kg / MACHINE_SERVICE_INTERVAL_KG).clamp(0.0, 1.0) as f32;
-            let (bar_rect, _) =
-                ui.allocate_exact_size(Vec2::new(ui.available_width(), 12.0), Sense::hover());
-            ui.painter()
-                .rect_filled(bar_rect, Rounding::same(6.0), p.pill_bg);
-            if ratio > 0.0 {
-                let fill_rect = Rect::from_min_size(
-                    bar_rect.min,
-                    Vec2::new((bar_rect.width() * ratio).max(8.0), bar_rect.height()),
-                );
-                ui.painter()
-                    .rect_filled(fill_rect, Rounding::same(6.0), meter_color);
-            }
-            ui.add_space(8.0);
-            let status_text = if self.service_progress_kg >= MACHINE_SERVICE_INTERVAL_KG {
-                let over =
-                    formatters::format_kg(self.service_progress_kg - MACHINE_SERVICE_INTERVAL_KG);
-                i18n::dash_service_due(lang, &over)
-            } else if pct_raw >= 85.0 {
-                let rem =
-                    formatters::format_kg(MACHINE_SERVICE_INTERVAL_KG - self.service_progress_kg);
-                i18n::dash_service_soon(lang, &rem, pct)
-            } else {
-                let rem =
-                    formatters::format_kg(MACHINE_SERVICE_INTERVAL_KG - self.service_progress_kg);
-                i18n::dash_service_remaining(lang, &rem, pct)
-            };
-            txt(ui, &status_text, 12.5, false, meter_color);
-        });
-
-        ui.add_space(14.0);
 
         // Quick Actions + Monthly Pulse Card
         card_frame(p).show(ui, |ui| {
@@ -5951,6 +6072,25 @@ impl PaddyStoreApp {
                                                 txt(ui, note, 12.5, false, p.text_secondary);
                                             }
                                         }
+                                        if n.status == NoticeStatus::Fulfilled {
+                                            if let Some(ref rnote) = n.resolved_note {
+                                                let trimmed = rnote.trim();
+                                                if !trimmed.is_empty() {
+                                                    ui.add_space(5.0);
+                                                    let rn_w = ui.available_width();
+                                                    Frame::none()
+                                                        .fill(p.accent_green.gamma_multiply(0.11))
+                                                        .stroke(Stroke::new(1.0_f32, p.accent_green.gamma_multiply(0.38)))
+                                                        .rounding(Rounding::same(8.0))
+                                                        .inner_margin(Margin::symmetric(9.0, 5.0))
+                                                        .show(ui, |ui| {
+                                                            ui.set_width((rn_w - 20.0).max(120.0));
+                                                            let lbl = i18n::notices_label_fulfill_note(lang, trimmed);
+                                                            txt(ui, &lbl, 12.0, false, p.text_primary);
+                                                        });
+                                                }
+                                            }
+                                        }
                                         let ts = if n.status == NoticeStatus::Fulfilled {
                                             n.resolved_at.unwrap_or(n.updated_at)
                                         } else {
@@ -6053,25 +6193,24 @@ impl PaddyStoreApp {
             });
         }
         if let Some(n) = to_toggle {
-            let now_ms = Local::now().timestamp_millis();
-            let updated = if n.status == NoticeStatus::Open {
-                StoreNotice {
-                    status: NoticeStatus::Fulfilled,
-                    updated_at: now_ms,
-                    resolved_by: self.editor_email.clone(),
-                    resolved_at: Some(now_ms),
-                    ..n
-                }
+            if n.status == NoticeStatus::Open {
+                self.fulfill_notice = Some(FulfillNoticeState {
+                    notice: n,
+                    message: String::new(),
+                    error: None,
+                });
             } else {
-                StoreNotice {
+                let now_ms = Local::now().timestamp_millis();
+                let updated = StoreNotice {
                     status: NoticeStatus::Open,
                     updated_at: now_ms,
                     resolved_by: None,
                     resolved_at: None,
+                    resolved_note: None,
                     ..n
-                }
-            };
-            self.upsert_notice_and_sync(updated);
+                };
+                self.upsert_notice_and_sync(updated);
+            }
         }
         if let Some(id) = to_delete {
             self.delete_notice_and_sync(&id);
@@ -6217,6 +6356,7 @@ impl PaddyStoreApp {
                                     updated_at: now_ms,
                                     resolved_by: None,
                                     resolved_at: None,
+                                    resolved_note: None,
                                 }
                             };
                             commit = Some(built);
@@ -6238,6 +6378,97 @@ impl PaddyStoreApp {
             );
         } else if keep_open {
             self.edit_notice = Some(dlg);
+        }
+    }
+
+    fn draw_fulfill_notice_modal(&mut self, ctx: &egui::Context, p: &Palette) {
+        let Some(mut dlg) = self.fulfill_notice.take() else {
+            return;
+        };
+        let lang = self.lang();
+        let mut keep_open = true;
+        let mut commit: Option<StoreNotice> = None;
+
+        egui::Area::new(egui::Id::new("fulfill_notice_scrim"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(Pos2::ZERO)
+            .show(ctx, |ui| {
+                let rect = ctx.screen_rect();
+                ui.painter()
+                    .rect_filled(rect, Rounding::ZERO, Color32::from_black_alpha(115));
+                ui.allocate_rect(rect, Sense::click());
+            });
+
+        egui::Window::new(i18n::notices_dialog_fulfill_title(lang))
+            .order(egui::Order::Tooltip)
+            .collapsible(false)
+            .resizable(false)
+            .title_bar(false)
+            .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+            .fixed_size(Vec2::new(460.0, 286.0))
+            .frame(
+                Frame::none()
+                    .fill(p.card_bg)
+                    .stroke(Stroke::new(1.2_f32, p.card_stroke))
+                    .rounding(Rounding::same(14.0))
+                    .inner_margin(Margin::same(20.0)),
+            )
+            .show(ctx, |ui| {
+                let inner_w = ui.available_width();
+                txt(ui, i18n::notices_dialog_fulfill_title(lang), 16.5, true, p.text_primary);
+                ui.add_space(6.0);
+                txt(ui, &dlg.notice.title, 13.5, true, p.text_secondary);
+                ui.add_space(12.0);
+                txt(ui, i18n::notices_field_fulfill_note(lang), 12.0, true, p.text_secondary);
+                ui.add_space(4.0);
+                ui.add(
+                    egui::TextEdit::multiline(&mut dlg.message)
+                        .desired_rows(3)
+                        .desired_width(f32::INFINITY)
+                        .hint_text(i18n::notices_hint_fulfill_note(lang)),
+                );
+                if let Some(ref err) = dlg.error {
+                    ui.add_space(6.0);
+                    txt(ui, err, 12.0, false, p.accent_crimson);
+                }
+                ui.add_space(14.0);
+                let gap = 8.0_f32;
+                let half_w = (inner_w - gap) / 2.0;
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = gap;
+                    if secondary_btn(ui, i18n::cancel_btn(lang), half_w, p).clicked() {
+                        keep_open = false;
+                    }
+                    if primary_btn(ui, i18n::notices_btn_mark_fulfilled(lang), half_w, p).clicked() {
+                        let trimmed = dlg.message.trim();
+                        if trimmed.chars().count() > 500 {
+                            dlg.error = Some(i18n::notices_err_fulfill_note_len(lang).to_string());
+                        } else {
+                            let now_ms = Local::now().timestamp_millis();
+                            let resolved_note = if trimmed.is_empty() {
+                                None
+                            } else {
+                                Some(trimmed.to_string())
+                            };
+                            commit = Some(StoreNotice {
+                                status: NoticeStatus::Fulfilled,
+                                updated_at: now_ms,
+                                resolved_by: self.editor_email.clone(),
+                                resolved_at: Some(now_ms),
+                                resolved_note,
+                                ..dlg.notice.clone()
+                            });
+                            keep_open = false;
+                        }
+                    }
+                });
+            });
+
+        if let Some(n) = commit {
+            self.upsert_notice_and_sync(n);
+            self.set_toast(i18n::notices_toast_fulfilled(lang), false);
+        } else if keep_open {
+            self.fulfill_notice = Some(dlg);
         }
     }
 

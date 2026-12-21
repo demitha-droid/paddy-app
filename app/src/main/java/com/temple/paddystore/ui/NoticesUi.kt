@@ -108,6 +108,7 @@ object NoticesUi {
                 val pill = row.findViewById<TextView>(R.id.notice_priority_pill)
                 val titleTv = row.findViewById<TextView>(R.id.notice_row_title)
                 val noteTv = row.findViewById<TextView>(R.id.notice_row_note)
+                val resolvedNoteTv = row.findViewById<TextView>(R.id.notice_row_resolved_note)
                 val metaTv = row.findViewById<TextView>(R.id.notice_row_meta)
                 val actionsRow = row.findViewById<View>(R.id.notice_editor_actions)
                 val btnToggle = row.findViewById<Button>(R.id.btn_notice_toggle_status)
@@ -147,6 +148,22 @@ object NoticesUi {
                 } else {
                     noteTv.visibility = View.GONE
                 }
+                if (n.status == NoticeStatus.FULFILLED && !n.resolvedNote.isNullOrBlank()) {
+                    val rPadH = (9 * density).toInt()
+                    val rPadV = (5 * density).toInt()
+                    resolvedNoteTv.text = context.getString(R.string.notices_label_fulfill_note, n.resolvedNote)
+                    val greenColor = ThemeHelper.resolveColor(context, R.attr.psDeltaPositive)
+                    resolvedNoteTv.background = android.graphics.drawable.GradientDrawable().apply {
+                        shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                        cornerRadius = 8f * density
+                        setColor((greenColor and 0x00FFFFFF) or 0x1A000000)
+                        setStroke((1f * density).toInt().coerceAtLeast(1), (greenColor and 0x00FFFFFF) or 0x55000000)
+                    }
+                    resolvedNoteTv.setPadding(rPadH, rPadV, rPadH, rPadV)
+                    resolvedNoteTv.visibility = View.VISIBLE
+                } else {
+                    resolvedNoteTv.visibility = View.GONE
+                }
 
                 val ts = if (n.status == NoticeStatus.FULFILLED) (n.resolvedAt ?: n.updatedAt) else n.updatedAt
                 val dateStr = formatTimestamp(ts)
@@ -164,30 +181,28 @@ object NoticesUi {
                         else R.string.notices_btn_reopen
                     )
                     btnToggle.setOnClickListener {
-                        val now = System.currentTimeMillis()
-                        val editorEmail = firebaseSync.editorEmail
-                        val updated = if (n.status == NoticeStatus.OPEN) {
-                            n.copy(
-                                status = NoticeStatus.FULFILLED,
-                                updatedAt = now,
-                                resolvedBy = editorEmail,
-                                resolvedAt = now
-                            )
+                        if (n.status == NoticeStatus.OPEN) {
+                            showFulfillNoticeDialog(context, firebaseSync, n) {
+                                renderList()
+                                onChanged()
+                            }
                         } else {
-                            n.copy(
+                            val now = System.currentTimeMillis()
+                            val updated = n.copy(
                                 status = NoticeStatus.OPEN,
                                 updatedAt = now,
                                 resolvedBy = null,
-                                resolvedAt = null
+                                resolvedAt = null,
+                                resolvedNote = null
                             )
-                        }
-                        firebaseSync.upsertNotice(updated) { ok, err ->
-                            if (!ok && !err.isNullOrBlank()) {
-                                Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                            firebaseSync.upsertNotice(updated) { ok, err ->
+                                if (!ok && !err.isNullOrBlank()) {
+                                    Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                                }
                             }
+                            renderList()
+                            onChanged()
                         }
-                        renderList()
-                        onChanged()
                     }
                     btnEdit.setOnClickListener {
                         showEditNoticeDialog(context, firebaseSync, existing = n) {
@@ -384,6 +399,97 @@ object NoticesUi {
                 ).show()
                 dialog.dismiss()
                 onSaved()
+            }
+        }
+        dialog.show()
+        dialog.window?.let { win ->
+            val dm = context.resources.displayMetrics
+            val targetW = minOf((dm.widthPixels * 0.94f).toInt(), (520f * dm.density).toInt())
+            win.setLayout(targetW, android.view.WindowManager.LayoutParams.WRAP_CONTENT)
+        }
+    }
+
+    fun showFulfillNoticeDialog(
+        context: Context,
+        firebaseSync: FirebaseSyncManager,
+        notice: StoreNotice,
+        onFulfilled: () -> Unit
+    ) {
+        val d = context.resources.displayMetrics.density
+        val pad = (16f * d).toInt()
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, (12f * d).toInt(), pad, (6f * d).toInt())
+        }
+        root.addView(TextView(context).apply {
+            text = notice.title
+            textSize = 14.5f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(ThemeHelper.resolveColor(context, R.attr.psTextPrimary))
+            setPadding(0, 0, 0, (10f * d).toInt())
+        })
+        root.addView(TextView(context).apply {
+            text = context.getString(R.string.notices_field_fulfill_note)
+            textSize = 12.5f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(ThemeHelper.resolveColor(context, R.attr.psTextSecondary))
+            setPadding(0, 0, 0, (4f * d).toInt())
+        })
+        val msgInput = EditText(context).apply {
+            hint = context.getString(R.string.notices_hint_fulfill_note)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            minLines = 2
+            maxLines = 4
+            filters = arrayOf(android.text.InputFilter.LengthFilter(500))
+            textSize = 14f
+            setTextColor(ThemeHelper.resolveColor(context, R.attr.psTextPrimary))
+            setHintTextColor(ThemeHelper.resolveColor(context, R.attr.psTextSecondary))
+            setBackgroundResource(R.drawable.bg_input)
+            setPadding((10f * d).toInt(), (9f * d).toInt(), (10f * d).toInt(), (9f * d).toInt())
+        }
+        root.addView(msgInput)
+
+        val errTv = TextView(context).apply {
+            textSize = 12f
+            setTextColor(ThemeHelper.resolveColor(context, R.attr.psTextError))
+            setPadding(0, (6f * d).toInt(), 0, 0)
+            visibility = View.GONE
+        }
+        root.addView(errTv)
+
+        val dialog = AlertDialog.Builder(context)
+            .setTitle(R.string.notices_dialog_fulfill_title)
+            .setView(root)
+            .setNegativeButton(R.string.btn_cancel, null)
+            .setPositiveButton(R.string.notices_btn_mark_fulfilled, null)
+            .create()
+
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val msg = msgInput.text.toString().trim()
+                if (msg.length > 500) {
+                    errTv.setText(R.string.notices_err_fulfill_note_len)
+                    errTv.visibility = View.VISIBLE
+                    return@setOnClickListener
+                }
+                val now = System.currentTimeMillis()
+                val updated = notice.copy(
+                    status = NoticeStatus.FULFILLED,
+                    updatedAt = now,
+                    resolvedBy = firebaseSync.editorEmail,
+                    resolvedAt = now,
+                    resolvedNote = msg.takeIf { it.isNotEmpty() }
+                )
+                firebaseSync.upsertNotice(updated) { ok, err ->
+                    if (!ok && !err.isNullOrBlank()) {
+                        Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                    }
+                }
+                Toast.makeText(context, R.string.notices_toast_fulfilled, Toast.LENGTH_SHORT).show()
+                dialog.dismiss()
+                onFulfilled()
             }
         }
         dialog.show()
