@@ -1272,6 +1272,254 @@ impl StoreDb {
         Ok(out)
     }
 
+    pub fn check_daily_updates_shortfall(
+        &self,
+        items: &[crate::models::DailyUpdateItem],
+        lang: Lang,
+    ) -> Result<Vec<String>, String> {
+        let bal = self.get_balances()?;
+        let mut p_kg = 0.0;
+        let mut p_bags = 0i64;
+        let mut r_kg = 0.0;
+        let mut b_kg = 0.0;
+        let mut h_bags = 0i64;
+        for it in items {
+            let s = if it.is_add { 1.0 } else { -1.0 };
+            let bs = if it.is_add { 1i64 } else { -1i64 };
+            match it.commodity {
+                Commodity::Paddy => {
+                    p_kg += s * it.weight_kg.unwrap_or(0.0);
+                    p_bags += bs * it.bags.unwrap_or(0);
+                }
+                Commodity::Rice => r_kg += s * it.weight_kg.unwrap_or(0.0),
+                Commodity::Broken => b_kg += s * it.weight_kg.unwrap_or(0.0),
+                Commodity::Husk => h_bags += bs * it.bags.unwrap_or(0),
+            }
+        }
+        let mut issues = Vec::new();
+        if bal.paddy_kg + p_kg < -validation::EPSILON {
+            issues.push(format!(
+                "{} ({} → {})",
+                i18n::commodity_label(lang, Commodity::Paddy),
+                formatters::format_kg_unit(bal.paddy_kg),
+                formatters::format_kg_unit(validation::round_kg(bal.paddy_kg + p_kg))
+            ));
+        }
+        if bal.paddy_bags + p_bags < 0 {
+            issues.push(format!(
+                "{} ({} → {})",
+                i18n::bags_fmt(lang, &formatters::format_bags(bal.paddy_bags)),
+                formatters::format_bags(bal.paddy_bags),
+                formatters::format_bags(bal.paddy_bags + p_bags)
+            ));
+        }
+        if bal.rice_kg + r_kg < -validation::EPSILON {
+            issues.push(format!(
+                "{} ({} → {})",
+                i18n::commodity_label(lang, Commodity::Rice),
+                formatters::format_kg_unit(bal.rice_kg),
+                formatters::format_kg_unit(validation::round_kg(bal.rice_kg + r_kg))
+            ));
+        }
+        if bal.broken_kg + b_kg < -validation::EPSILON {
+            issues.push(format!(
+                "{} ({} → {})",
+                i18n::commodity_label(lang, Commodity::Broken),
+                formatters::format_kg_unit(bal.broken_kg),
+                formatters::format_kg_unit(validation::round_kg(bal.broken_kg + b_kg))
+            ));
+        }
+        if bal.husk_bags + h_bags < 0 {
+            issues.push(format!(
+                "{} ({} → {})",
+                i18n::commodity_label(lang, Commodity::Husk),
+                formatters::format_bags(bal.husk_bags),
+                formatters::format_bags(bal.husk_bags + h_bags)
+            ));
+        }
+        Ok(issues)
+    }
+
+    pub fn add_daily_updates(
+        &mut self,
+        date: Option<&str>,
+        items: &[crate::models::DailyUpdateItem],
+    ) -> Result<Vec<i64>, String> {
+        if items.is_empty() {
+            return Err("Add at least one item.".to_string());
+        }
+        let clean_date = date.map(|s| s.trim()).filter(|s| !s.is_empty());
+        let tx = self
+            .conn
+            .transaction()
+            .map_err(|e| format!("Begin daily updates tx failed: {}", e))?;
+        let mut ids = Vec::with_capacity(items.len());
+        for item in items {
+            let clean_var = item
+                .variety
+                .as_deref()
+                .and_then(|s| validation::parse_optional_text(s, 120));
+            let clean_dest = item
+                .destination
+                .as_deref()
+                .and_then(|s| validation::parse_optional_text(s, 120));
+            let clean_note = item
+                .note
+                .as_deref()
+                .and_then(|s| validation::parse_optional_text(s, 300));
+            let clean_kg = item.weight_kg.map(validation::round_kg);
+            let clean_bags = item.bags;
+
+            let (kind, delta_kg, delta_bags) = match (item.commodity, item.is_add) {
+                (Commodity::Paddy, true) => (LedgerKind::PaddyIn, clean_kg, clean_bags),
+                (Commodity::Paddy, false) => (
+                    LedgerKind::Correction,
+                    clean_kg.map(|v| -v),
+                    clean_bags.map(|v| -v),
+                ),
+                (Commodity::Rice, true) => (LedgerKind::RiceIn, clean_kg, clean_bags),
+                (Commodity::Rice, false) => (LedgerKind::RiceOut, clean_kg.map(|v| -v), None),
+                (Commodity::Broken, true) => (LedgerKind::Correction, clean_kg, None),
+                (Commodity::Broken, false) => (LedgerKind::BrokenOut, clean_kg.map(|v| -v), None),
+                (Commodity::Husk, true) => (LedgerKind::Correction, None, clean_bags),
+                (Commodity::Husk, false) => (LedgerKind::HuskOut, None, clean_bags.map(|v| -v)),
+            };
+            let dest_val = if item.is_add { None } else { clean_dest };
+            tx.execute(
+                "INSERT INTO ledger (date, commodity, delta_kg, delta_bags, kind, variety, harvest_date, destination, note, milling_id, donor_name, donor_phone, donor_address)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL, ?7, ?8, NULL, NULL, NULL, NULL)",
+                params![
+                    clean_date,
+                    item.commodity.db_value(),
+                    delta_kg,
+                    delta_bags,
+                    kind.db_value(),
+                    clean_var,
+                    dest_val,
+                    clean_note
+                ],
+            )
+            .map_err(|e| format!("Insert daily update failed: {}", e))?;
+            ids.push(tx.last_insert_rowid());
+        }
+        tx.commit()
+            .map_err(|e| format!("Commit daily updates failed: {}", e))?;
+        Ok(ids)
+    }
+
+    pub fn get_daily_net_deltas(&self, date: &str) -> Result<StockBalances, String> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT commodity, COALESCE(SUM(delta_kg), 0.0), COALESCE(SUM(delta_bags), 0)
+                 FROM ledger
+                 WHERE date = ?1
+                 GROUP BY commodity",
+            )
+            .map_err(|e| format!("Prepare daily deltas failed: {}", e))?;
+        let mut bal = StockBalances::default();
+        let rows = stmt
+            .query_map(params![date], |row| {
+                let c: String = row.get(0)?;
+                let kg: f64 = row.get(1)?;
+                let bags: i64 = row.get(2)?;
+                Ok((c, kg, bags))
+            })
+            .map_err(|e| format!("Query daily deltas failed: {}", e))?;
+        for r in rows {
+            let (c, kg, bags) = r.map_err(|e| format!("Read daily delta failed: {}", e))?;
+            match Commodity::from_db(&c) {
+                Some(Commodity::Paddy) => {
+                    bal.paddy_kg = validation::round_kg(kg);
+                    bal.paddy_bags = bags;
+                }
+                Some(Commodity::Rice) => bal.rice_kg = validation::round_kg(kg),
+                Some(Commodity::Broken) => bal.broken_kg = validation::round_kg(kg),
+                Some(Commodity::Husk) => bal.husk_bags = bags,
+                None => {}
+            }
+        }
+        Ok(bal)
+    }
+
+    pub fn get_daily_activity(&self, date: &str) -> Result<Vec<HistoryItem>, String> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "
+                SELECT 0 AS is_milling, id AS sort_id, COALESCE(date, '') AS sort_date, date,
+                       commodity, delta_kg, delta_bags, kind, variety, harvest_date, destination, note, milling_id,
+                       donor_name, donor_phone, donor_address,
+                       NULL AS end_date, NULL AS m_variety,
+                       NULL AS p_kg, NULL AS p_bags, NULL AS r_kg, NULL AS b_kg, NULL AS h_bags,
+                       NULL AS meter_start, NULL AS meter_end, 0 AS s_done, id AS max_lid
+                FROM ledger WHERE milling_id IS NULL AND date = ?1
+                UNION ALL
+                SELECT 1 AS is_milling, m.id AS sort_id, COALESCE(m.date, '') AS sort_date, m.date,
+                       'PADDY' AS commodity, NULL AS delta_kg, NULL AS delta_bags, 'MILLING_PADDY_OUT' AS kind,
+                       m.variety AS variety, NULL AS harvest_date, NULL AS destination, NULL AS note, m.id AS milling_id,
+                       NULL AS donor_name, NULL AS donor_phone, NULL AS donor_address,
+                       m.end_date AS end_date, m.variety AS m_variety,
+                       m.paddy_kg AS p_kg, m.paddy_bags AS p_bags, m.rice_kg AS r_kg, m.broken_kg AS b_kg, m.husk_bags AS h_bags,
+                       m.meter_start AS meter_start, m.meter_end AS meter_end,
+                       m.service_done AS s_done, COALESCE((SELECT MAX(id) FROM ledger l WHERE l.milling_id = m.id), m.id) AS max_lid
+                FROM milling m WHERE m.date = ?1
+                ORDER BY max_lid DESC, is_milling DESC, sort_id DESC
+                ",
+            )
+            .map_err(|e| format!("Prepare daily activity failed: {}", e))?;
+
+        let rows = stmt
+            .query_map(params![date], |row| {
+                let is_milling: i64 = row.get(0)?;
+                if is_milling == 1 {
+                    Ok(HistoryItem::Milling {
+                        milling: MillingRecord {
+                            id: row.get(1)?,
+                            date: row.get(3)?,
+                            end_date: row.get(16)?,
+                            variety: row.get(17)?,
+                            paddy_kg: row.get(18)?,
+                            paddy_bags: row.get(19)?,
+                            rice_kg: row.get(20)?,
+                            broken_kg: row.get(21)?,
+                            husk_bags: row.get(22)?,
+                            meter_start: row.get(23)?,
+                            meter_end: row.get(24)?,
+                            service_done: row.get::<_, i64>(25)? != 0,
+                        },
+                        max_ledger_id: row.get(26)?,
+                    })
+                } else {
+                    let comm_s: String = row.get(4)?;
+                    let kind_s: String = row.get(7)?;
+                    Ok(HistoryItem::Ledger(LedgerEntry {
+                        id: row.get(1)?,
+                        date: row.get(3)?,
+                        commodity: Commodity::from_db(&comm_s).unwrap_or(Commodity::Paddy),
+                        delta_kg: row.get(5)?,
+                        delta_bags: row.get(6)?,
+                        kind: LedgerKind::from_db(&kind_s).unwrap_or(LedgerKind::PaddyIn),
+                        variety: row.get(8)?,
+                        harvest_date: row.get(9)?,
+                        destination: row.get(10)?,
+                        note: row.get(11)?,
+                        milling_id: row.get(12)?,
+                        donor_name: row.get(13)?,
+                        donor_phone: row.get(14)?,
+                        donor_address: row.get(15)?,
+                    }))
+                }
+            })
+            .map_err(|e| format!("Query daily activity failed: {}", e))?;
+
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r.map_err(|e| format!("Read daily activity row failed: {}", e))?);
+        }
+        Ok(out)
+    }
+
     pub fn delete_ledger_entry(&mut self, id: i64, lang: Lang) -> Result<(), String> {
         let entry = self
             .get_ledger_entry(id)?
@@ -2546,6 +2794,101 @@ mod tests {
         assert!(!db.replace_meter_readings_from_cloud(&[mr]).unwrap());
         db.delete_meter_reading("mr_1").unwrap();
         assert_eq!(db.get_all_kwh_meter_readings().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn test_daily_updates_add_remove_all_commodities_and_aramaya_meter() {
+        let mut db = StoreDb::open_in_memory().unwrap();
+        let items = vec![
+            crate::models::DailyUpdateItem {
+                commodity: Commodity::Paddy,
+                is_add: true,
+                weight_kg: Some(200.0),
+                bags: Some(4),
+                variety: Some("Nadu".to_string()),
+                destination: None,
+                note: Some("Morning delivery".to_string()),
+            },
+            crate::models::DailyUpdateItem {
+                commodity: Commodity::Rice,
+                is_add: true,
+                weight_kg: Some(100.0),
+                bags: None,
+                variety: None,
+                destination: None,
+                note: Some("Dana offering".to_string()),
+            },
+            crate::models::DailyUpdateItem {
+                commodity: Commodity::Rice,
+                is_add: false,
+                weight_kg: Some(30.0),
+                bags: None,
+                variety: None,
+                destination: Some("Aramaya".to_string()),
+                note: Some("Sent for lunch".to_string()),
+            },
+            crate::models::DailyUpdateItem {
+                commodity: Commodity::Broken,
+                is_add: true,
+                weight_kg: Some(15.0),
+                bags: None,
+                variety: None,
+                destination: None,
+                note: None,
+            },
+            crate::models::DailyUpdateItem {
+                commodity: Commodity::Husk,
+                is_add: true,
+                weight_kg: None,
+                bags: Some(5),
+                variety: None,
+                destination: None,
+                note: None,
+            },
+            crate::models::DailyUpdateItem {
+                commodity: Commodity::Paddy,
+                is_add: false,
+                weight_kg: Some(20.0),
+                bags: Some(1),
+                variety: None,
+                destination: None,
+                note: Some("Damaged bags".to_string()),
+            },
+        ];
+        let ids = db.add_daily_updates(Some("2026-12-22"), &items).unwrap();
+        assert_eq!(ids.len(), 6);
+
+        let bal = db.get_balances().unwrap();
+        assert!((bal.paddy_kg - 180.0).abs() < 1e-6);
+        assert_eq!(bal.paddy_bags, 3);
+        assert!((bal.rice_kg - 70.0).abs() < 1e-6);
+        assert!((bal.broken_kg - 15.0).abs() < 1e-6);
+        assert_eq!(bal.husk_bags, 5);
+
+        let ar = db.get_aramaya_rice_meter_state().unwrap();
+        assert!((ar.total_sent_kg - 30.0).abs() < 1e-6);
+
+        let deltas = db.get_daily_net_deltas("2026-12-22").unwrap();
+        assert!((deltas.paddy_kg - 180.0).abs() < 1e-6);
+        assert!((deltas.rice_kg - 70.0).abs() < 1e-6);
+        assert_eq!(db.get_daily_activity("2026-12-22").unwrap().len(), 6);
+        assert_eq!(db.get_daily_activity("2026-12-21").unwrap().len(), 0);
+
+        let excess = vec![crate::models::DailyUpdateItem {
+            commodity: Commodity::Husk,
+            is_add: false,
+            weight_kg: None,
+            bags: Some(10),
+            variety: None,
+            destination: None,
+            note: None,
+        }];
+        let warnings = db.check_daily_updates_shortfall(&excess, Lang::En).unwrap();
+        assert!(!warnings.is_empty());
+
+        // Safe undo deletes the rice out row
+        db.delete_ledger_entry(ids[2], Lang::En).unwrap();
+        assert!((db.get_balances().unwrap().rice_kg - 100.0).abs() < 1e-6);
     }
 
     #[test]

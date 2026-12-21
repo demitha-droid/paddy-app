@@ -28,6 +28,7 @@ impl Default for ThemeMode {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Section {
     Dashboard,
+    DailyUpdates,
     Paddy,
     Rice,
     Broken,
@@ -324,6 +325,17 @@ impl AramayaRiceMeterState {
     pub fn balance_kg(&self) -> f64 {
         self.total_sent_kg - self.total_needed_kg
     }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct DailyUpdateItem {
+    pub commodity: Commodity,
+    pub is_add: bool,
+    pub weight_kg: Option<f64>,
+    pub bags: Option<i64>,
+    pub variety: Option<String>,
+    pub destination: Option<String>,
+    pub note: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

@@ -241,6 +241,18 @@ pub struct PaddyStoreApp {
     summary_data: PeriodSummary,
     cached_report_text: String,
 
+    // Daily Updates state
+    daily_date: String,
+    daily_commodity: Commodity,
+    daily_is_add: bool,
+    daily_kg: String,
+    daily_bags: String,
+    daily_variety: String,
+    daily_dest: String,
+    daily_note: String,
+    daily_queue: Vec<crate::models::DailyUpdateItem>,
+    daily_pending_save: Option<(Vec<crate::models::DailyUpdateItem>, Vec<String>)>,
+
     auto_backup_status: String,
     toast: Option<ToastState>,
     pending_theme: Option<ThemeMode>,
@@ -336,7 +348,7 @@ impl PaddyStoreApp {
             husk_bags: String::new(),
             husk_note: String::new(),
 
-            mill_date: today,
+            mill_date: today.clone(),
             mill_end_date: String::new(),
             mill_variety: String::new(),
             mill_paddy_kg: String::new(),
@@ -358,6 +370,17 @@ impl PaddyStoreApp {
             summary_month: now.month(),
             summary_data: PeriodSummary::default(),
             cached_report_text: String::new(),
+            daily_date: today.clone(),
+            daily_commodity: Commodity::Paddy,
+            daily_is_add: true,
+            daily_kg: String::new(),
+            daily_bags: String::new(),
+            daily_variety: String::new(),
+            daily_dest: String::new(),
+            daily_note: String::new(),
+            daily_queue: Vec::new(),
+            daily_pending_save: None,
+
             auto_backup_status: String::new(),
             toast: None,
             pending_theme: None,
@@ -1179,6 +1202,7 @@ impl eframe::App for PaddyStoreApp {
                         };
                         match active_section {
                             Section::Dashboard => self.draw_dashboard(ui, &p),
+                            Section::DailyUpdates => self.draw_daily_updates(ui, &p),
                             Section::Paddy => self.draw_paddy_in(ui, &p),
                             Section::Rice => self.draw_rice(ui, &p),
                             Section::Broken => self.draw_broken_out(ui, &p),
@@ -1205,6 +1229,7 @@ impl eframe::App for PaddyStoreApp {
         self.draw_edit_meter_reading_modal(ctx, &p);
         self.draw_aramaya_modal(ctx, &p);
         self.draw_edit_aramaya_need_modal(ctx, &p);
+        self.draw_daily_shortfall_modal(ctx, &p);
         self.draw_reset_modals(ctx, &p);
         self.draw_editor_login_modal(ctx, &p);
 
@@ -1279,6 +1304,7 @@ impl PaddyStoreApp {
                 let ops: &[Section] = if self.is_editor {
                     &[
                         Section::Dashboard,
+                        Section::DailyUpdates,
                         Section::Paddy,
                         Section::Rice,
                         Section::Broken,
@@ -1286,7 +1312,7 @@ impl PaddyStoreApp {
                         Section::Milling,
                     ]
                 } else {
-                    &[Section::Dashboard]
+                    &[Section::Dashboard, Section::DailyUpdates]
                 };
                 for &sec in ops {
                     if sidebar_nav_btn(ui, i18n::section_title(lang, sec), self.section == sec, p)
@@ -6497,6 +6523,507 @@ impl PaddyStoreApp {
             self.set_toast(i18n::notices_toast_fulfilled(lang), false);
         } else if keep_open {
             self.fulfill_notice = Some(dlg);
+        }
+    }
+
+    fn draw_daily_updates(&mut self, ui: &mut egui::Ui, p: &Palette) {
+        let lang = self.lang();
+        let date_str = self.daily_date.trim().to_string();
+
+        // Date header card
+        card_frame(p).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                if auto_colored_btn(
+                    ui,
+                    "‹",
+                    p.pill_bg,
+                    p.card_alt_bg,
+                    Stroke::new(1.0_f32, p.card_stroke),
+                    16.0,
+                    true,
+                    p.text_primary,
+                )
+                .clicked()
+                {
+                    if let Ok(d) = chrono::NaiveDate::parse_from_str(&date_str, "%Y-%m-%d") {
+                        self.daily_date = (d - chrono::Duration::days(1)).format("%Y-%m-%d").to_string();
+                    }
+                }
+                ui.add_space(6.0);
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.daily_date)
+                        .desired_width(120.0)
+                        .hint_text("yyyy-MM-dd"),
+                );
+                ui.add_space(6.0);
+                if auto_colored_btn(
+                    ui,
+                    i18n::daily_btn_today(lang),
+                    p.pill_bg,
+                    p.card_alt_bg,
+                    Stroke::new(1.0_f32, p.card_stroke),
+                    12.5,
+                    true,
+                    p.text_primary,
+                )
+                .clicked()
+                {
+                    self.daily_date = formatters::today_iso();
+                }
+                ui.add_space(6.0);
+                if auto_colored_btn(
+                    ui,
+                    "›",
+                    p.pill_bg,
+                    p.card_alt_bg,
+                    Stroke::new(1.0_f32, p.card_stroke),
+                    16.0,
+                    true,
+                    p.text_primary,
+                )
+                .clicked()
+                {
+                    if let Ok(d) = chrono::NaiveDate::parse_from_str(&date_str, "%Y-%m-%d") {
+                        self.daily_date = (d + chrono::Duration::days(1)).format("%Y-%m-%d").to_string();
+                    }
+                }
+            });
+        });
+
+        let active_date = self.daily_date.trim().to_string();
+        let deltas = self
+            .db
+            .get_daily_net_deltas(&active_date)
+            .unwrap_or_default();
+        let fmt_skg = |v: f64| -> String {
+            if v.abs() < validation::EPSILON {
+                "0 kg".to_string()
+            } else {
+                formatters::format_signed_kg_unit(v)
+            }
+        };
+        let fmt_sb = |v: i64| -> String {
+            if v == 0 {
+                "0".to_string()
+            } else {
+                formatters::format_signed_bags(v)
+            }
+        };
+
+        ui.add_space(10.0);
+        ui.columns(4, |cols| {
+            let cards = [
+                (i18n::commodity_label(lang, Commodity::Paddy), fmt_skg(deltas.paddy_kg), p.accent_gold),
+                (i18n::commodity_label(lang, Commodity::Rice), fmt_skg(deltas.rice_kg), p.accent_blue),
+                (i18n::commodity_label(lang, Commodity::Broken), fmt_skg(deltas.broken_kg), p.accent_orange),
+                (i18n::commodity_label(lang, Commodity::Husk), fmt_sb(deltas.husk_bags), p.accent_amber),
+            ];
+            for (idx, (lbl, val, col)) in cards.into_iter().enumerate() {
+                Frame::none()
+                    .fill(p.card_bg)
+                    .stroke(Stroke::new(1.0_f32, col.gamma_multiply(0.45)))
+                    .rounding(Rounding::same(10.0))
+                    .inner_margin(Margin::symmetric(12.0, 9.0))
+                    .show(&mut cols[idx], |ui| {
+                        ui.set_width(ui.available_width());
+                        txt(ui, lbl, 11.5, true, col);
+                        ui.add_space(2.0);
+                        txt(ui, &val, 15.0, true, p.text_primary);
+                    });
+            }
+        });
+
+        ui.add_space(12.0);
+
+        let show_editor = self.is_editor;
+        if show_editor {
+            ui.columns(2, |cols| {
+                self.draw_daily_editor_card(&mut cols[0], p, lang, &active_date);
+                self.draw_daily_activity_card(&mut cols[1], p, lang, &active_date);
+            });
+        } else {
+            self.draw_daily_activity_card(ui, p, lang, &active_date);
+        }
+    }
+
+    fn parse_daily_draft(&self, lang: Lang) -> Result<crate::models::DailyUpdateItem, String> {
+        let kg_raw = if self.daily_commodity != Commodity::Husk {
+            self.daily_kg.trim()
+        } else {
+            ""
+        };
+        let bags_raw = if matches!(self.daily_commodity, Commodity::Paddy | Commodity::Husk)
+            || (self.daily_commodity == Commodity::Rice && self.daily_is_add)
+        {
+            self.daily_bags.trim()
+        } else {
+            ""
+        };
+        let weight_kg = if kg_raw.is_empty() {
+            None
+        } else {
+            let v: f64 = kg_raw
+                .parse()
+                .map_err(|_| i18n::daily_err_invalid_number(lang).to_string())?;
+            if !v.is_finite() || v < 0.0 || v > validation::MAX_KG {
+                return Err(i18n::daily_err_invalid_number(lang).to_string());
+            }
+            Some(validation::round_kg(v))
+        };
+        let bags = if bags_raw.is_empty() {
+            None
+        } else {
+            let v: i64 = bags_raw
+                .parse()
+                .map_err(|_| i18n::daily_err_invalid_number(lang).to_string())?;
+            if v < 0 || v > validation::MAX_BAGS {
+                return Err(i18n::daily_err_invalid_number(lang).to_string());
+            }
+            Some(v)
+        };
+        let variety = if matches!(self.daily_commodity, Commodity::Paddy | Commodity::Rice) {
+            validation::parse_optional_text(&self.daily_variety, 120)
+        } else {
+            None
+        };
+        let destination = if !self.daily_is_add {
+            let d = i18n::canonical_destination(&self.daily_dest);
+            if d.is_empty() { None } else { Some(d) }
+        } else {
+            None
+        };
+        let note = validation::parse_optional_text(&self.daily_note, 300);
+        Ok(crate::models::DailyUpdateItem {
+            commodity: self.daily_commodity,
+            is_add: self.daily_is_add,
+            weight_kg,
+            bags,
+            variety,
+            destination,
+            note,
+        })
+    }
+
+    fn clear_daily_draft(&mut self) {
+        self.daily_kg.clear();
+        self.daily_bags.clear();
+        self.daily_variety.clear();
+        self.daily_dest.clear();
+        self.daily_note.clear();
+    }
+
+    fn commit_daily_items(&mut self, date: &str, items: &[crate::models::DailyUpdateItem], lang: Lang) {
+        match self.db.add_daily_updates(Some(date), items) {
+            Ok(_) => {
+                self.daily_queue.clear();
+                self.clear_daily_draft();
+                self.after_mutation(i18n::daily_toast_saved(lang).to_string());
+            }
+            Err(e) => self.set_toast(e, true),
+        }
+    }
+
+    fn draw_daily_editor_card(&mut self, ui: &mut egui::Ui, p: &Palette, lang: Lang, active_date: &str) {
+        let mut commit_now: Option<Vec<crate::models::DailyUpdateItem>> = None;
+        let mut remove_idx: Option<usize> = None;
+
+        card_frame(p).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            txt(ui, i18n::daily_form_title(lang), 15.5, true, p.text_primary);
+            ui.add_space(2.0);
+            txt(ui, i18n::desc_section_daily(lang), 12.0, false, p.text_secondary);
+            ui.add_space(10.0);
+
+            let inner_w = ui.available_width();
+            let gap = 6.0_f32;
+            let cw = ((inner_w - gap * 3.0) / 4.0).max(58.0);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = gap;
+                for comm in [Commodity::Paddy, Commodity::Rice, Commodity::Broken, Commodity::Husk] {
+                    if option_chip(ui, i18n::commodity_label(lang, comm), self.daily_commodity == comm, cw, p).clicked() {
+                        self.daily_commodity = comm;
+                    }
+                }
+            });
+
+            ui.add_space(8.0);
+            let aw = ((inner_w - gap) / 2.0).max(90.0);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = gap;
+                let add_bg = if self.daily_is_add { p.accent_green } else { p.pill_bg };
+                let add_fg = if self.daily_is_add { Color32::WHITE } else { p.text_primary };
+                if styled_btn(
+                    ui,
+                    i18n::daily_action_add(lang),
+                    aw,
+                    36.0,
+                    10.0,
+                    add_bg,
+                    add_bg.gamma_multiply(0.88),
+                    Stroke::new(1.0_f32, if self.daily_is_add { p.accent_green } else { p.card_stroke }),
+                    12.5,
+                    true,
+                    add_fg,
+                )
+                .clicked()
+                {
+                    self.daily_is_add = true;
+                }
+                let rem_bg = if !self.daily_is_add { p.accent_crimson } else { p.pill_bg };
+                let rem_fg = if !self.daily_is_add { Color32::WHITE } else { p.text_primary };
+                if styled_btn(
+                    ui,
+                    i18n::daily_action_remove(lang),
+                    aw,
+                    36.0,
+                    10.0,
+                    rem_bg,
+                    rem_bg.gamma_multiply(0.88),
+                    Stroke::new(1.0_f32, if !self.daily_is_add { p.accent_crimson } else { p.card_stroke }),
+                    12.5,
+                    true,
+                    rem_fg,
+                )
+                .clicked()
+                {
+                    self.daily_is_add = false;
+                }
+            });
+
+            ui.add_space(8.0);
+            let show_kg = self.daily_commodity != Commodity::Husk;
+            let show_bags = matches!(self.daily_commodity, Commodity::Paddy | Commodity::Husk)
+                || (self.daily_commodity == Commodity::Rice && self.daily_is_add);
+            if show_kg && show_bags {
+                ui.columns(2, |c| {
+                    field_row(&mut c[0], i18n::field_weight_kg(lang), &mut self.daily_kg, p);
+                    field_row(&mut c[1], i18n::field_bags(lang), &mut self.daily_bags, p);
+                });
+            } else if show_kg {
+                field_row(ui, i18n::field_weight_kg(lang), &mut self.daily_kg, p);
+            } else if show_bags {
+                field_row(ui, i18n::field_bags(lang), &mut self.daily_bags, p);
+            }
+
+            if matches!(self.daily_commodity, Commodity::Paddy | Commodity::Rice) {
+                ui.add_space(6.0);
+                let v_lbl = if self.daily_commodity == Commodity::Rice {
+                    i18n::label_rice_variety(lang)
+                } else {
+                    i18n::field_paddy_variety(lang)
+                };
+                field_row(ui, v_lbl, &mut self.daily_variety, p);
+            }
+            if !self.daily_is_add {
+                ui.add_space(6.0);
+                field_row(ui, i18n::field_destination(lang), &mut self.daily_dest, p);
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = Vec2::new(6.0, 4.0);
+                    for opt in ["Aramaya", "Kitchen"] {
+                        let lbl = i18n::display_destination(lang, opt);
+                        if auto_pill_btn(ui, &lbl, p).clicked() {
+                            self.daily_dest = opt.to_string();
+                        }
+                    }
+                });
+            }
+
+            ui.add_space(8.0);
+            txt(ui, i18n::daily_label_note(lang), 12.0, true, p.text_secondary);
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = Vec2::new(6.0, 4.0);
+                for preset in i18n::daily_presets(lang) {
+                    if auto_pill_btn(ui, preset, p).clicked() {
+                        self.daily_note = preset.to_string();
+                    }
+                }
+            });
+            ui.add_space(4.0);
+            ui.add(egui::TextEdit::singleline(&mut self.daily_note).desired_width(f32::INFINITY));
+
+            if !self.daily_queue.is_empty() {
+                ui.add_space(10.0);
+                txt(ui, i18n::daily_queue_title(lang), 12.0, true, p.accent_gold);
+                ui.add_space(4.0);
+                for (idx, it) in self.daily_queue.iter().enumerate() {
+                    let sign = if it.is_add { "+" } else { "−" };
+                    let mut parts: Vec<String> = Vec::new();
+                    if let Some(kg) = it.weight_kg {
+                        parts.push(formatters::format_kg_unit(kg));
+                    }
+                    if let Some(b) = it.bags {
+                        parts.push(i18n::bags_fmt(lang, &formatters::format_bags(b)));
+                    }
+                    let qty = if parts.is_empty() {
+                        i18n::label_not_counted(lang).to_string()
+                    } else {
+                        parts.join(", ")
+                    };
+                    let col = if it.is_add { p.accent_green } else { p.accent_crimson };
+                    Frame::none()
+                        .fill(col.gamma_multiply(0.10))
+                        .rounding(Rounding::same(8.0))
+                        .inner_margin(Margin::symmetric(8.0, 5.0))
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                txt(
+                                    ui,
+                                    &format!("{} {} · {}", sign, i18n::commodity_label(lang, it.commodity), qty),
+                                    12.0,
+                                    true,
+                                    p.text_primary,
+                                );
+                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                    if auto_colored_btn(
+                                        ui,
+                                        "×",
+                                        p.accent_crimson.gamma_multiply(0.15),
+                                        p.accent_crimson.gamma_multiply(0.28),
+                                        Stroke::NONE,
+                                        12.0,
+                                        true,
+                                        p.accent_crimson,
+                                    )
+                                    .clicked()
+                                    {
+                                        remove_idx = Some(idx);
+                                    }
+                                });
+                            });
+                        });
+                    ui.add_space(3.0);
+                }
+            }
+
+            ui.add_space(12.0);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                if secondary_btn(ui, i18n::daily_btn_add_another(lang), aw, p).clicked() {
+                    match self.parse_daily_draft(lang) {
+                        Ok(item) => {
+                            self.daily_queue.push(item);
+                            self.clear_daily_draft();
+                            self.set_toast(i18n::daily_toast_queued(lang), false);
+                        }
+                        Err(e) => self.set_toast(e, true),
+                    }
+                }
+                if primary_btn(ui, i18n::daily_btn_save(lang), aw, p).clicked() {
+                    let mut to_save = self.daily_queue.clone();
+                    let draft_any = !self.daily_kg.trim().is_empty()
+                        || !self.daily_bags.trim().is_empty()
+                        || !self.daily_variety.trim().is_empty()
+                        || !self.daily_dest.trim().is_empty()
+                        || !self.daily_note.trim().is_empty();
+                    if draft_any || to_save.is_empty() {
+                        match self.parse_daily_draft(lang) {
+                            Ok(item) => to_save.push(item),
+                            Err(e) => {
+                                self.set_toast(e, true);
+                                return;
+                            }
+                        }
+                    }
+                    let warnings = self
+                        .db
+                        .check_daily_updates_shortfall(&to_save, lang)
+                        .unwrap_or_default();
+                    if !warnings.is_empty() {
+                        self.daily_pending_save = Some((to_save, warnings));
+                    } else {
+                        commit_now = Some(to_save);
+                    }
+                }
+            });
+        });
+
+        if let Some(i) = remove_idx {
+            self.daily_queue.remove(i);
+        }
+        if let Some(items) = commit_now {
+            self.commit_daily_items(active_date, &items, lang);
+        }
+    }
+
+    fn draw_daily_activity_card(&mut self, ui: &mut egui::Ui, p: &Palette, lang: Lang, active_date: &str) {
+        let items = self.db.get_daily_activity(active_date).unwrap_or_default();
+        card_frame(p).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            txt(ui, i18n::daily_activity_title(lang), 15.5, true, p.text_primary);
+            ui.add_space(8.0);
+            if items.is_empty() {
+                ui.add_space(16.0);
+                ui.vertical_centered(|ui| {
+                    txt(ui, i18n::daily_empty_day(lang), 13.0, false, p.text_muted);
+                });
+                ui.add_space(16.0);
+            } else {
+                for item in &items {
+                    self.draw_history_row(ui, item, p);
+                    ui.add_space(6.0);
+                }
+            }
+        });
+    }
+
+    fn draw_daily_shortfall_modal(&mut self, ctx: &egui::Context, p: &Palette) {
+        let Some((items, warnings)) = self.daily_pending_save.take() else {
+            return;
+        };
+        let lang = self.lang();
+        let mut keep = true;
+        let mut proceed = false;
+
+        egui::Area::new(egui::Id::new("daily_shortfall_scrim"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(Pos2::ZERO)
+            .show(ctx, |ui| {
+                let rect = ctx.screen_rect();
+                ui.painter().rect_filled(rect, Rounding::ZERO, Color32::from_black_alpha(120));
+                ui.allocate_rect(rect, Sense::click());
+            });
+
+        egui::Window::new(i18n::daily_warn_short_title(lang))
+            .order(egui::Order::Tooltip)
+            .collapsible(false)
+            .resizable(false)
+            .title_bar(false)
+            .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+            .fixed_size(Vec2::new(430.0, 220.0))
+            .frame(
+                Frame::none()
+                    .fill(p.card_bg)
+                    .stroke(Stroke::new(1.2_f32, p.accent_orange))
+                    .rounding(Rounding::same(14.0))
+                    .inner_margin(Margin::same(20.0)),
+            )
+            .show(ctx, |ui| {
+                let w = ui.available_width();
+                txt(ui, i18n::daily_warn_short_title(lang), 16.0, true, p.accent_orange);
+                ui.add_space(8.0);
+                let msg = i18n::daily_warn_short_msg(lang, &format!("• {}", warnings.join("\n• ")));
+                txt(ui, &msg, 12.5, false, p.text_primary);
+                ui.add_space(16.0);
+                let hw = (w - 8.0) / 2.0;
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    if secondary_btn(ui, i18n::cancel_btn(lang), hw, p).clicked() {
+                        keep = false;
+                    }
+                    if primary_btn(ui, i18n::daily_btn_save_anyway(lang), hw, p).clicked() {
+                        proceed = true;
+                        keep = false;
+                    }
+                });
+            });
+
+        if proceed {
+            let d = self.daily_date.trim().to_string();
+            self.commit_daily_items(&d, &items, lang);
+        } else if keep {
+            self.daily_pending_save = Some((items, warnings));
         }
     }
 

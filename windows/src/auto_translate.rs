@@ -26,6 +26,11 @@ const EXACT_PAIRS: &[(&str, &str)] = &[
     ("Need bag stitching thread", "මලු මහන නූල් අවශ්‍යයි"),
     ("Need machine oil / grease", "යන්ත්‍ර තෙල් / ග්‍රීස් අවශ්‍යයි"),
     ("Need cleaning supplies", "පිරිසිදු කිරීමේ ද්‍රව්‍ය අවශ්‍යයි"),
+    ("Morning offering", "උදෑසන දානය"),
+    ("Sent to Aramaya", "ආරාමයට යැව්වා"),
+    ("Sent to Kitchen", "මුළුතැන්ගෙයට යැව්වා"),
+    ("Spoiled / damaged", "නරක් වූ / හානි"),
+    ("Given away", "ලබා දුන්නා"),
 ];
 
 enum FetchJob {

@@ -7,6 +7,7 @@ import android.view.View
  */
 enum class Section {
     DASHBOARD,
+    DAILY_UPDATES,
     PADDY,
     RICE,
     BROKEN,

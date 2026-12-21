@@ -41,6 +41,16 @@ data class BackupSnapshot(
     val includesAramayaNeeds: Boolean = false
 )
 
+data class DailyUpdateItem(
+    val commodity: Commodity,
+    val isAdd: Boolean,
+    val weightKg: Double? = null,
+    val bags: Long? = null,
+    val variety: String? = null,
+    val destination: String? = null,
+    val note: String? = null
+)
+
 /**
  * Repository encapsulating all database reads and atomic writes using bound SQL parameters only.
  */
@@ -1048,6 +1058,280 @@ class StoreRepository(
             LIMIT ? OFFSET ?
             """.trimIndent(),
             arrayOf(limit.toString(), offset.toString())
+        ).use { c ->
+            while (c.moveToNext()) {
+                val type = c.getString(0)
+                if (type == "MILLING") {
+                    val milling = MillingRecord(
+                        id = c.getLong(1),
+                        date = if (c.isNull(4)) null else c.getString(4),
+                        endDate = if (c.isNull(17)) null else c.getString(17),
+                        variety = if (c.isNull(18)) null else c.getString(18),
+                        paddyKg = if (c.isNull(19)) null else Validation.roundKg(c.getDouble(19)),
+                        paddyBags = if (c.isNull(20)) null else c.getLong(20),
+                        riceKg = if (c.isNull(21)) null else Validation.roundKg(c.getDouble(21)),
+                        brokenKg = if (c.isNull(22)) null else Validation.roundKg(c.getDouble(22)),
+                        huskBags = if (c.isNull(23)) null else c.getLong(23),
+                        meterStart = if (c.isNull(24)) null else Validation.roundKg(c.getDouble(24)),
+                        meterEnd = if (c.isNull(25)) null else Validation.roundKg(c.getDouble(25)),
+                        serviceDone = c.getInt(26) != 0
+                    )
+                    items.add(HistoryItem.MillingItem(milling, c.getLong(2)))
+                } else {
+                    val entry = LedgerEntry(
+                        id = c.getLong(1),
+                        date = if (c.isNull(4)) null else c.getString(4),
+                        commodity = Commodity.fromDb(c.getString(5)) ?: Commodity.PADDY,
+                        deltaKg = if (c.isNull(6)) null else Validation.roundKg(c.getDouble(6)),
+                        deltaBags = if (c.isNull(7)) null else c.getLong(7),
+                        kind = LedgerKind.fromDb(c.getString(8)) ?: LedgerKind.CORRECTION,
+                        variety = if (c.isNull(9)) null else c.getString(9),
+                        harvestDate = if (c.isNull(10)) null else c.getString(10),
+                        destination = if (c.isNull(11)) null else c.getString(11),
+                        note = if (c.isNull(12)) null else c.getString(12),
+                        millingId = if (c.isNull(13)) null else c.getLong(13),
+                        donorName = if (c.isNull(14)) null else c.getString(14),
+                        donorPhone = if (c.isNull(15)) null else c.getString(15),
+                        donorAddress = if (c.isNull(16)) null else c.getString(16)
+                    )
+                    items.add(HistoryItem.LedgerItem(entry))
+                }
+            }
+        }
+        return items
+    }
+
+    fun checkDailyUpdatesShortfall(items: List<DailyUpdateItem>): List<String> {
+        val bal = getBalances()
+        var paddyKgDelta = 0.0
+        var paddyBagsDelta = 0L
+        var riceKgDelta = 0.0
+        var brokenKgDelta = 0.0
+        var huskBagsDelta = 0L
+        for (it in items) {
+            val sign = if (it.isAdd) 1.0 else -1.0
+            val bSign = if (it.isAdd) 1L else -1L
+            when (it.commodity) {
+                Commodity.PADDY -> {
+                    paddyKgDelta += sign * (it.weightKg ?: 0.0)
+                    paddyBagsDelta += bSign * (it.bags ?: 0L)
+                }
+                Commodity.RICE -> riceKgDelta += sign * (it.weightKg ?: 0.0)
+                Commodity.BROKEN -> brokenKgDelta += sign * (it.weightKg ?: 0.0)
+                Commodity.HUSK -> huskBagsDelta += bSign * (it.bags ?: 0L)
+            }
+        }
+        val issues = ArrayList<String>(4)
+        if (bal.paddyKg + paddyKgDelta < -Validation.EPSILON) {
+            issues.add("Paddy (${fmtW(bal.paddyKg)} → ${fmtW(Validation.roundKg(bal.paddyKg + paddyKgDelta))})")
+        }
+        if (bal.paddyBags + paddyBagsDelta < 0L) {
+            issues.add("Paddy bags (${bal.paddyBags} → ${bal.paddyBags + paddyBagsDelta})")
+        }
+        if (bal.riceKg + riceKgDelta < -Validation.EPSILON) {
+            issues.add("Rice (${fmtW(bal.riceKg)} → ${fmtW(Validation.roundKg(bal.riceKg + riceKgDelta))})")
+        }
+        if (bal.brokenKg + brokenKgDelta < -Validation.EPSILON) {
+            issues.add("Rice Dust (${fmtW(bal.brokenKg)} → ${fmtW(Validation.roundKg(bal.brokenKg + brokenKgDelta))})")
+        }
+        if (bal.huskBags + huskBagsDelta < 0L) {
+            issues.add("Husk bags (${bal.huskBags} → ${bal.huskBags + huskBagsDelta})")
+        }
+        return issues
+    }
+
+    /**
+     * Records one or more Daily Update stock movements in a single atomic transaction
+     * against the existing single-source-of-truth `ledger` table.
+     */
+    fun addDailyUpdates(date: String?, items: List<DailyUpdateItem>): OpResult<List<Long>> {
+        if (items.isEmpty()) return OpResult.Error("Add at least one item.")
+        val cleanDate = date?.trim()?.ifEmpty { null }
+        val db = dbHelper.writableDatabase
+        val ids = ArrayList<Long>(items.size)
+        db.beginTransaction()
+        try {
+            for (item in items) {
+                val cleanVariety = item.variety?.let { Validation.parseOptionalText(it, 120) }
+                val cleanDest = item.destination?.let { Validation.parseOptionalText(it, 120) }
+                val cleanNote = item.note?.let { Validation.parseOptionalText(it, 300) }
+                val cleanKg = item.weightKg?.let { Validation.roundKg(it) }
+                val cleanBags = item.bags
+
+                val kind: LedgerKind
+                val deltaKg: Double?
+                val deltaBags: Long?
+                when (item.commodity) {
+                    Commodity.PADDY -> {
+                        if (item.isAdd) {
+                            kind = LedgerKind.PADDY_IN
+                            deltaKg = cleanKg
+                            deltaBags = cleanBags
+                            if (cleanVariety != null) addCustomVariety(Commodity.PADDY, cleanVariety)
+                        } else {
+                            kind = LedgerKind.CORRECTION
+                            deltaKg = cleanKg?.let { -it }
+                            deltaBags = cleanBags?.let { -it }
+                        }
+                    }
+                    Commodity.RICE -> {
+                        if (item.isAdd) {
+                            kind = LedgerKind.RICE_IN
+                            deltaKg = cleanKg
+                            deltaBags = cleanBags
+                            if (cleanVariety != null) addCustomVariety(Commodity.RICE, cleanVariety)
+                        } else {
+                            kind = LedgerKind.RICE_OUT
+                            deltaKg = cleanKg?.let { -it }
+                            deltaBags = null
+                            if (cleanVariety != null) addCustomVariety(Commodity.RICE, cleanVariety)
+                        }
+                    }
+                    Commodity.BROKEN -> {
+                        if (item.isAdd) {
+                            kind = LedgerKind.CORRECTION
+                            deltaKg = cleanKg
+                            deltaBags = null
+                        } else {
+                            kind = LedgerKind.BROKEN_OUT
+                            deltaKg = cleanKg?.let { -it }
+                            deltaBags = null
+                        }
+                    }
+                    Commodity.HUSK -> {
+                        if (item.isAdd) {
+                            kind = LedgerKind.CORRECTION
+                            deltaKg = null
+                            deltaBags = cleanBags
+                        } else {
+                            kind = LedgerKind.HUSK_OUT
+                            deltaKg = null
+                            deltaBags = cleanBags?.let { -it }
+                        }
+                    }
+                }
+                val id = insertLedgerRow(
+                    db = db,
+                    date = cleanDate,
+                    commodity = item.commodity,
+                    deltaKg = deltaKg,
+                    deltaBags = deltaBags,
+                    kind = kind,
+                    variety = cleanVariety,
+                    harvestDate = null,
+                    destination = if (item.isAdd) null else cleanDest,
+                    note = cleanNote,
+                    millingId = null
+                )
+                ids.add(id)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        onDataChanged()
+        return OpResult.Success(ids)
+    }
+
+    fun getDailyNetDeltas(date: String): StockBalances {
+        val db = dbHelper.readableDatabase
+        var paddyKg = 0.0
+        var paddyBags = 0L
+        var riceKg = 0.0
+        var brokenKg = 0.0
+        var huskBags = 0L
+        db.rawQuery(
+            """
+            SELECT commodity, COALESCE(SUM(delta_kg), 0.0), COALESCE(SUM(delta_bags), 0)
+            FROM ledger
+            WHERE date = ?
+            GROUP BY commodity
+            """.trimIndent(),
+            arrayOf(date)
+        ).use { c ->
+            while (c.moveToNext()) {
+                when (Commodity.fromDb(c.getString(0))) {
+                    Commodity.PADDY -> {
+                        paddyKg = Validation.roundKg(c.getDouble(1))
+                        paddyBags = c.getLong(2)
+                    }
+                    Commodity.RICE -> riceKg = Validation.roundKg(c.getDouble(1))
+                    Commodity.BROKEN -> brokenKg = Validation.roundKg(c.getDouble(1))
+                    Commodity.HUSK -> huskBags = c.getLong(2)
+                    null -> Unit
+                }
+            }
+        }
+        return StockBalances(paddyKg, paddyBags, riceKg, brokenKg, huskBags)
+    }
+
+    fun getDailyActivity(date: String): List<HistoryItem> {
+        val db = dbHelper.readableDatabase
+        val items = ArrayList<HistoryItem>()
+        db.rawQuery(
+            """
+            SELECT 'LEDGER' AS entry_type,
+                   id AS item_id,
+                   id AS sort_seq,
+                   COALESCE(date, '') AS sort_date,
+                   date,
+                   commodity,
+                   delta_kg,
+                   delta_bags,
+                   kind,
+                   variety,
+                   harvest_date,
+                   destination,
+                   note,
+                   milling_id,
+                   donor_name,
+                   donor_phone,
+                   donor_address,
+                   NULL AS m_end_date,
+                   NULL AS m_variety,
+                   NULL AS m_paddy_kg,
+                   NULL AS m_paddy_bags,
+                   NULL AS m_rice_kg,
+                   NULL AS m_broken_kg,
+                   NULL AS m_husk_bags,
+                   NULL AS m_meter_start,
+                   NULL AS m_meter_end,
+                   0 AS m_service
+            FROM ledger
+            WHERE milling_id IS NULL AND date = ?
+            UNION ALL
+            SELECT 'MILLING' AS entry_type,
+                   m.id AS item_id,
+                   COALESCE((SELECT MAX(l.id) FROM ledger l WHERE l.milling_id = m.id), m.id) AS sort_seq,
+                   COALESCE(m.date, '') AS sort_date,
+                   m.date,
+                   'PADDY' AS commodity,
+                   NULL AS delta_kg,
+                   NULL AS delta_bags,
+                   'MILLING' AS kind,
+                   m.variety AS variety,
+                   NULL AS harvest_date,
+                   NULL AS destination,
+                   NULL AS note,
+                   m.id AS milling_id,
+                   NULL AS donor_name,
+                   NULL AS donor_phone,
+                   NULL AS donor_address,
+                   m.end_date AS m_end_date,
+                   m.variety AS m_variety,
+                   m.paddy_kg AS m_paddy_kg,
+                   m.paddy_bags AS m_paddy_bags,
+                   m.rice_kg AS m_rice_kg,
+                   m.broken_kg AS m_broken_kg,
+                   m.husk_bags AS m_husk_bags,
+                   m.meter_start AS m_meter_start,
+                   m.meter_end AS m_meter_end,
+                   m.service_done AS m_service
+            FROM milling m
+            WHERE m.date = ?
+            ORDER BY sort_seq DESC
+            """.trimIndent(),
+            arrayOf(date, date)
         ).use { c ->
             while (c.moveToNext()) {
                 val type = c.getString(0)

@@ -26,6 +26,8 @@ pub fn section_title(lang: Lang, section: Section) -> &'static str {
     match (lang, section) {
         (Lang::En, Section::Dashboard) => "Store Overview",
         (Lang::Si, Section::Dashboard) => "ගබඩා පුවරුව",
+        (Lang::En, Section::DailyUpdates) => "Daily Updates",
+        (Lang::Si, Section::DailyUpdates) => "දෛනික යාවත්කාලීන",
         (Lang::En, Section::Paddy) => "Paddy",
         (Lang::Si, Section::Paddy) => "වී",
         (Lang::En, Section::Rice) => "Rice",
@@ -2048,5 +2050,143 @@ pub fn notices_banner_more(lang: Lang, count: usize) -> String {
     match lang {
         Lang::En => format!("+{} more", count),
         Lang::Si => format!("තවත් +{}", count),
+    }
+}
+
+pub fn desc_section_daily(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Log what happened at the store today and add or remove Paddy, Rice, Rice Dust, or Husk. Every field is optional.",
+        Lang::Si => "අද ගබඩාවේ සිදු වූ දේ සටහන් කර වී, සහල්, සහල් කුඩු හෝ දහයියා එකතු හෝ අඩු කරන්න. සියලු කොටු විකල්ප වේ.",
+    }
+}
+
+pub fn daily_form_title(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Record Daily Update",
+        Lang::Si => "දෛනික යාවත්කාලීනයක් එක් කරන්න",
+    }
+}
+
+pub fn daily_btn_today(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Today",
+        Lang::Si => "අද",
+    }
+}
+
+pub fn daily_action_add(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "+ Add (In)",
+        Lang::Si => "+ එකතු (ලැබීම්)",
+    }
+}
+
+pub fn daily_action_remove(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "− Remove (Out)",
+        Lang::Si => "− අඩු (නිකුත්)",
+    }
+}
+
+pub fn daily_label_note(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "What happened at the store? (optional)",
+        Lang::Si => "ගබඩාවේ සිදු වූ දෙය (විකල්ප)",
+    }
+}
+
+pub fn daily_presets(lang: Lang) -> [&'static str; 5] {
+    match lang {
+        Lang::En => [
+            "Morning offering",
+            "Sent to Aramaya",
+            "Sent to Kitchen",
+            "Spoiled / damaged",
+            "Given away",
+        ],
+        Lang::Si => [
+            "උදෑසන දානය",
+            "ආරාමයට යැව්වා",
+            "මුළුතැන්ගෙයට යැව්වා",
+            "නරක් වූ / හානි",
+            "ලබා දුන්නා",
+        ],
+    }
+}
+
+pub fn daily_queue_title(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Items ready to save:",
+        Lang::Si => "සුරැකීමට සූදානම් අයිතම:",
+    }
+}
+
+pub fn daily_btn_add_another(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "+ Add Another",
+        Lang::Si => "+ තවත් එක් කරන්න",
+    }
+}
+
+pub fn daily_btn_save(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Save Update",
+        Lang::Si => "සුරකින්න",
+    }
+}
+
+pub fn daily_btn_save_anyway(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Save Anyway",
+        Lang::Si => "කෙසේ හෝ සුරකින්න",
+    }
+}
+
+pub fn daily_activity_title(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Activity on This Day",
+        Lang::Si => "මෙම දිනයේ සිදුවීම්",
+    }
+}
+
+pub fn daily_empty_day(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "No entries recorded on this date yet.",
+        Lang::Si => "මෙම දිනයේ තවම සටහන් නැත.",
+    }
+}
+
+pub fn daily_warn_short_title(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Recorded Stock Is Lower",
+        Lang::Si => "සටහන් තොගය අඩුයි",
+    }
+}
+
+pub fn daily_warn_short_msg(lang: Lang, lines: &str) -> String {
+    match lang {
+        Lang::En => format!("Removing this would make recorded stock negative:\n\n{}\n\nSave anyway?", lines),
+        Lang::Si => format!("මෙය අඩු කළහොත් සටහන් තොගය සෘණ වේ:\n\n{}\n\nකෙසේ හෝ සුරකින්නද?", lines),
+    }
+}
+
+pub fn daily_err_invalid_number(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Enter a valid non-negative number.",
+        Lang::Si => "නිවැරදි සෘණ නොවන අංකයක් ඇතුළත් කරන්න.",
+    }
+}
+
+pub fn daily_toast_queued(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Added to update batch.",
+        Lang::Si => "ලැයිස්තුවට එක් කරන ලදී.",
+    }
+}
+
+pub fn daily_toast_saved(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Daily update saved.",
+        Lang::Si => "දෛනික යාවත්කාලීනය සුරකින ලදී.",
     }
 }

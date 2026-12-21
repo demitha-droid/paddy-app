@@ -44,7 +44,12 @@ object AutoTranslator {
         "Need paddy bags" to "වී මලු අවශ්‍යයි",
         "Need bag stitching thread" to "මලු මහන නූල් අවශ්‍යයි",
         "Need machine oil / grease" to "යන්ත්‍ර තෙල් / ග්‍රීස් අවශ්‍යයි",
-        "Need cleaning supplies" to "පිරිසිදු කිරීමේ ද්‍රව්‍ය අවශ්‍යයි"
+        "Need cleaning supplies" to "පිරිසිදු කිරීමේ ද්‍රව්‍ය අවශ්‍යයි",
+        "Morning offering" to "උදෑසන දානය",
+        "Sent to Aramaya" to "ආරාමයට යැව්වා",
+        "Sent to Kitchen" to "මුළුතැන්ගෙයට යැව්වා",
+        "Spoiled / damaged" to "නරක් වූ / හානි",
+        "Given away" to "ලබා දුන්නා"
     )
 
     private val enByKey: Map<String, String> = buildMap {

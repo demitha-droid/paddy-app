@@ -234,6 +234,11 @@ class MainActivity : Activity(), SyncStateListener {
             findViewById(R.id.icon_tab_dashboard),
             findViewById(R.id.label_tab_dashboard)
         )
+        dockTabs[Section.DAILY_UPDATES] = BottomDockTab(
+            findViewById(R.id.tab_daily_updates),
+            findViewById(R.id.icon_tab_daily_updates),
+            findViewById(R.id.label_tab_daily_updates)
+        )
         dockTabs[Section.MILLING] = BottomDockTab(
             findViewById(R.id.tab_milling),
             findViewById(R.id.icon_tab_milling),
@@ -396,6 +401,7 @@ class MainActivity : Activity(), SyncStateListener {
     private fun sectionTitleRes(section: Section): Int {
         return when (section) {
             Section.DASHBOARD -> R.string.header_overview
+            Section.DAILY_UPDATES -> R.string.tab_daily_updates
             Section.PADDY -> R.string.tab_paddy
             Section.RICE -> R.string.tab_rice
             Section.BROKEN -> R.string.tab_broken
@@ -437,6 +443,16 @@ class MainActivity : Activity(), SyncStateListener {
                         firebaseSync = firebaseSync,
                         onChanged = { controllers[Section.DASHBOARD]?.refresh() }
                     )
+                }
+            )
+            Section.DAILY_UPDATES -> DailyUpdatesSection(
+                context = this,
+                parent = container,
+                repo = repo,
+                onDataChanged = {
+                    controllers[Section.DASHBOARD]?.refresh()
+                    controllers[Section.HISTORY]?.refresh()
+                    controllers[Section.SUMMARY]?.refresh()
                 }
             )
             Section.PADDY -> PaddySection(this, container, repo)
@@ -516,6 +532,7 @@ class MainActivity : Activity(), SyncStateListener {
         val email = firebaseSync.editorEmail
         when (ctrl) {
             is DashboardSection -> ctrl.setEditorMode(isEditor)
+            is DailyUpdatesSection -> ctrl.setEditorMode(isEditor)
             is MeterReadingSection -> ctrl.setEditorMode(isEditor)
             is HistorySection -> ctrl.setEditorMode(isEditor)
             is BackupSection -> ctrl.setEditorMode(isEditor)

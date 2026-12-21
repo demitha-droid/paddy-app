@@ -269,13 +269,16 @@ class HistoryAdapter(
                         }
                         LedgerKind.RICE_OUT -> {
                             val varSuffix = if (!e.variety.isNullOrBlank()) " (${com.temple.paddystore.util.AutoTranslator.display(ctx, e.variety)})" else ""
-                            ctx.getString(R.string.history_plain_rice_out, dateStr, fmtW(e.deltaKg?.let { kotlin.math.abs(it) }), destStr, varSuffix)
+                            val noteSuffix = if (!e.note.isNullOrBlank()) " · ${com.temple.paddystore.util.AutoTranslator.display(ctx, e.note)}" else ""
+                            ctx.getString(R.string.history_plain_rice_out, dateStr, fmtW(e.deltaKg?.let { kotlin.math.abs(it) }), destStr, varSuffix) + noteSuffix
                         }
                         LedgerKind.BROKEN_OUT -> {
-                            ctx.getString(R.string.history_plain_broken_out, dateStr, fmtW(e.deltaKg?.let { kotlin.math.abs(it) }), destStr)
+                            val noteSuffix = if (!e.note.isNullOrBlank()) " · ${com.temple.paddystore.util.AutoTranslator.display(ctx, e.note)}" else ""
+                            ctx.getString(R.string.history_plain_broken_out, dateStr, fmtW(e.deltaKg?.let { kotlin.math.abs(it) }), destStr) + noteSuffix
                         }
                         LedgerKind.HUSK_OUT -> {
-                            ctx.getString(R.string.history_plain_husk_out, dateStr, fmtB(e.deltaBags?.let { kotlin.math.abs(it) }), destStr)
+                            val noteSuffix = if (!e.note.isNullOrBlank()) " · ${com.temple.paddystore.util.AutoTranslator.display(ctx, e.note)}" else ""
+                            ctx.getString(R.string.history_plain_husk_out, dateStr, fmtB(e.deltaBags?.let { kotlin.math.abs(it) }), destStr) + noteSuffix
                         }
                         LedgerKind.CORRECTION -> {
                             val noteSuffix = if (!e.note.isNullOrBlank()) " · ${com.temple.paddystore.util.AutoTranslator.display(ctx, e.note)}" else ""
