@@ -157,6 +157,11 @@ object MeterReadingsUi {
             }
         }
         dialogRef = builder.create()
+        val trListener: () -> Unit = { renderList() }
+        com.temple.paddystore.util.AutoTranslator.addListener(trListener)
+        dialogRef.setOnDismissListener {
+            com.temple.paddystore.util.AutoTranslator.removeListener(trListener)
+        }
         renderList()
         dialogRef.show()
     }
@@ -274,7 +279,7 @@ object MeterReadingsUi {
             }
             if (!r.note.isNullOrBlank()) {
                 textCol.addView(TextView(context).apply {
-                    text = r.note
+                    text = com.temple.paddystore.util.AutoTranslator.display(context, r.note)
                     textSize = 11.5f
                     setTextColor(ThemeHelper.resolveColor(context, R.attr.psTextSecondary))
                 })

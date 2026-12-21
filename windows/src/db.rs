@@ -2099,6 +2099,47 @@ impl StoreDb {
         })
     }
 
+    pub fn conn_exec(&self, sql: &str) -> Result<(), String> {
+        self.conn
+            .execute_batch(sql)
+            .map_err(|e| format!("DB exec failed: {}", e))
+    }
+
+    pub fn load_translation_cache(&self) -> Result<Vec<(String, String, String)>, String> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT src_text, target_lang, translated_text FROM translation_cache")
+            .map_err(|e| format!("Prepare load_translation_cache failed: {}", e))?;
+        let rows = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .map_err(|e| format!("Query load_translation_cache failed: {}", e))?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r.map_err(|e| format!("Read translation_cache row failed: {}", e))?);
+        }
+        Ok(out)
+    }
+
+    pub fn save_translation_cache(
+        &mut self,
+        src_text: &str,
+        target_lang: &str,
+        translated_text: &str,
+        updated_at: i64,
+    ) -> Result<(), String> {
+        self.conn
+            .execute(
+                "INSERT INTO translation_cache (src_text, target_lang, translated_text, updated_at)
+                 VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT(src_text, target_lang) DO UPDATE SET
+                    translated_text = excluded.translated_text,
+                    updated_at = excluded.updated_at",
+                params![src_text, target_lang, translated_text, updated_at],
+            )
+            .map_err(|e| format!("Save translation_cache failed: {}", e))?;
+        Ok(())
+    }
+
     pub fn clear_all_data(&mut self) -> Result<(), String> {
         let tx = self
             .conn

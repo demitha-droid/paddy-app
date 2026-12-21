@@ -141,9 +141,9 @@ object NoticesUi {
                 )
                 row.setPadding(rowPad, rowPad, rowPad, rowPad)
 
-                titleTv.text = n.title
+                titleTv.text = com.temple.paddystore.util.AutoTranslator.display(context, n.title)
                 if (!n.note.isNullOrBlank()) {
-                    noteTv.text = n.note
+                    noteTv.text = com.temple.paddystore.util.AutoTranslator.display(context, n.note)
                     noteTv.visibility = View.VISIBLE
                 } else {
                     noteTv.visibility = View.GONE
@@ -151,7 +151,10 @@ object NoticesUi {
                 if (n.status == NoticeStatus.FULFILLED && !n.resolvedNote.isNullOrBlank()) {
                     val rPadH = (9 * density).toInt()
                     val rPadV = (5 * density).toInt()
-                    resolvedNoteTv.text = context.getString(R.string.notices_label_fulfill_note, n.resolvedNote)
+                    resolvedNoteTv.text = context.getString(
+                        R.string.notices_label_fulfill_note,
+                        com.temple.paddystore.util.AutoTranslator.display(context, n.resolvedNote)
+                    )
                     val greenColor = ThemeHelper.resolveColor(context, R.attr.psDeltaPositive)
                     resolvedNoteTv.background = android.graphics.drawable.GradientDrawable().apply {
                         shape = android.graphics.drawable.GradientDrawable.RECTANGLE
@@ -243,6 +246,11 @@ object NoticesUi {
             }
         }
 
+        val trListener: () -> Unit = { renderList() }
+        com.temple.paddystore.util.AutoTranslator.addListener(trListener)
+        dialog.setOnDismissListener {
+            com.temple.paddystore.util.AutoTranslator.removeListener(trListener)
+        }
         renderList()
         markSeenNow()
         dialog.show()
@@ -422,7 +430,7 @@ object NoticesUi {
             setPadding(pad, (12f * d).toInt(), pad, (6f * d).toInt())
         }
         root.addView(TextView(context).apply {
-            text = notice.title
+            text = com.temple.paddystore.util.AutoTranslator.display(context, notice.title)
             textSize = 14.5f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(ThemeHelper.resolveColor(context, R.attr.psTextPrimary))

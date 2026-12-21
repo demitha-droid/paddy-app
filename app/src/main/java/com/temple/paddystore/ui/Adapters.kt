@@ -107,13 +107,13 @@ class LedgerEntryAdapter(
 
         fun buildLedgerSubtitle(ctx: Context, e: LedgerEntry): String {
             val parts = ArrayList<String>(6)
-            if (!e.variety.isNullOrBlank()) parts.add(ctx.getString(R.string.subtitle_variety, e.variety))
+            if (!e.variety.isNullOrBlank()) parts.add(ctx.getString(R.string.subtitle_variety, com.temple.paddystore.util.AutoTranslator.display(ctx, e.variety)))
             if (!e.harvestDate.isNullOrBlank()) parts.add(ctx.getString(R.string.subtitle_harvest, e.harvestDate))
             if (!e.donorName.isNullOrBlank()) parts.add(ctx.getString(R.string.subtitle_donor, e.donorName))
             if (!e.donorPhone.isNullOrBlank()) parts.add(e.donorPhone)
             if (!e.donorAddress.isNullOrBlank()) parts.add(e.donorAddress)
             if (!e.destination.isNullOrBlank()) parts.add(ctx.getString(R.string.subtitle_to, UiHelpers.displayDestination(ctx, e.destination)))
-            if (!e.note.isNullOrBlank()) parts.add(e.note)
+            if (!e.note.isNullOrBlank()) parts.add(com.temple.paddystore.util.AutoTranslator.display(ctx, e.note))
             if (e.millingId != null) parts.add(ctx.getString(R.string.subtitle_tap_milling))
             return parts.joinToString(" · ")
         }
@@ -145,7 +145,7 @@ class MillingEntryAdapter(
         val bagsWord = ctx.getString(R.string.unit_bags)
 
         val range = Formatters.formatDateRange(m.date, m.endDate)
-        holder.date.text = if (!m.variety.isNullOrBlank()) "$range · ${m.variety}" else range
+        holder.date.text = if (!m.variety.isNullOrBlank()) "$range · ${com.temple.paddystore.util.AutoTranslator.display(ctx, m.variety)}" else range
         holder.badge.visibility = if (m.serviceDone) View.VISIBLE else View.GONE
 
         val pKg = m.paddyKg?.let { Formatters.formatWeightWithUnit(it, unit, ctx) } ?: notCounted
@@ -228,7 +228,7 @@ class HistoryAdapter(
                 is HistoryItem.MillingItem -> {
                     val m = item.milling
                     val range = Formatters.formatDateRange(m.date, m.endDate)
-                    val varTag = if (!m.variety.isNullOrBlank()) " (${m.variety})" else ""
+                    val varTag = if (!m.variety.isNullOrBlank()) " (${com.temple.paddystore.util.AutoTranslator.display(ctx, m.variety)})" else ""
                     val unitsTag = m.unitsUsed?.let { " · ${Formatters.formatKwh(it)}" } ?: ""
                     val svc = if (m.serviceDone) ctx.getString(R.string.history_serviced_tag) else ""
                     ctx.getString(
@@ -250,25 +250,25 @@ class HistoryAdapter(
                     when (e.kind) {
                         LedgerKind.PADDY_IN -> {
                             val extras = listOfNotNull(
-                                e.variety?.takeIf { it.isNotBlank() },
+                                e.variety?.takeIf { it.isNotBlank() }?.let { com.temple.paddystore.util.AutoTranslator.display(ctx, it) },
                                 e.deltaBags?.let { "${Formatters.formatBags(it)} $bagsWord" },
                                 e.donorName?.takeIf { it.isNotBlank() },
-                                e.note?.takeIf { it.isNotBlank() }
+                                e.note?.takeIf { it.isNotBlank() }?.let { com.temple.paddystore.util.AutoTranslator.display(ctx, it) }
                             ).joinToString(", ")
                             val suffix = if (extras.isNotEmpty()) " ($extras)" else ""
                             ctx.getString(R.string.history_plain_paddy_in, dateStr, fmtW(e.deltaKg), suffix)
                         }
                         LedgerKind.RICE_IN -> {
                             val extras = listOfNotNull(
-                                e.variety?.takeIf { it.isNotBlank() },
+                                e.variety?.takeIf { it.isNotBlank() }?.let { com.temple.paddystore.util.AutoTranslator.display(ctx, it) },
                                 e.deltaBags?.let { "${Formatters.formatBags(it)} $bagsWord" },
-                                e.note?.takeIf { it.isNotBlank() }
+                                e.note?.takeIf { it.isNotBlank() }?.let { com.temple.paddystore.util.AutoTranslator.display(ctx, it) }
                             ).joinToString(", ")
                             val suffix = if (extras.isNotEmpty()) " ($extras)" else ""
                             ctx.getString(R.string.history_plain_rice_in, dateStr, fmtW(e.deltaKg), suffix)
                         }
                         LedgerKind.RICE_OUT -> {
-                            val varSuffix = if (!e.variety.isNullOrBlank()) " (${e.variety})" else ""
+                            val varSuffix = if (!e.variety.isNullOrBlank()) " (${com.temple.paddystore.util.AutoTranslator.display(ctx, e.variety)})" else ""
                             ctx.getString(R.string.history_plain_rice_out, dateStr, fmtW(e.deltaKg?.let { kotlin.math.abs(it) }), destStr, varSuffix)
                         }
                         LedgerKind.BROKEN_OUT -> {
@@ -278,7 +278,7 @@ class HistoryAdapter(
                             ctx.getString(R.string.history_plain_husk_out, dateStr, fmtB(e.deltaBags?.let { kotlin.math.abs(it) }), destStr)
                         }
                         LedgerKind.CORRECTION -> {
-                            val noteSuffix = if (!e.note.isNullOrBlank()) " · ${e.note}" else ""
+                            val noteSuffix = if (!e.note.isNullOrBlank()) " · ${com.temple.paddystore.util.AutoTranslator.display(ctx, e.note)}" else ""
                             ctx.getString(
                                 R.string.history_plain_correction,
                                 dateStr,

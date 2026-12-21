@@ -142,6 +142,7 @@ enum DetailModal {
 
 pub struct PaddyStoreApp {
     db: StoreDb,
+    translator: crate::auto_translate::AutoTranslator,
     data_dir: PathBuf,
     prefs: AppPrefs,
     section: Section,
@@ -254,12 +255,14 @@ impl PaddyStoreApp {
         let prefs = load_prefs(&data_dir);
         theme::apply_theme(&cc.egui_ctx, prefs.theme);
         let firebase = FirebaseSyncClient::start(data_dir.clone(), cc.egui_ctx.clone());
+        let translator = crate::auto_translate::AutoTranslator::new(&db);
 
         let now = Local::now();
         let today = formatters::today_iso();
 
         let mut app = Self {
             db,
+            translator,
             data_dir,
             prefs,
             section: Section::Dashboard,
@@ -1078,6 +1081,9 @@ impl eframe::App for PaddyStoreApp {
         }
 
         self.process_firebase_events();
+        if self.translator.poll_results(&mut self.db) {
+            ctx.request_repaint();
+        }
 
         if let Some(t) = &self.toast {
             if Instant::now() >= t.expires_at {
@@ -1708,7 +1714,8 @@ impl PaddyStoreApp {
                                 );
                             });
                         ui.add_space(10.0);
-                        txt(ui, &top.title, 15.5, true, p.text_primary.gamma_multiply(flash_alpha));
+                        let banner_title = self.translator.display(lang, &top.title);
+                        txt(ui, &banner_title, 15.5, true, p.text_primary.gamma_multiply(flash_alpha));
                         if open_notices.len() > 1 {
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                 txt(
@@ -2051,8 +2058,9 @@ impl PaddyStoreApp {
                                                     .note
                                                     .as_deref()
                                                     .filter(|s| !s.trim().is_empty())
-                                                    .unwrap_or_else(|| i18n::aramaya_default_entry(lang));
-                                                txt(ui, title, 13.0, true, p.text_primary);
+                                                    .map(|s| self.translator.display(lang, s))
+                                                    .unwrap_or_else(|| i18n::aramaya_default_entry(lang).to_string());
+                                                txt(ui, &title, 13.0, true, p.text_primary);
                                                 if let Some(ref d) = item.date {
                                                     txt(ui, d, 11.5, false, p.text_secondary);
                                                 }
@@ -2762,7 +2770,8 @@ impl PaddyStoreApp {
                                     }
                                     if let Some(ref nt) = r.note {
                                         if !nt.trim().is_empty() {
-                                            txt(ui, nt, 11.5, false, p.text_secondary);
+                                            let tr_nt = self.translator.display(lang, nt);
+                                            txt(ui, &tr_nt, 11.5, false, p.text_secondary);
                                         }
                                     }
                                 });
@@ -3291,7 +3300,8 @@ impl PaddyStoreApp {
                     Lang::Si => format!("වී {} කෙටුවා", fmt_kg_opt(milling.paddy_kg)),
                 };
                 if let Some(v) = milling.variety.as_deref().filter(|s| !s.is_empty()) {
-                    t.push_str(&format!(" ({})", v));
+                    let tr_v = self.translator.display(lang, v);
+                    t.push_str(&format!(" ({})", tr_v));
                 }
                 let mut sub = match lang {
                     Lang::En => format!(
@@ -3318,19 +3328,28 @@ impl PaddyStoreApp {
                 let dest = entry
                     .destination
                     .as_deref()
-                    .map(|s| i18n::display_destination(lang, s))
+                    .map(|s| {
+                        let d = i18n::display_destination(lang, s);
+                        self.translator.display(lang, &d)
+                    })
                     .unwrap_or_else(|| "—".to_string());
+                let entry_var = entry
+                    .variety
+                    .as_deref()
+                    .filter(|s| !s.is_empty())
+                    .map(|v| format!(" ({})", self.translator.display(lang, v)))
+                    .unwrap_or_default();
                 let t = match entry.kind {
                     crate::models::LedgerKind::PaddyIn => match lang {
                         Lang::En => format!(
                             "Brought in {} paddy{}",
                             fmt_kg_opt(entry.delta_kg),
-                            entry.variety.as_deref().filter(|s| !s.is_empty()).map(|v| format!(" ({})", v)).unwrap_or_default()
+                            entry_var
                         ),
                         Lang::Si => format!(
                             "වී {} ගෙන ආවා{}",
                             fmt_kg_opt(entry.delta_kg),
-                            entry.variety.as_deref().filter(|s| !s.is_empty()).map(|v| format!(" ({})", v)).unwrap_or_default()
+                            entry_var
                         ),
                     },
                     crate::models::LedgerKind::RiceIn => match lang {
@@ -3362,7 +3381,7 @@ impl PaddyStoreApp {
                         if !extra.is_empty() {
                             extra.push_str(" · ");
                         }
-                        extra.push_str(nt);
+                        extra.push_str(&self.translator.display(lang, nt));
                     }
                 }
                 let qty = if entry.commodity == Commodity::Husk {
@@ -4700,7 +4719,7 @@ impl PaddyStoreApp {
                     let title = if var.is_empty() {
                         range
                     } else {
-                        format!("{} · {}", range, var)
+                        format!("{} · {}", range, self.translator.display(lang, var))
                     };
                     let units = m
                         .units_used()
@@ -5277,14 +5296,17 @@ impl PaddyStoreApp {
                             }
                         }
                         if let Some(v) = entry.variety.as_deref().filter(|s| !s.is_empty()) {
-                            detail_kv(ui, i18n::detail_label(lang), v, p);
+                            let tr_v = self.translator.display(lang, v);
+                            detail_kv(ui, i18n::detail_label(lang), &tr_v, p);
                         } else if let Some(d) =
                             entry.destination.as_deref().filter(|s| !s.is_empty())
                         {
+                            let dd = i18n::display_destination(lang, d);
+                            let tr_d = self.translator.display(lang, &dd);
                             detail_kv(
                                 ui,
                                 i18n::field_destination(lang),
-                                &i18n::display_destination(lang, d),
+                                &tr_d,
                                 p,
                             );
                         }
@@ -5305,7 +5327,8 @@ impl PaddyStoreApp {
                         }
                         if let Some(note) = &entry.note {
                             if !note.is_empty() {
-                                detail_kv(ui, i18n::field_note_optional(lang), note, p);
+                                let tr_note = self.translator.display(lang, note);
+                                detail_kv(ui, i18n::field_note_optional(lang), &tr_note, p);
                             }
                         }
                         if let Some(err) = &self.detail_error {
@@ -5363,7 +5386,8 @@ impl PaddyStoreApp {
                         detail_kv(ui, i18n::detail_date(lang), &range, p);
                         if let Some(v) = m.variety.as_deref() {
                             if !v.is_empty() {
-                                detail_kv(ui, i18n::field_paddy_variety(lang), v, p);
+                                let tr_v = self.translator.display(lang, v);
+                                detail_kv(ui, i18n::field_paddy_variety(lang), &tr_v, p);
                             }
                         }
                         detail_kv(ui, i18n::field_paddy_taken_kg(lang), &paddy_str, p);
@@ -6056,10 +6080,11 @@ impl PaddyStoreApp {
                                                 Vec2::new(remain_w, 22.0),
                                                 Sense::hover(),
                                             );
+                                            let tr_title = self.translator.display(lang, &n.title);
                                             sinhala_render::paint_text_left(
                                                 ui,
                                                 Pos2::new(tr.min.x, tr.center().y),
-                                                &n.title,
+                                                &tr_title,
                                                 14.0,
                                                 true,
                                                 p.text_primary,
@@ -6069,7 +6094,8 @@ impl PaddyStoreApp {
                                         if let Some(note) = &n.note {
                                             if !note.trim().is_empty() {
                                                 ui.add_space(4.0);
-                                                txt(ui, note, 12.5, false, p.text_secondary);
+                                                let tr_note = self.translator.display(lang, note);
+                                                txt(ui, &tr_note, 12.5, false, p.text_secondary);
                                             }
                                         }
                                         if n.status == NoticeStatus::Fulfilled {
@@ -6078,6 +6104,7 @@ impl PaddyStoreApp {
                                                 if !trimmed.is_empty() {
                                                     ui.add_space(5.0);
                                                     let rn_w = ui.available_width();
+                                                    let tr_rnote = self.translator.display(lang, trimmed);
                                                     Frame::none()
                                                         .fill(p.accent_green.gamma_multiply(0.11))
                                                         .stroke(Stroke::new(1.0_f32, p.accent_green.gamma_multiply(0.38)))
@@ -6085,7 +6112,7 @@ impl PaddyStoreApp {
                                                         .inner_margin(Margin::symmetric(9.0, 5.0))
                                                         .show(ui, |ui| {
                                                             ui.set_width((rn_w - 20.0).max(120.0));
-                                                            let lbl = i18n::notices_label_fulfill_note(lang, trimmed);
+                                                            let lbl = i18n::notices_label_fulfill_note(lang, &tr_rnote);
                                                             txt(ui, &lbl, 12.0, false, p.text_primary);
                                                         });
                                                 }
@@ -6417,7 +6444,8 @@ impl PaddyStoreApp {
                 let inner_w = ui.available_width();
                 txt(ui, i18n::notices_dialog_fulfill_title(lang), 16.5, true, p.text_primary);
                 ui.add_space(6.0);
-                txt(ui, &dlg.notice.title, 13.5, true, p.text_secondary);
+                let tr_ntitle = self.translator.display(lang, &dlg.notice.title);
+                txt(ui, &tr_ntitle, 13.5, true, p.text_secondary);
                 ui.add_space(12.0);
                 txt(ui, i18n::notices_field_fulfill_note(lang), 12.0, true, p.text_secondary);
                 ui.add_space(4.0);

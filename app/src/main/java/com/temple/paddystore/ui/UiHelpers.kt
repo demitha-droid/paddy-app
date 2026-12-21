@@ -241,7 +241,7 @@ object UiHelpers {
         return when (trimmed.lowercase()) {
             "aramaya", "arama", "ආරාමය" -> context.getString(R.string.dest_aramaya)
             "kitchen", "මුළුතැන්ගෙය" -> context.getString(R.string.dest_kitchen)
-            else -> trimmed
+            else -> com.temple.paddystore.util.AutoTranslator.display(context, trimmed)
         }
     }
 

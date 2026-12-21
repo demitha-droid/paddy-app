@@ -179,7 +179,7 @@ class DashboardSection(
                 if (isUrgent) 0xFFFFFFFF.toInt()
                 else ThemeHelper.resolveColor(context, R.attr.psTextPrimary)
             )
-            noticeText.text = top.title
+            noticeText.text = com.temple.paddystore.util.AutoTranslator.display(context, top.title)
             if (openNotices.size > 1) {
                 noticeMore.text = context.getString(R.string.notices_banner_more, openNotices.size - 1)
                 noticeMore.visibility = View.VISIBLE
@@ -263,6 +263,10 @@ class DashboardSection(
             isSoon -> context.getString(R.string.dash_service_soon_short_fmt, Formatters.formatKg(remainingKg))
             else -> context.getString(R.string.dash_service_left_short_fmt, Formatters.formatKg(remainingKg))
         }
+    }
+
+    fun refreshHistoryText() {
+        historyAdapter.notifyDataSetChanged()
     }
 
     private fun refreshAramayaMeter() {

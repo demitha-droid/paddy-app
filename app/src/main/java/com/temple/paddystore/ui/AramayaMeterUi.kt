@@ -188,7 +188,9 @@ object AramayaMeterUi {
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 }
                 infoCol.addView(TextView(context).apply {
-                    text = item.note?.takeIf { it.isNotBlank() } ?: context.getString(R.string.aramaya_default_entry_label)
+                    text = item.note?.takeIf { it.isNotBlank() }?.let {
+                        com.temple.paddystore.util.AutoTranslator.display(context, it)
+                    } ?: context.getString(R.string.aramaya_default_entry_label)
                     textSize = 13.5f
                     setTypeface(typeface, android.graphics.Typeface.BOLD)
                     setTextColor(ThemeHelper.resolveColor(context, R.attr.psTextPrimary))
@@ -314,6 +316,11 @@ object AramayaMeterUi {
             .setView(root)
             .setNegativeButton(R.string.more_menu_close, null)
             .create()
+        val trListener: () -> Unit = { renderContent() }
+        com.temple.paddystore.util.AutoTranslator.addListener(trListener)
+        dialog.setOnDismissListener {
+            com.temple.paddystore.util.AutoTranslator.removeListener(trListener)
+        }
         renderContent()
         dialog.show()
     }

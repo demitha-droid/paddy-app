@@ -29,6 +29,7 @@ object StoreProvider {
                 val appCtx = context.applicationContext
                 val backup = getAutoBackupManager(appCtx)
                 val helper = StoreDatabaseHelper(appCtx).also { dbHelper = it }
+                com.temple.paddystore.util.AutoTranslator.init(appCtx, helper.writableDatabase)
                 lateinit var repoRef: StoreRepository
                 repoRef = StoreRepository(helper, appCtx) {
                     backup.triggerAsyncBackup(repoRef)

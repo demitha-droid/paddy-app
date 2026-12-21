@@ -75,7 +75,10 @@ class MillingDetailActivity : Activity() {
 
         val varietyView = findViewById<TextView>(R.id.detail_variety)
         if (!m.variety.isNullOrBlank()) {
-            varietyView.text = getString(R.string.detail_milling_variety, m.variety)
+            varietyView.text = getString(
+                R.string.detail_milling_variety,
+                com.temple.paddystore.util.AutoTranslator.display(this, m.variety)
+            )
             varietyView.visibility = View.VISIBLE
         } else {
             varietyView.visibility = View.GONE

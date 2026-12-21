@@ -67,6 +67,10 @@ class MainActivity : Activity(), SyncStateListener {
     private var api33BackCallback: Any? = null
 
     private var pendingSaveContent: String? = null
+    private val translationListener: () -> Unit = {
+        controllers[activeSection]?.refresh()
+        (controllers[activeSection] as? DashboardSection)?.refreshHistoryText()
+    }
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(LocaleHelper.wrap(newBase))
@@ -132,6 +136,7 @@ class MainActivity : Activity(), SyncStateListener {
             ?: Section.DASHBOARD
         switchSection(initialSection)
         applyEditorRoleUi()
+        com.temple.paddystore.util.AutoTranslator.addListener(translationListener)
     }
 
     override fun onResume() {
@@ -143,6 +148,7 @@ class MainActivity : Activity(), SyncStateListener {
     }
 
     override fun onDestroy() {
+        com.temple.paddystore.util.AutoTranslator.removeListener(translationListener)
         firebaseSync.removeListener(this)
         autoBackup.onBackupWrittenListener = null
         unregisterBackCallback()
