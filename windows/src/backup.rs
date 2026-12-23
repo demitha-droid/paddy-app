@@ -1,6 +1,6 @@
 use crate::models::{
-    AramayaRiceNeed, BackupSnapshot, Commodity, LedgerEntry, LedgerKind, MeterReading,
-    MillingRecord, NoticePriority, NoticeStatus, StoreNotice,
+    AramayaNeedStatus, AramayaRiceNeed, BackupSnapshot, Commodity, LedgerEntry, LedgerKind,
+    MeterReading, MillingRecord, NoticePriority, NoticeStatus, StoreNotice,
 };
 use crate::validation::{self, EPSILON, MAX_BAGS, MAX_KG, MAX_KWH};
 use chrono::Local;
@@ -11,7 +11,7 @@ use std::fs;
 use std::path::Path;
 
 pub const APP_ID: &str = "PaddyStore";
-pub const FORMAT_VERSION: i64 = 8;
+pub const FORMAT_VERSION: i64 = 9;
 pub const MAX_BACKUP_BYTES: usize = 16 * 1024 * 1024;
 
 fn fmt_java_double(v: f64) -> String {
@@ -181,13 +181,36 @@ pub fn compute_checksum(
     if version >= 6 {
         for an in aramaya_needs {
             sb.push_str(&format!(
-                "A|{}|{}|{}|{}|{}\n",
+                "A|{}|{}|{}|{}|{}",
                 escape_field(Some(&an.id)),
                 fmt_java_double(an.kg),
                 escape_field(an.date.as_deref()),
                 escape_field(an.note.as_deref()),
                 an.updated_at
             ));
+            if version >= 9 {
+                sb.push('|');
+                sb.push_str(an.status.db_value());
+                sb.push('|');
+                sb.push_str(an.priority.db_value());
+                sb.push('|');
+                sb.push_str(&escape_field(an.due_date.as_deref()));
+                sb.push('|');
+                sb.push_str(&escape_field(an.variety.as_deref()));
+                sb.push('|');
+                sb.push_str(&escape_field(an.requested_by.as_deref()));
+                sb.push('|');
+                sb.push_str(&fmt_opt_double(an.fulfilled_kg));
+                sb.push('|');
+                sb.push_str(&escape_field(an.fulfilled_date.as_deref()));
+                sb.push('|');
+                sb.push_str(&escape_field(an.fulfilled_by.as_deref()));
+                sb.push('|');
+                sb.push_str(&fmt_opt_i64(an.fulfilled_at));
+                sb.push('|');
+                sb.push_str(&escape_field(an.fulfilled_note.as_deref()));
+            }
+            sb.push('\n');
         }
     }
     let digest = Sha256::digest(sb.as_bytes());
@@ -301,7 +324,17 @@ pub fn encode_snapshot(snapshot: &BackupSnapshot) -> String {
                 "kg": validation::round_kg(an.kg),
                 "date": an.date,
                 "note": an.note,
-                "updated_at": an.updated_at
+                "updated_at": an.updated_at,
+                "status": an.status.db_value(),
+                "priority": an.priority.db_value(),
+                "due_date": an.due_date,
+                "variety": an.variety,
+                "requested_by": an.requested_by,
+                "fulfilled_kg": an.fulfilled_kg.map(validation::round_kg),
+                "fulfilled_date": an.fulfilled_date,
+                "fulfilled_by": an.fulfilled_by,
+                "fulfilled_at": an.fulfilled_at,
+                "fulfilled_note": an.fulfilled_note
             })
         })
         .collect();
@@ -341,7 +374,7 @@ pub fn decode_and_validate(raw_json: &str) -> Result<BackupSnapshot, String> {
         .get("version")
         .and_then(|v| v.as_i64())
         .ok_or_else(|| "Unsupported backup version (-1).".to_string())?;
-    if version != 1 && version != 2 && version != 3 && version != 4 && version != 5 && version != 6 && version != 7 && version != FORMAT_VERSION {
+    if version != 1 && version != 2 && version != 3 && version != 4 && version != 5 && version != 6 && version != 7 && version != 8 && version != FORMAT_VERSION {
         return Err(format!("Unsupported backup version ({}).", version));
     }
 
@@ -562,17 +595,100 @@ pub fn decode_and_validate(raw_json: &str) -> Result<BackupSnapshot, String> {
             }
             let note = opt_nullable_string(obj, "note");
             if let Some(ref nt) = note {
-                if nt.chars().count() > 200 {
+                if nt.chars().count() > 300 {
                     return Err(format!("Aramaya rice need note too long at row {}.", i));
                 }
             }
             let updated_at = opt_strict_i64(obj, "updated_at").unwrap_or(0);
+            let status = if version >= 9 {
+                AramayaNeedStatus::from_db(
+                    obj.get("status").and_then(|v| v.as_str()).unwrap_or("OPEN"),
+                )
+            } else {
+                AramayaNeedStatus::Open
+            };
+            let priority = if version >= 9 {
+                NoticePriority::from_db(
+                    obj.get("priority").and_then(|v| v.as_str()).unwrap_or("NORMAL"),
+                )
+            } else {
+                NoticePriority::Normal
+            };
+            let due_date = if version >= 9 {
+                let dd = opt_nullable_string(obj, "due_date");
+                if let Some(ref d) = dd {
+                    if !validation::is_valid_iso_date(d) {
+                        return Err(format!("Invalid Aramaya rice need due_date at row {}.", i));
+                    }
+                }
+                dd
+            } else {
+                None
+            };
+            let variety = if version >= 9 { opt_nullable_string(obj, "variety") } else { None };
+            let requested_by = if version >= 9 { opt_nullable_string(obj, "requested_by") } else { None };
+            let fulfilled_kg = if version >= 9 {
+                match opt_finite_f64(obj, "fulfilled_kg") {
+                    Some(v) if v < 0.0 || v > MAX_KG => {
+                        return Err(format!("Invalid Aramaya fulfilled_kg at row {}.", i));
+                    }
+                    Some(v) => Some(validation::round_kg(v)),
+                    None => None,
+                }
+            } else {
+                None
+            };
+            let fulfilled_date = if version >= 9 {
+                let fd = opt_nullable_string(obj, "fulfilled_date");
+                if let Some(ref d) = fd {
+                    if !validation::is_valid_iso_date(d) {
+                        return Err(format!("Invalid Aramaya fulfilled_date at row {}.", i));
+                    }
+                }
+                fd
+            } else {
+                None
+            };
+            let fulfilled_by = if version >= 9 { opt_nullable_string(obj, "fulfilled_by") } else { None };
+            let fulfilled_at = if version >= 9 {
+                match obj.get("fulfilled_at") {
+                    None => None,
+                    Some(v) if v.is_null() => None,
+                    Some(_) => Some(
+                        opt_strict_i64(obj, "fulfilled_at")
+                            .ok_or_else(|| format!("Invalid Aramaya fulfilled_at at row {}.", i))?,
+                    ),
+                }
+            } else {
+                None
+            };
+            let fulfilled_note = if version >= 9 {
+                let fn_s = opt_nullable_string(obj, "fulfilled_note");
+                if let Some(ref t) = fn_s {
+                    if t.chars().count() > 500 {
+                        return Err(format!("Aramaya fulfilled_note too long at row {}.", i));
+                    }
+                }
+                fn_s
+            } else {
+                None
+            };
             aramaya_needs.push(AramayaRiceNeed {
                 id,
                 kg: validation::round_kg(kg),
                 date,
                 note,
                 updated_at,
+                status,
+                priority,
+                due_date,
+                variety,
+                requested_by,
+                fulfilled_kg,
+                fulfilled_date,
+                fulfilled_by,
+                fulfilled_at,
+                fulfilled_note,
             });
         }
         aramaya_needs.sort_by(|a, b| a.id.cmp(&b.id));

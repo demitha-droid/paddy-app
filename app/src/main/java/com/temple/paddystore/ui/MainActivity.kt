@@ -191,6 +191,7 @@ class MainActivity : Activity(), SyncStateListener {
 
     override fun onAramayaNeedsUpdated() {
         controllers[Section.DASHBOARD]?.refresh()
+        controllers[Section.RICE_NEEDS]?.refresh()
     }
 
     private fun openNoticesDialog() {
@@ -253,6 +254,7 @@ class MainActivity : Activity(), SyncStateListener {
         moreTileViews[Section.HISTORY] = findViewById(R.id.tab_history)
         moreTileViews[Section.REPORT] = findViewById(R.id.tab_report)
         moreTileViews[Section.METER_READING] = findViewById(R.id.tab_meter_reading)
+        moreTileViews[Section.RICE_NEEDS] = findViewById(R.id.tab_rice_needs)
         moreTileViews[Section.BACKUP] = findViewById(R.id.tab_backup)
         moreTileViews[Section.SETTINGS] = findViewById(R.id.tab_settings)
 
@@ -371,6 +373,7 @@ class MainActivity : Activity(), SyncStateListener {
         styleDockTab(dockMore, inMoreSection)
 
         headerSectionTitle.setText(sectionTitleRes(resolvedTarget))
+        updateHeaderTitleSizing(resolvedTarget)
 
         val controller = controllers[resolvedTarget] ?: createController(resolvedTarget).also {
             controllers[resolvedTarget] = it
@@ -384,16 +387,32 @@ class MainActivity : Activity(), SyncStateListener {
         controller.refresh()
     }
 
+    private fun updateHeaderTitleSizing(section: Section) {
+        val isSinhala = LocaleHelper.getAppLocale(this).language == "si"
+        if (section == Section.DASHBOARD) {
+            headerSectionTitle.setAutoSizeTextTypeUniformWithConfiguration(
+                11,
+                20,
+                1,
+                android.util.TypedValue.COMPLEX_UNIT_SP,
+            )
+        } else {
+            headerSectionTitle.setAutoSizeTextTypeWithDefaults(
+                TextView.AUTO_SIZE_TEXT_TYPE_NONE,
+            )
+            headerSectionTitle.setTextSize(
+                android.util.TypedValue.COMPLEX_UNIT_SP,
+                if (isSinhala) 14.5f else 17f,
+            )
+        }
+    }
+
     private fun updateHeaderDate() {
         val locale = LocaleHelper.getAppLocale(this)
         val isSinhala = locale.language == "si"
-        headerSectionTitle.setTextSize(
-            android.util.TypedValue.COMPLEX_UNIT_SP,
-            if (isSinhala) 14.5f else 17f,
-        )
         headerDateSubtitle.setTextSize(
             android.util.TypedValue.COMPLEX_UNIT_SP,
-            if (isSinhala) 10.5f else 12f,
+            if (isSinhala) 9.5f else 10.5f,
         )
         headerDateSubtitle.text = Formatters.formatHeaderDate(locale)
     }
@@ -411,6 +430,7 @@ class MainActivity : Activity(), SyncStateListener {
             Section.HISTORY -> R.string.tab_history
             Section.REPORT -> R.string.tab_report
             Section.METER_READING -> R.string.tab_meter_reading
+            Section.RICE_NEEDS -> R.string.rn_title
             Section.BACKUP -> R.string.tab_backup
             Section.SETTINGS -> R.string.tab_settings
         }
@@ -437,12 +457,18 @@ class MainActivity : Activity(), SyncStateListener {
                     )
                 },
                 onOpenAramayaMeter = {
-                    AramayaMeterUi.showAramayaMeterDialog(
-                        context = this,
-                        repo = repo,
-                        firebaseSync = firebaseSync,
-                        onChanged = { controllers[Section.DASHBOARD]?.refresh() }
-                    )
+                    switchSection(Section.RICE_NEEDS)
+                }
+            )
+            Section.RICE_NEEDS -> RiceNeedsSection(
+                context = this,
+                parent = container,
+                repo = repo,
+                firebaseSync = firebaseSync,
+                onDataChanged = {
+                    controllers[Section.DASHBOARD]?.refresh()
+                    controllers[Section.HISTORY]?.refresh()
+                    controllers[Section.SUMMARY]?.refresh()
                 }
             )
             Section.DAILY_UPDATES -> DailyUpdatesSection(
@@ -534,6 +560,7 @@ class MainActivity : Activity(), SyncStateListener {
             is DashboardSection -> ctrl.setEditorMode(isEditor)
             is DailyUpdatesSection -> ctrl.setEditorMode(isEditor)
             is MeterReadingSection -> ctrl.setEditorMode(isEditor)
+            is RiceNeedsSection -> ctrl.setEditorMode(isEditor)
             is HistorySection -> ctrl.setEditorMode(isEditor)
             is BackupSection -> ctrl.setEditorMode(isEditor)
             is SettingsSection -> ctrl.setEditorMode(isEditor, email)

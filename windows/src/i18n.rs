@@ -46,6 +46,8 @@ pub fn section_title(lang: Lang, section: Section) -> &'static str {
         (Lang::Si, Section::Report) => "වාර්තාව",
         (Lang::En, Section::MeterReading) => "Meter Reading",
         (Lang::Si, Section::MeterReading) => "මීටර් කියවීම",
+        (Lang::En, Section::RiceNeeds) => "Rice Needs",
+        (Lang::Si, Section::RiceNeeds) => "සහල් අවශ්‍යතා",
         (Lang::En, Section::Backup) => "Backup",
         (Lang::Si, Section::Backup) => "බැකප්",
         (Lang::En, Section::Settings) => "Settings",
@@ -152,7 +154,7 @@ pub fn stock_kg_bags_fmt(lang: Lang, kg_str: &str, bags_str: &str) -> String {
 pub fn correct_short(lang: Lang) -> &'static str {
     match lang {
         Lang::En => "Correct",
-        Lang::Si => "නිවැරදි",
+        Lang::Si => "සංශෝධනය",
     }
 }
 
@@ -461,7 +463,7 @@ pub fn aramaya_meter_title(lang: Lang) -> &'static str {
 pub fn aramaya_no_target(lang: Lang) -> &'static str {
     match lang {
         Lang::En => "No target set · Click to add rice needed",
-        Lang::Si => "ඉලක්කයක් නැත · එක් කිරීමට ක්ලික් කරන්න",
+        Lang::Si => "ඉලක්කයක් නැත · එක් කරන්න",
     }
 }
 
@@ -2188,5 +2190,301 @@ pub fn daily_toast_saved(lang: Lang) -> &'static str {
     match lang {
         Lang::En => "Daily update saved.",
         Lang::Si => "දෛනික යාවත්කාලීනය සුරකින ලදී.",
+    }
+}
+
+// ===== Aramaya Rice Needs Dashboard =====
+
+pub fn rn_title(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Rice Needs",
+        Lang::Si => "සහල් අවශ්‍යතා",
+    }
+}
+
+pub fn rn_desc(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Track rice requested by the Aramaya, mark deliveries fulfilled with notes and dates, and optionally deduct shipped rice from store stock.",
+        Lang::Si => "ආරාමයෙන් ඉල්ලූ සහල් ප්‍රමාණයන් නිරීක්ෂණය කරන්න, දිනය සහ සටහන් සමඟ ලැබුණු බව සලකුණු කරන්න, සහ අවශ්‍ය නම් ගබඩා තොගයෙන් ස්වයංක්‍රීයව අඩු කරන්න.",
+    }
+}
+
+pub fn rn_kpi_pending(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Pending",
+        Lang::Si => "ඉතිරි",
+    }
+}
+
+pub fn rn_kpi_count(lang: Lang, count: usize) -> String {
+    match lang {
+        Lang::En => format!("{} requests", count),
+        Lang::Si => format!("ඉල්ලීම් {}", count),
+    }
+}
+
+pub fn rn_kpi_month(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "This Month",
+        Lang::Si => "මෙම මාසය",
+    }
+}
+
+pub fn rn_kpi_fulfilled_label(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "fulfilled",
+        Lang::Si => "ලබා දුන්",
+    }
+}
+
+pub fn rn_kpi_store(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Store Rice",
+        Lang::Si => "ගබඩා සහල්",
+    }
+}
+
+pub fn rn_short_by(lang: Lang, amt: &str) -> String {
+    match lang {
+        Lang::En => format!("Short by {}", amt),
+        Lang::Si => format!("{} මදියි", amt),
+    }
+}
+
+pub fn rn_enough_short(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Enough in store",
+        Lang::Si => "තොගය ඇති",
+    }
+}
+
+pub fn rn_no_open_short(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "All clear",
+        Lang::Si => "සම්පූර්ණයි",
+    }
+}
+
+pub fn rn_readiness_short(lang: Lang, store: &str, pending: &str, short: &str) -> String {
+    match lang {
+        Lang::En => format!("Store has {} · Pending {} (short by {} — mill more paddy soon)", store, pending, short),
+        Lang::Si => format!("ගබඩාවේ {} ඇත · ඉතිරි ඉල්ලීම් {} ({} මදියි — වී කොටන්න)", store, pending, short),
+    }
+}
+
+pub fn rn_readiness_ok(lang: Lang, store: &str, pending: &str) -> String {
+    match lang {
+        Lang::En => format!("Store has {} · Enough to cover {} pending", store, pending),
+        Lang::Si => format!("ගබඩාවේ {} ඇත · ඉතිරි ඉල්ලීම් {} සඳහා ප්‍රමාණවත්", store, pending),
+    }
+}
+
+pub fn rn_btn_add(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "+ Request Rice",
+        Lang::Si => "+ සහල් ඉල්ලීමක් එක් කරන්න",
+    }
+}
+
+pub fn rn_tab_pending(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Pending",
+        Lang::Si => "ඉතිරි",
+    }
+}
+
+pub fn rn_tab_fulfilled(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Fulfilled",
+        Lang::Si => "ලබා දුන්",
+    }
+}
+
+pub fn rn_tab_all(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "All",
+        Lang::Si => "සියල්ල",
+    }
+}
+
+pub fn rn_empty_pending(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "No pending rice requests right now.",
+        Lang::Si => "දැනට ඉතිරි සහල් ඉල්ලීම් නැත.",
+    }
+}
+
+pub fn rn_empty_fulfilled(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "No fulfilled rice requests yet.",
+        Lang::Si => "තවම සම්පූර්ණ කළ සහල් ඉල්ලීම් නැත.",
+    }
+}
+
+pub fn rn_status_pending(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Pending",
+        Lang::Si => "ඉතිරි",
+    }
+}
+
+pub fn rn_status_partial(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Partial",
+        Lang::Si => "කොටසක්",
+    }
+}
+
+pub fn rn_status_fulfilled(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Fulfilled",
+        Lang::Si => "ලබා දුන්",
+    }
+}
+
+pub fn rn_partial_fmt(lang: Lang, delivered: &str, total: &str, left: &str) -> String {
+    match lang {
+        Lang::En => format!("Delivered {} / {} · {} left", delivered, total, left),
+        Lang::Si => format!("යැවූ {} / {} · තව {} ඉතිරි", delivered, total, left),
+    }
+}
+
+pub fn rn_date_requested(lang: Lang, d: &str) -> String {
+    match lang {
+        Lang::En => format!("Requested: {}", d),
+        Lang::Si => format!("ඉල්ලූ දිනය: {}", d),
+    }
+}
+
+pub fn rn_date_due(lang: Lang, d: &str) -> String {
+    match lang {
+        Lang::En => format!("Due: {}", d),
+        Lang::Si => format!("අවශ්‍ය දිනය: {}", d),
+    }
+}
+
+pub fn rn_date_fulfilled(lang: Lang, d: &str) -> String {
+    match lang {
+        Lang::En => format!("Fulfilled: {}", d),
+        Lang::Si => format!("ලබා දුන් දිනය: {}", d),
+    }
+}
+
+pub fn rn_overdue_days(lang: Lang, days: i64) -> String {
+    match lang {
+        Lang::En => format!("{}d overdue", days),
+        Lang::Si => format!("දින {} පමායි", days),
+    }
+}
+
+pub fn rn_due_in_days(lang: Lang, days: i64) -> String {
+    match lang {
+        Lang::En => format!("in {}d", days),
+        Lang::Si => format!("තව දින {}", days),
+    }
+}
+
+pub fn rn_by_req(lang: Lang, who: &str) -> String {
+    match lang {
+        Lang::En => format!("By {}", who),
+        Lang::Si => format!("ඉල්ලුවේ {}", who),
+    }
+}
+
+pub fn rn_by_ful(lang: Lang, who: &str) -> String {
+    match lang {
+        Lang::En => format!("Fulfilled by {}", who),
+        Lang::Si => format!("ලබා දුන්නේ {}", who),
+    }
+}
+
+pub fn rn_toast_reopened(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Request reopened. Delete any auto-created Rice Out entry from History if needed.",
+        Lang::Si => "ඉල්ලීම නැවත විවෘත කළා. ස්වයංක්‍රීයව සෑදූ සහල් නිකුත් සටහනක් ඇත්නම් ඉතිහාසයෙන් මකන්න.",
+    }
+}
+
+pub fn rn_toast_partial_saved(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Partial delivery recorded.",
+        Lang::Si => "කොටසක් ලබා දුන් බව සුරැකුණි.",
+    }
+}
+
+pub fn rn_label_delivered_now(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Quantity Delivered Now (kg)",
+        Lang::Si => "දැන් ලබා දුන් ප්‍රමාණය (kg)",
+    }
+}
+
+pub fn rn_label_fulfilled_date(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Fulfilled Date (yyyy-MM-dd)",
+        Lang::Si => "ලබා දුන් දිනය (yyyy-MM-dd)",
+    }
+}
+
+pub fn rn_label_fulfilled_kg(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Fulfilled Quantity (kg, optional)",
+        Lang::Si => "ලබා දුන් ප්‍රමාණය (kg, විකල්ප)",
+    }
+}
+
+pub fn rn_chk_auto_deduct(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Also record as Rice Out → Aramaya in store ledger",
+        Lang::Si => "ගබඩා ලෙජරයේ සහල් නිකුත් → ආරාමය ලෙසද සටහන් කරන්න",
+    }
+}
+
+pub fn rn_label_req_date(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Requested Date (yyyy-MM-dd)",
+        Lang::Si => "ඉල්ලූ දිනය (yyyy-MM-dd)",
+    }
+}
+
+pub fn rn_label_due_date(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "Needed By / Due Date (optional)",
+        Lang::Si => "අවශ්‍ය දිනය (විකල්ප)",
+    }
+}
+
+pub fn rn_presets(lang: Lang) -> [&'static str; 3] {
+    match lang {
+        Lang::En => ["Katina", "Poya day", "Dakkhineyyo"],
+        Lang::Si => ["කඨින පින්කම", "පෝය දිනය", "දක්ඛිණෙය්‍යෝ"],
+    }
+}
+
+pub fn rn_home_all_fulfilled(lang: Lang) -> &'static str {
+    match lang {
+        Lang::En => "All requests fulfilled ✓ · Click to open dashboard",
+        Lang::Si => "සියලු ඉල්ලීම් සම්පූර්ණයි ✓ · පුවරුවට ක්ලික් කරන්න",
+    }
+}
+
+pub fn rn_home_pending(lang: Lang, count: usize, rem: &str) -> String {
+    match lang {
+        Lang::En => format!("{} pending · {} remaining", count, rem),
+        Lang::Si => format!("ඉල්ලීම් {} ඉතිරි · {}", count, rem),
+    }
+}
+
+pub fn rn_home_pending_short(lang: Lang, count: usize, rem: &str) -> String {
+    match lang {
+        Lang::En => format!("{} pending · {}", count, rem),
+        Lang::Si => format!("ඉතිරි {} · {}", count, rem),
+    }
+}
+
+pub fn rn_home_overdue_suffix(lang: Lang, overdue: usize) -> String {
+    match lang {
+        Lang::En => format!(" · {} overdue", overdue),
+        Lang::Si => format!(" · {} පමායි", overdue),
     }
 }

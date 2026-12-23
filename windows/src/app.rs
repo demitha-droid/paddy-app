@@ -14,9 +14,10 @@ use crate::firebase::{self, FirebaseSyncClient, SyncEvent};
 use crate::formatters;
 use crate::i18n;
 use crate::models::{
-    AppPrefs, AramayaRiceMeterState, AramayaRiceNeed, Commodity, HistoryItem, KwhDisplayReading,
-    Lang, LedgerEntry, MeterReading, MillingDetail, NoticePriority, NoticeStatus, PeriodSummary,
-    Section, StockBalances, StoreNotice, ThemeMode,
+    AppPrefs, AramayaNeedStatus, AramayaRiceMeterState, AramayaRiceNeed, Commodity,
+    DailyUpdateItem, HistoryItem, KwhDisplayReading, Lang, LedgerEntry, MeterReading,
+    MillingDetail, NoticePriority, NoticeStatus, PeriodSummary, Section, StockBalances,
+    StoreNotice, ThemeMode,
 };
 use crate::report;
 use crate::sinhala_render;
@@ -120,11 +121,33 @@ struct EditMeterReadingState {
     error: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RiceNeedsFilterTab {
+    Pending,
+    Fulfilled,
+    All,
+}
+
 struct EditAramayaNeedState {
     existing: Option<AramayaRiceNeed>,
     kg: String,
     date: String,
+    due_date: String,
+    priority: NoticePriority,
+    variety: String,
     note: String,
+    fulfilled_kg: String,
+    fulfilled_date: String,
+    fulfilled_note: String,
+    error: Option<String>,
+}
+
+struct FulfillRiceNeedState {
+    need: AramayaRiceNeed,
+    delivered_now: String,
+    fulfilled_date: String,
+    fulfilled_note: String,
+    auto_deduct: bool,
     error: Option<String>,
 }
 
@@ -184,8 +207,9 @@ pub struct PaddyStoreApp {
     edit_notice: Option<EditNoticeState>,
     fulfill_notice: Option<FulfillNoticeState>,
     edit_meter_reading: Option<EditMeterReadingState>,
-    show_aramaya_modal: bool,
+    rn_tab: RiceNeedsFilterTab,
     edit_aramaya_need: Option<EditAramayaNeedState>,
+    fulfill_rice_need: Option<FulfillRiceNeedState>,
     reset_step: u8,
 
     // Forms
@@ -281,11 +305,7 @@ impl PaddyStoreApp {
             balances: StockBalances::default(),
             service_progress_kg: 0.0,
             meter_readings: Vec::new(),
-            aramaya_state: AramayaRiceMeterState {
-                needs: Vec::new(),
-                total_needed_kg: 0.0,
-                total_sent_kg: 0.0,
-            },
+            aramaya_state: AramayaRiceMeterState::default(),
             recent_history: Vec::new(),
             full_history: Vec::new(),
             current_month_summary: PeriodSummary::default(),
@@ -317,8 +337,9 @@ impl PaddyStoreApp {
             edit_notice: None,
             fulfill_notice: None,
             edit_meter_reading: None,
-            show_aramaya_modal: false,
+            rn_tab: RiceNeedsFilterTab::Pending,
             edit_aramaya_need: None,
+            fulfill_rice_need: None,
             reset_step: 0,
 
             paddy_date: today.clone(),
@@ -1212,6 +1233,7 @@ impl eframe::App for PaddyStoreApp {
                             Section::History => self.draw_history(ui, &p),
                             Section::Report => self.draw_report(ui, &p),
                             Section::MeterReading => self.draw_meter_reading(ui, &p),
+                            Section::RiceNeeds => self.draw_rice_needs_dashboard(ui, &p),
                             Section::Backup => self.draw_backup(ui, &p),
                             Section::Settings => self.draw_settings(ui, &p),
                         }
@@ -1227,8 +1249,8 @@ impl eframe::App for PaddyStoreApp {
         self.draw_edit_notice_modal(ctx, &p);
         self.draw_fulfill_notice_modal(ctx, &p);
         self.draw_edit_meter_reading_modal(ctx, &p);
-        self.draw_aramaya_modal(ctx, &p);
         self.draw_edit_aramaya_need_modal(ctx, &p);
+        self.draw_fulfill_rice_need_modal(ctx, &p);
         self.draw_daily_shortfall_modal(ctx, &p);
         self.draw_reset_modals(ctx, &p);
         self.draw_editor_login_modal(ctx, &p);
@@ -1266,16 +1288,13 @@ impl PaddyStoreApp {
     fn draw_sidebar(&mut self, ui: &mut egui::Ui, p: &Palette) {
         let lang = self.lang();
 
-        // Brand Identity (Serene 3-petal Lotus + App Name)
-        ui.horizontal(|ui| {
-            let (rect, _) = ui.allocate_exact_size(Vec2::new(38.0, 38.0), Sense::hover());
+        // Brand Identity (Shadvarna Rice Stalk Emblem + App Name)
+        ui.vertical_centered(|ui| {
+            let (rect, _) = ui.allocate_exact_size(Vec2::new(76.0, 76.0), Sense::hover());
             draw_lotus_emblem(ui.painter(), rect, p);
-            ui.add_space(6.0);
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 2.0;
-                txt(ui, i18n::app_name(lang), 16.5, true, p.sidebar_text);
-                txt(ui, i18n::sidebar_subtitle(lang), 11.0, false, p.sidebar_muted);
-            });
+            ui.add_space(4.0);
+            txt(ui, i18n::app_name(lang), 16.5, true, p.sidebar_text);
+            txt(ui, i18n::sidebar_subtitle(lang), 11.0, false, p.sidebar_muted);
         });
 
         ui.add_space(14.0);
@@ -1304,6 +1323,7 @@ impl PaddyStoreApp {
                 let ops: &[Section] = if self.is_editor {
                     &[
                         Section::Dashboard,
+                        Section::RiceNeeds,
                         Section::DailyUpdates,
                         Section::Paddy,
                         Section::Rice,
@@ -1312,7 +1332,7 @@ impl PaddyStoreApp {
                         Section::Milling,
                     ]
                 } else {
-                    &[Section::Dashboard, Section::DailyUpdates]
+                    &[Section::Dashboard, Section::RiceNeeds, Section::DailyUpdates]
                 };
                 for &sec in ops {
                     if sidebar_nav_btn(ui, i18n::section_title(lang, sec), self.section == sec, p)
@@ -1844,57 +1864,69 @@ impl PaddyStoreApp {
     }
 
     fn draw_dashboard_aramaya_meter_card(&mut self, ui: &mut egui::Ui, p: &Palette, lang: Lang) {
-        let needed = self.aramaya_state.total_needed_kg;
-        let sent = self.aramaya_state.total_sent_kg;
-        let bal = self.aramaya_state.balance_kg();
-        let sent_fmt = formatters::format_kg_unit(sent);
-        let needed_fmt = formatters::format_kg_unit(needed);
         let green = Color32::from_rgb(0x16, 0xA3, 0x4A);
+        let state = &self.aramaya_state;
 
-        let (accent, fill_ratio, badge_text, status_text, status_color) = if needed <= 0.0 && sent <= 0.0 {
-            (
-                p.accent_gold,
-                0.0_f32,
-                "—".to_string(),
-                i18n::aramaya_no_target(lang).to_string(),
-                p.text_muted,
-            )
-        } else if needed <= 0.0 && sent > 0.0 {
-            (
-                green,
-                1.0_f32,
-                i18n::aramaya_badge_surplus(lang, &sent_fmt),
-                i18n::aramaya_surplus_notarget(lang, &sent_fmt),
-                green,
-            )
-        } else if bal > validation::EPSILON {
-            let sur = formatters::format_kg_unit(bal);
-            (
-                green,
-                1.0_f32,
-                i18n::aramaya_badge_surplus(lang, &sur),
-                i18n::aramaya_status_surplus(lang, &sur, &sent_fmt, &needed_fmt),
-                green,
-            )
-        } else if bal < -validation::EPSILON {
-            let rem = formatters::format_kg_unit(-bal);
-            let pct = ((sent / needed) * 100.0).round().clamp(0.0, 100.0) as i64;
-            let bar_col = if pct < 25 { p.accent_orange } else { p.accent_blue };
-            (
-                bar_col,
-                (sent / needed).clamp(0.0, 1.0) as f32,
-                i18n::aramaya_badge_left(lang, &rem),
-                i18n::aramaya_status_needed(lang, &rem, &sent_fmt, &needed_fmt, pct),
-                p.text_secondary,
-            )
+        let (accent, fill_ratio, badge_text, status_text, status_color) = if state.pending_count == 0 {
+            if state.fulfilled_count > 0 {
+                (
+                    green,
+                    1.0_f32,
+                    i18n::aramaya_goal_met_short(lang).to_string(),
+                    i18n::rn_home_all_fulfilled(lang).to_string(),
+                    green,
+                )
+            } else {
+                (
+                    p.accent_gold,
+                    0.0_f32,
+                    "—".to_string(),
+                    i18n::aramaya_no_target(lang).to_string(),
+                    p.text_muted,
+                )
+            }
         } else {
-            (
-                green,
-                1.0_f32,
-                i18n::aramaya_goal_met_short(lang).to_string(),
-                i18n::aramaya_status_met(lang, &sent_fmt, &needed_fmt),
-                green,
-            )
+            let rem_fmt = formatters::format_kg_unit(state.pending_remaining_kg);
+            let total_open_kg: f64 = state
+                .needs
+                .iter()
+                .filter(|n| n.status == AramayaNeedStatus::Open)
+                .map(|n| n.kg)
+                .sum();
+            let ratio = if total_open_kg > 0.0 {
+                ((total_open_kg - state.pending_remaining_kg) / total_open_kg).clamp(0.0, 1.0) as f32
+            } else {
+                0.0
+            };
+            let short_store = state.store_rice_kg + validation::EPSILON < state.pending_remaining_kg;
+            let acc = if state.has_urgent_open || state.overdue_count > 0 {
+                p.accent_crimson
+            } else if short_store {
+                p.accent_orange
+            } else {
+                p.accent_blue
+            };
+            let badge = if state.has_urgent_open {
+                i18n::notices_priority_urgent(lang).to_string()
+            } else {
+                i18n::rn_home_pending_short(lang, state.pending_count, &rem_fmt)
+            };
+            let mut st = i18n::rn_home_pending(lang, state.pending_count, &rem_fmt);
+            if state.overdue_count > 0 {
+                st.push_str(&i18n::rn_home_overdue_suffix(lang, state.overdue_count));
+            } else if short_store {
+                let sf = formatters::format_kg_unit(validation::round_kg(
+                    state.pending_remaining_kg - state.store_rice_kg,
+                ));
+                st.push_str(" · ");
+                st.push_str(&i18n::rn_short_by(lang, &sf));
+            }
+            let scol = if state.has_urgent_open || state.overdue_count > 0 {
+                p.accent_crimson
+            } else {
+                p.text_secondary
+            };
+            (acc, ratio, badge, st, scol)
         };
 
         let resp = card_frame(p)
@@ -1907,19 +1939,29 @@ impl PaddyStoreApp {
                         i18n::aramaya_meter_title(lang),
                         14.0,
                         true,
-                        if needed <= 0.0 && sent <= 0.0 {
+                        if state.pending_count == 0 && state.fulfilled_count == 0 {
                             p.text_primary
                         } else {
                             accent
                         },
                     );
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        let badge_bg = if state.has_urgent_open && state.pending_count > 0 {
+                            p.accent_crimson
+                        } else {
+                            accent.gamma_multiply(0.15)
+                        };
+                        let badge_fg = if state.has_urgent_open && state.pending_count > 0 {
+                            Color32::WHITE
+                        } else {
+                            accent
+                        };
                         Frame::none()
-                            .fill(accent.gamma_multiply(0.15))
+                            .fill(badge_bg)
                             .rounding(Rounding::same(999.0))
                             .inner_margin(Margin::symmetric(9.0, 2.0))
                             .show(ui, |ui| {
-                                txt(ui, &badge_text, 11.5, true, accent);
+                                txt(ui, &badge_text, 11.5, true, badge_fg);
                             });
                     });
                 });
@@ -1946,209 +1988,481 @@ impl PaddyStoreApp {
             if let Ok(ar) = self.db.get_aramaya_rice_meter_state() {
                 self.aramaya_state = ar;
             }
-            self.show_aramaya_modal = true;
+            self.navigate_to(Section::RiceNeeds);
         }
     }
 
-    fn draw_aramaya_modal(&mut self, ctx: &egui::Context, p: &Palette) {
-        if !self.show_aramaya_modal {
-            return;
-        }
+    fn draw_rice_needs_dashboard(&mut self, ui: &mut egui::Ui, p: &Palette) {
         let lang = self.lang();
-        let screen = ctx.screen_rect();
-        egui::Area::new(egui::Id::new("aramaya_modal_scrim"))
-            .order(egui::Order::Middle)
-            .fixed_pos(screen.min)
-            .show(ctx, |ui| {
-                ui.allocate_response(screen.size(), Sense::click());
-                ui.painter()
-                    .rect_filled(screen, Rounding::ZERO, Color32::from_black_alpha(130));
-            });
-
-        let mut close_modal = false;
-        let mut open_add = false;
-        let mut edit_target: Option<AramayaRiceNeed> = None;
-        let mut delete_target: Option<String> = None;
         let green = Color32::from_rgb(0x16, 0xA3, 0x4A);
         let state = self.aramaya_state.clone();
 
-        egui::Window::new(egui::RichText::new("aramaya_modal_win").size(1.0))
-            .title_bar(false)
-            .order(egui::Order::Foreground)
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
-            .default_width(500.0)
-            .frame(
-                Frame::none()
-                    .fill(p.card_bg)
-                    .stroke(Stroke::new(1.2_f32, p.card_stroke))
-                    .rounding(Rounding::same(14.0))
-                    .inner_margin(Margin::same(18.0)),
-            )
-            .show(ctx, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    txt(ui, i18n::aramaya_meter_title(lang), 17.5, true, p.text_primary);
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if auto_pill_btn(ui, i18n::close_label(lang), p).clicked() {
-                            close_modal = true;
-                        }
-                    });
-                });
-                ui.add_space(3.0);
-                txt(ui, i18n::aramaya_dialog_desc(lang), 12.0, false, p.text_secondary);
-                ui.add_space(10.0);
+        let mut open_add = false;
+        let mut edit_target: Option<AramayaRiceNeed> = None;
+        let mut fulfill_target: Option<AramayaRiceNeed> = None;
+        let mut reopen_target: Option<AramayaRiceNeed> = None;
+        let mut delete_target: Option<String> = None;
 
-                ui.columns(3, |cols| {
-                    mini_stat(
-                        &mut cols[0],
-                        i18n::aramaya_stat_needed(lang),
-                        &formatters::format_kg_unit(state.total_needed_kg),
-                        p.accent_gold,
-                        p,
-                    );
-                    mini_stat(
-                        &mut cols[1],
-                        i18n::aramaya_stat_sent(lang),
-                        &formatters::format_kg_unit(state.total_sent_kg),
-                        p.accent_blue,
-                        p,
-                    );
-                    let bal = state.balance_kg();
-                    let (b_lbl, b_val, b_col) = if bal > validation::EPSILON {
-                        (
-                            i18n::aramaya_stat_surplus(lang),
-                            format!("+{}", formatters::format_kg_unit(bal)),
-                            green,
-                        )
-                    } else if bal < -validation::EPSILON {
-                        (
-                            i18n::aramaya_stat_left(lang),
-                            formatters::format_kg_unit(-bal),
-                            p.accent_orange,
-                        )
-                    } else if state.total_needed_kg > 0.0 {
-                        (
-                            i18n::aramaya_stat_surplus(lang),
-                            i18n::aramaya_goal_met_short(lang).to_string(),
-                            green,
-                        )
-                    } else {
-                        (i18n::aramaya_stat_left(lang), "—".to_string(), p.text_muted)
-                    };
-                    mini_stat(&mut cols[2], b_lbl, &b_val, b_col, p);
+        // Header + KPI strip + Readiness banner + Add Request button
+        card_frame(p).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    txt(ui, i18n::rn_title(lang), 18.0, true, p.text_primary);
+                    ui.add_space(2.0);
+                    txt(ui, i18n::rn_desc(lang), 12.5, false, p.text_secondary);
                 });
-
                 if self.is_editor {
-                    ui.add_space(10.0);
-                    if auto_colored_btn(
-                        ui,
-                        i18n::aramaya_btn_add(lang),
-                        p.accent_gold,
-                        p.accent_gold.gamma_multiply(0.85),
-                        Stroke::NONE,
-                        13.0,
-                        true,
-                        Color32::WHITE,
-                    )
-                    .clicked()
-                    {
-                        open_add = true;
-                    }
-                }
-
-                ui.add_space(10.0);
-                egui::ScrollArea::vertical()
-                    .id_salt("aramaya_needs_scroll")
-                    .max_height(320.0)
-                    .show(ui, |ui| {
-                        if state.needs.is_empty() {
-                            ui.add_space(12.0);
-                            ui.vertical_centered(|ui| {
-                                txt(ui, i18n::aramaya_empty_list(lang), 13.0, false, p.text_muted);
-                            });
-                            ui.add_space(12.0);
-                        } else {
-                            for item in &state.needs {
-                                Frame::none()
-                                    .fill(p.card_alt_bg)
-                                    .stroke(Stroke::new(1.0_f32, p.card_stroke))
-                                    .rounding(Rounding::same(10.0))
-                                    .inner_margin(Margin::symmetric(12.0, 8.0))
-                                    .show(ui, |ui| {
-                                        ui.set_width(ui.available_width());
-                                        ui.horizontal(|ui| {
-                                            ui.vertical(|ui| {
-                                                let title = item
-                                                    .note
-                                                    .as_deref()
-                                                    .filter(|s| !s.trim().is_empty())
-                                                    .map(|s| self.translator.display(lang, s))
-                                                    .unwrap_or_else(|| i18n::aramaya_default_entry(lang).to_string());
-                                                txt(ui, &title, 13.0, true, p.text_primary);
-                                                if let Some(ref d) = item.date {
-                                                    txt(ui, d, 11.5, false, p.text_secondary);
-                                                }
-                                            });
-                                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                                if self.is_editor {
-                                                    if auto_colored_btn(
-                                                        ui,
-                                                        i18n::delete_btn(lang),
-                                                        p.accent_crimson.gamma_multiply(0.12),
-                                                        p.accent_crimson.gamma_multiply(0.22),
-                                                        Stroke::new(1.0_f32, p.accent_crimson.gamma_multiply(0.5)),
-                                                        11.5,
-                                                        true,
-                                                        p.accent_crimson,
-                                                    )
-                                                    .clicked()
-                                                    {
-                                                        delete_target = Some(item.id.clone());
-                                                    }
-                                                    ui.add_space(6.0);
-                                                    if auto_colored_btn(
-                                                        ui,
-                                                        i18n::meter_btn_edit(lang),
-                                                        p.pill_bg,
-                                                        p.card_bg,
-                                                        Stroke::new(1.0_f32, p.card_stroke),
-                                                        11.5,
-                                                        true,
-                                                        p.text_primary,
-                                                    )
-                                                    .clicked()
-                                                    {
-                                                        edit_target = Some(item.clone());
-                                                    }
-                                                    ui.add_space(10.0);
-                                                }
-                                                txt(
-                                                    ui,
-                                                    &formatters::format_kg_unit(item.kg),
-                                                    14.0,
-                                                    true,
-                                                    p.accent_gold,
-                                                );
-                                            });
-                                        });
-                                    });
-                                ui.add_space(6.0);
-                            }
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if auto_colored_btn(
+                            ui,
+                            i18n::rn_btn_add(lang),
+                            p.accent_gold,
+                            p.accent_gold.gamma_multiply(0.85),
+                            Stroke::NONE,
+                            13.0,
+                            true,
+                            Color32::WHITE,
+                        )
+                        .clicked()
+                        {
+                            open_add = true;
                         }
                     });
+                }
             });
 
-        if close_modal {
-            self.show_aramaya_modal = false;
+            ui.add_space(12.0);
+            let diff = validation::round_kg(state.store_rice_kg - state.pending_remaining_kg);
+            let is_short = state.pending_remaining_kg > validation::EPSILON && diff < -validation::EPSILON;
+            ui.columns(3, |cols| {
+                mini_stat(
+                    &mut cols[0],
+                    i18n::rn_kpi_pending(lang),
+                    &format!(
+                        "{}  ({})",
+                        formatters::format_kg_unit(state.pending_remaining_kg),
+                        i18n::rn_kpi_count(lang, state.pending_count)
+                    ),
+                    p.accent_orange,
+                    p,
+                );
+                mini_stat(
+                    &mut cols[1],
+                    i18n::rn_kpi_month(lang),
+                    &format!(
+                        "{} {}",
+                        formatters::format_kg_unit(state.fulfilled_this_month_kg),
+                        i18n::rn_kpi_fulfilled_label(lang)
+                    ),
+                    p.accent_blue,
+                    p,
+                );
+                let store_sub = if is_short {
+                    i18n::rn_short_by(lang, &formatters::format_kg_unit(-diff))
+                } else if state.pending_remaining_kg > validation::EPSILON {
+                    i18n::rn_enough_short(lang).to_string()
+                } else {
+                    i18n::rn_no_open_short(lang).to_string()
+                };
+                mini_stat(
+                    &mut cols[2],
+                    i18n::rn_kpi_store(lang),
+                    &format!(
+                        "{}  ·  {}",
+                        formatters::format_kg_unit(state.store_rice_kg),
+                        store_sub
+                    ),
+                    if is_short { p.accent_crimson } else { green },
+                    p,
+                );
+            });
+
+            if state.pending_remaining_kg > validation::EPSILON {
+                ui.add_space(10.0);
+                let (b_col, b_text) = if is_short {
+                    (
+                        p.accent_crimson,
+                        i18n::rn_readiness_short(
+                            lang,
+                            &formatters::format_kg_unit(state.store_rice_kg),
+                            &formatters::format_kg_unit(state.pending_remaining_kg),
+                            &formatters::format_kg_unit(-diff),
+                        ),
+                    )
+                } else {
+                    (
+                        green,
+                        i18n::rn_readiness_ok(
+                            lang,
+                            &formatters::format_kg_unit(state.store_rice_kg),
+                            &formatters::format_kg_unit(state.pending_remaining_kg),
+                        ),
+                    )
+                };
+                Frame::none()
+                    .fill(b_col.gamma_multiply(0.11))
+                    .stroke(Stroke::new(1.0_f32, b_col.gamma_multiply(0.45)))
+                    .rounding(Rounding::same(9.0))
+                    .inner_margin(Margin::symmetric(12.0, 7.0))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        txt(ui, &b_text, 12.5, true, b_col);
+                    });
+            }
+        });
+
+        ui.add_space(10.0);
+
+        // Filter tabs: Pending | Fulfilled | All
+        ui.horizontal(|ui| {
+            let tabs = [
+                (
+                    RiceNeedsFilterTab::Pending,
+                    format!("{} ({})", i18n::rn_tab_pending(lang), state.pending_count),
+                ),
+                (
+                    RiceNeedsFilterTab::Fulfilled,
+                    format!("{} ({})", i18n::rn_tab_fulfilled(lang), state.fulfilled_count),
+                ),
+                (RiceNeedsFilterTab::All, i18n::rn_tab_all(lang).to_string()),
+            ];
+            for (tab, label) in tabs {
+                let selected = self.rn_tab == tab;
+                let bg = if selected { p.accent_gold } else { p.pill_bg };
+                let hover = if selected {
+                    p.accent_gold.gamma_multiply(0.88)
+                } else {
+                    p.card_alt_bg
+                };
+                let stroke = if selected {
+                    Stroke::NONE
+                } else {
+                    Stroke::new(1.0_f32, p.card_stroke)
+                };
+                let fg = if selected { Color32::WHITE } else { p.text_primary };
+                if auto_colored_btn(ui, &label, bg, hover, stroke, 12.5, true, fg).clicked() {
+                    self.rn_tab = tab;
+                }
+                ui.add_space(6.0);
+            }
+        });
+
+        ui.add_space(10.0);
+
+        let filtered: Vec<&AramayaRiceNeed> = match self.rn_tab {
+            RiceNeedsFilterTab::Pending => state
+                .needs
+                .iter()
+                .filter(|n| n.status == AramayaNeedStatus::Open)
+                .collect(),
+            RiceNeedsFilterTab::Fulfilled => state
+                .needs
+                .iter()
+                .filter(|n| n.status == AramayaNeedStatus::Fulfilled)
+                .collect(),
+            RiceNeedsFilterTab::All => state.needs.iter().collect(),
+        };
+
+        if filtered.is_empty() {
+            card_frame(p).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.vertical_centered(|ui| {
+                    ui.add_space(12.0);
+                    let empty_msg = match self.rn_tab {
+                        RiceNeedsFilterTab::Pending => i18n::rn_empty_pending(lang),
+                        RiceNeedsFilterTab::Fulfilled => i18n::rn_empty_fulfilled(lang),
+                        RiceNeedsFilterTab::All => i18n::aramaya_empty_list(lang),
+                    };
+                    txt(ui, empty_msg, 13.5, false, p.text_muted);
+                    ui.add_space(12.0);
+                });
+            });
+        } else {
+            let today = Local::now().date_naive();
+            for item in filtered {
+                let is_fulfilled = item.status == AramayaNeedStatus::Fulfilled;
+                let is_urgent = !is_fulfilled && item.priority == NoticePriority::Urgent;
+                let delivered = item.fulfilled_kg.unwrap_or(0.0).max(0.0);
+                let is_partial = !is_fulfilled && delivered > validation::EPSILON;
+                let due_days = item
+                    .due_date
+                    .as_deref()
+                    .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
+                    .map(|dd| (dd - today).num_days());
+                let is_overdue = !is_fulfilled && due_days.map_or(false, |d| d < 0);
+
+                let border_col = if is_fulfilled {
+                    green
+                } else if is_urgent || is_overdue {
+                    p.accent_crimson
+                } else if is_partial {
+                    p.accent_blue
+                } else {
+                    p.card_stroke
+                };
+                let fill_col = if is_urgent {
+                    p.accent_crimson.gamma_multiply(0.07)
+                } else {
+                    p.card_bg
+                };
+
+                Frame::none()
+                    .fill(fill_col)
+                    .stroke(Stroke::new(
+                        if is_urgent || is_overdue || is_fulfilled { 1.4_f32 } else { 1.0_f32 },
+                        border_col,
+                    ))
+                    .rounding(Rounding::same(12.0))
+                    .inner_margin(Margin::symmetric(14.0, 11.0))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+
+                        // Row 1: Badge + Note/Title + kg
+                        ui.horizontal(|ui| {
+                            let (badge_txt, badge_bg, badge_fg) = if is_fulfilled {
+                                (i18n::rn_status_fulfilled(lang), green.gamma_multiply(0.16), green)
+                            } else if is_urgent {
+                                (i18n::notices_priority_urgent(lang), p.accent_crimson, Color32::WHITE)
+                            } else if is_partial {
+                                (i18n::rn_status_partial(lang), p.accent_blue.gamma_multiply(0.16), p.accent_blue)
+                            } else {
+                                (i18n::rn_status_pending(lang), p.accent_orange.gamma_multiply(0.16), p.accent_orange)
+                            };
+                            Frame::none()
+                                .fill(badge_bg)
+                                .rounding(Rounding::same(999.0))
+                                .inner_margin(Margin::symmetric(8.0, 2.0))
+                                .show(ui, |ui| {
+                                    txt(ui, badge_txt, 11.0, true, badge_fg);
+                                });
+                            ui.add_space(6.0);
+                            let title = item
+                                .note
+                                .as_deref()
+                                .filter(|s| !s.trim().is_empty())
+                                .map(|s| self.translator.display(lang, s))
+                                .unwrap_or_else(|| i18n::aramaya_default_entry(lang).to_string());
+                            txt(ui, &title, 14.5, true, p.text_primary);
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                txt(
+                                    ui,
+                                    &formatters::format_kg_unit(item.kg),
+                                    15.0,
+                                    true,
+                                    if is_fulfilled { green } else { p.accent_gold },
+                                );
+                            });
+                        });
+
+                        if let Some(ref var) = item.variety {
+                            if !var.trim().is_empty() {
+                                ui.add_space(2.0);
+                                let disp_var = self.translator.display(lang, var);
+                                txt(
+                                    ui,
+                                    &format!("{}: {}", i18n::label_rice_variety(lang), disp_var),
+                                    12.0,
+                                    false,
+                                    p.text_secondary,
+                                );
+                            }
+                        }
+
+                        if is_partial {
+                            ui.add_space(5.0);
+                            let pct = if item.kg > 0.0 {
+                                (delivered / item.kg).clamp(0.0, 1.0) as f32
+                            } else {
+                                0.0
+                            };
+                            txt(
+                                ui,
+                                &i18n::rn_partial_fmt(
+                                    lang,
+                                    &formatters::format_kg_unit(delivered),
+                                    &formatters::format_kg_unit(item.kg),
+                                    &formatters::format_kg_unit(item.remaining_kg()),
+                                ),
+                                12.0,
+                                true,
+                                p.accent_blue,
+                            );
+                            ui.add_space(3.0);
+                            let (bar_rect, _) =
+                                ui.allocate_exact_size(Vec2::new(ui.available_width(), 7.0), Sense::hover());
+                            ui.painter().rect_filled(bar_rect, Rounding::same(3.5), p.pill_bg);
+                            if pct > 0.0 {
+                                let fr = Rect::from_min_size(
+                                    bar_rect.min,
+                                    Vec2::new((bar_rect.width() * pct).max(6.0), bar_rect.height()),
+                                );
+                                ui.painter().rect_filled(fr, Rounding::same(3.5), p.accent_blue);
+                            }
+                        }
+
+                        // Dates line
+                        let mut dparts = vec![i18n::rn_date_requested(
+                            lang,
+                            item.date.as_deref().unwrap_or("—"),
+                        )];
+                        if let Some(ref dd) = item.due_date {
+                            if !dd.trim().is_empty() {
+                                let suffix = if is_fulfilled {
+                                    String::new()
+                                } else if let Some(days) = due_days {
+                                    if days < 0 {
+                                        format!(" ({})", i18n::rn_overdue_days(lang, -days))
+                                    } else if days == 0 {
+                                        format!(" ({})", i18n::daily_btn_today(lang))
+                                    } else {
+                                        format!(" ({})", i18n::rn_due_in_days(lang, days))
+                                    }
+                                } else {
+                                    String::new()
+                                };
+                                dparts.push(format!("{}{}", i18n::rn_date_due(lang, dd), suffix));
+                            }
+                        }
+                        if is_fulfilled || item.fulfilled_date.is_some() {
+                            dparts.push(i18n::rn_date_fulfilled(
+                                lang,
+                                item.fulfilled_date.as_deref().unwrap_or("—"),
+                            ));
+                        }
+                        ui.add_space(4.0);
+                        txt(
+                            ui,
+                            &dparts.join("  ·  "),
+                            11.5,
+                            false,
+                            if is_overdue { p.accent_crimson } else { p.text_secondary },
+                        );
+
+                        // Metadata line (who requested / fulfilled)
+                        let mut mparts = Vec::new();
+                        if let Some(ref rb) = item.requested_by {
+                            if !rb.trim().is_empty() {
+                                mparts.push(i18n::rn_by_req(lang, rb));
+                            }
+                        }
+                        if (is_fulfilled || is_partial) && item.fulfilled_by.is_some() {
+                            if let Some(ref fb) = item.fulfilled_by {
+                                if !fb.trim().is_empty() {
+                                    mparts.push(i18n::rn_by_ful(lang, fb));
+                                }
+                            }
+                        }
+                        if !mparts.is_empty() {
+                            ui.add_space(2.0);
+                            txt(ui, &mparts.join("  ·  "), 11.0, false, p.text_muted);
+                        }
+
+                        // Fulfillment note callout
+                        if let Some(ref fnote) = item.fulfilled_note {
+                            if !fnote.trim().is_empty() {
+                                ui.add_space(6.0);
+                                let disp = self.translator.display(lang, fnote);
+                                Frame::none()
+                                    .fill(green.gamma_multiply(0.11))
+                                    .stroke(Stroke::new(1.0_f32, green.gamma_multiply(0.42)))
+                                    .rounding(Rounding::same(8.0))
+                                    .inner_margin(Margin::symmetric(10.0, 5.0))
+                                    .show(ui, |ui| {
+                                        ui.set_width(ui.available_width());
+                                        txt(
+                                            ui,
+                                            &i18n::notices_label_fulfill_note(lang, &disp),
+                                            12.0,
+                                            false,
+                                            p.text_primary,
+                                        );
+                                    });
+                            }
+                        }
+
+                        // Editor actions row
+                        if self.is_editor {
+                            ui.add_space(8.0);
+                            ui.horizontal(|ui| {
+                                if is_fulfilled {
+                                    if auto_colored_btn(
+                                        ui,
+                                        i18n::notices_btn_reopen(lang),
+                                        p.pill_bg,
+                                        p.card_alt_bg,
+                                        Stroke::new(1.0_f32, p.card_stroke),
+                                        12.0,
+                                        true,
+                                        p.text_primary,
+                                    )
+                                    .clicked()
+                                    {
+                                        reopen_target = Some(item.clone());
+                                    }
+                                } else if auto_colored_btn(
+                                    ui,
+                                    i18n::notices_btn_mark_fulfilled(lang),
+                                    p.accent_gold,
+                                    p.accent_gold.gamma_multiply(0.85),
+                                    Stroke::NONE,
+                                    12.0,
+                                    true,
+                                    Color32::WHITE,
+                                )
+                                .clicked()
+                                {
+                                    fulfill_target = Some(item.clone());
+                                }
+                                ui.add_space(6.0);
+                                if auto_colored_btn(
+                                    ui,
+                                    i18n::meter_btn_edit(lang),
+                                    p.pill_bg,
+                                    p.card_alt_bg,
+                                    Stroke::new(1.0_f32, p.card_stroke),
+                                    12.0,
+                                    true,
+                                    p.text_primary,
+                                )
+                                .clicked()
+                                {
+                                    edit_target = Some(item.clone());
+                                }
+                                ui.add_space(6.0);
+                                if auto_colored_btn(
+                                    ui,
+                                    i18n::delete_btn(lang),
+                                    p.accent_crimson.gamma_multiply(0.12),
+                                    p.accent_crimson.gamma_multiply(0.22),
+                                    Stroke::new(1.0_f32, p.accent_crimson.gamma_multiply(0.5)),
+                                    12.0,
+                                    true,
+                                    p.accent_crimson,
+                                )
+                                .clicked()
+                                {
+                                    delete_target = Some(item.id.clone());
+                                }
+                            });
+                        }
+                    });
+                ui.add_space(8.0);
+            }
         }
+
         if open_add {
             self.edit_aramaya_need = Some(EditAramayaNeedState {
                 existing: None,
                 kg: String::new(),
                 date: formatters::today_iso(),
+                due_date: String::new(),
+                priority: NoticePriority::Normal,
+                variety: String::new(),
                 note: String::new(),
+                fulfilled_kg: String::new(),
+                fulfilled_date: String::new(),
+                fulfilled_note: String::new(),
                 error: None,
             });
         }
@@ -2156,10 +2470,47 @@ impl PaddyStoreApp {
             self.edit_aramaya_need = Some(EditAramayaNeedState {
                 kg: formatters::format_plain_kg_input(item.kg),
                 date: item.date.clone().unwrap_or_default(),
+                due_date: item.due_date.clone().unwrap_or_default(),
+                priority: item.priority,
+                variety: item.variety.clone().unwrap_or_default(),
                 note: item.note.clone().unwrap_or_default(),
+                fulfilled_kg: item
+                    .fulfilled_kg
+                    .map(formatters::format_plain_kg_input)
+                    .unwrap_or_default(),
+                fulfilled_date: item.fulfilled_date.clone().unwrap_or_default(),
+                fulfilled_note: item.fulfilled_note.clone().unwrap_or_default(),
                 existing: Some(item),
                 error: None,
             });
+        }
+        if let Some(item) = fulfill_target {
+            self.fulfill_rice_need = Some(FulfillRiceNeedState {
+                delivered_now: formatters::format_plain_kg_input(item.remaining_kg()),
+                fulfilled_date: formatters::today_iso(),
+                fulfilled_note: item.fulfilled_note.clone().unwrap_or_default(),
+                auto_deduct: true,
+                need: item,
+                error: None,
+            });
+        }
+        if let Some(mut item) = reopen_target {
+            item.status = AramayaNeedStatus::Open;
+            item.fulfilled_kg = None;
+            item.fulfilled_date = None;
+            item.fulfilled_by = None;
+            item.fulfilled_at = None;
+            item.fulfilled_note = None;
+            item.updated_at = Local::now().timestamp_millis();
+            if self.db.upsert_aramaya_need(&item).is_ok() {
+                if let Ok(ar) = self.db.get_aramaya_rice_meter_state() {
+                    self.aramaya_state = ar;
+                }
+                let cnt = self.aramaya_state.needs.len();
+                self.firebase.upsert_aramaya_need_async(item, cnt);
+                self.write_auto_backup();
+                self.set_toast(i18n::rn_toast_reopened(lang), false);
+            }
         }
         if let Some(id) = delete_target {
             if self.db.delete_aramaya_need(&id).is_ok() {
@@ -2179,16 +2530,28 @@ impl PaddyStoreApp {
             return;
         }
         let lang = self.lang();
+        let screen = ctx.screen_rect();
+        egui::Area::new(egui::Id::new("aramaya_edit_scrim"))
+            .order(egui::Order::Middle)
+            .fixed_pos(screen.min)
+            .show(ctx, |ui| {
+                ui.allocate_response(screen.size(), Sense::click());
+                ui.painter()
+                    .rect_filled(screen, Rounding::ZERO, Color32::from_black_alpha(130));
+            });
+
         let mut close_modal = false;
         let mut save_item: Option<AramayaRiceNeed> = None;
+        let editor_email = self.editor_email.clone();
+        let rice_varieties = self.rice_varieties.clone();
 
         egui::Window::new(egui::RichText::new("aramaya_edit_win").size(1.0))
             .title_bar(false)
-            .order(egui::Order::Tooltip)
+            .order(egui::Order::Foreground)
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
-            .default_width(400.0)
+            .default_width(460.0)
             .frame(
                 Frame::none()
                     .fill(p.card_bg)
@@ -2197,35 +2560,399 @@ impl PaddyStoreApp {
                     .inner_margin(Margin::same(18.0)),
             )
             .show(ctx, |ui| {
-                if let Some(st) = self.edit_aramaya_need.as_mut() {
-                    let heading = if st.existing.is_none() {
-                        i18n::aramaya_add_title(lang)
-                    } else {
-                        i18n::aramaya_edit_title(lang)
-                    };
-                    txt(ui, heading, 16.0, true, p.text_primary);
+                egui::ScrollArea::vertical()
+                    .id_salt("aramaya_edit_scroll")
+                    .max_height(screen.height() * 0.82)
+                    .show(ui, |ui| {
+                        if let Some(st) = self.edit_aramaya_need.as_mut() {
+                            let heading = if st.existing.is_none() {
+                                i18n::rn_btn_add(lang)
+                            } else {
+                                i18n::aramaya_edit_title(lang)
+                            };
+                            txt(ui, heading, 16.5, true, p.text_primary);
+                            ui.add_space(10.0);
+
+                            // Quantity + Quick picks
+                            txt(ui, i18n::aramaya_label_qty(lang), 12.0, true, p.text_secondary);
+                            ui.add_space(3.0);
+                            ui.horizontal(|ui| {
+                                for q in [500, 1000, 3000, 5000] {
+                                    let lbl = format!("{} kg", q);
+                                    if auto_colored_btn(
+                                        ui,
+                                        &lbl,
+                                        p.pill_bg,
+                                        p.card_alt_bg,
+                                        Stroke::new(1.0_f32, p.card_stroke),
+                                        11.5,
+                                        true,
+                                        p.text_primary,
+                                    )
+                                    .clicked()
+                                    {
+                                        st.kg = q.to_string();
+                                    }
+                                    ui.add_space(4.0);
+                                }
+                            });
+                            ui.add_space(4.0);
+                            ui.add(
+                                egui::TextEdit::singleline(&mut st.kg)
+                                    .desired_width(f32::INFINITY)
+                                    .hint_text("e.g. 250"),
+                            );
+                            ui.add_space(8.0);
+
+                            // Priority toggle
+                            txt(ui, i18n::notices_field_priority(lang), 12.0, true, p.text_secondary);
+                            ui.add_space(3.0);
+                            ui.horizontal(|ui| {
+                                let norm_sel = st.priority == NoticePriority::Normal;
+                                if auto_colored_btn(
+                                    ui,
+                                    i18n::notices_priority_normal(lang),
+                                    if norm_sel { p.accent_gold } else { p.pill_bg },
+                                    if norm_sel { p.accent_gold.gamma_multiply(0.85) } else { p.card_alt_bg },
+                                    if norm_sel { Stroke::NONE } else { Stroke::new(1.0_f32, p.card_stroke) },
+                                    12.0,
+                                    true,
+                                    if norm_sel { Color32::WHITE } else { p.text_primary },
+                                )
+                                .clicked()
+                                {
+                                    st.priority = NoticePriority::Normal;
+                                }
+                                ui.add_space(6.0);
+                                let urg_sel = st.priority == NoticePriority::Urgent;
+                                if auto_colored_btn(
+                                    ui,
+                                    i18n::notices_priority_urgent(lang),
+                                    if urg_sel { p.accent_crimson } else { p.pill_bg },
+                                    if urg_sel { p.accent_crimson.gamma_multiply(0.85) } else { p.card_alt_bg },
+                                    if urg_sel { Stroke::NONE } else { Stroke::new(1.0_f32, p.card_stroke) },
+                                    12.0,
+                                    true,
+                                    if urg_sel { Color32::WHITE } else { p.text_primary },
+                                )
+                                .clicked()
+                                {
+                                    st.priority = NoticePriority::Urgent;
+                                }
+                            });
+                            ui.add_space(8.0);
+
+                            // Requested & Due Dates
+                            ui.columns(2, |cols| {
+                                txt(&mut cols[0], i18n::rn_label_req_date(lang), 11.5, true, p.text_secondary);
+                                cols[0].add(
+                                    egui::TextEdit::singleline(&mut st.date)
+                                        .desired_width(f32::INFINITY)
+                                        .hint_text("yyyy-MM-dd"),
+                                );
+                                txt(&mut cols[1], i18n::rn_label_due_date(lang), 11.5, true, p.text_secondary);
+                                cols[1].add(
+                                    egui::TextEdit::singleline(&mut st.due_date)
+                                        .desired_width(f32::INFINITY)
+                                        .hint_text("yyyy-MM-dd"),
+                                );
+                            });
+                            ui.add_space(8.0);
+
+                            // Variety preference (optional dropdown + editable input)
+                            txt(ui, i18n::label_rice_variety(lang), 12.0, true, p.text_secondary);
+                            ui.add_space(3.0);
+                            egui::ComboBox::from_id_salt("rn_variety_combo")
+                                .selected_text(if st.variety.trim().is_empty() {
+                                    "—"
+                                } else {
+                                    st.variety.as_str()
+                                })
+                                .width(ui.available_width())
+                                .show_ui(ui, |ui| {
+                                    if ui.selectable_label(st.variety.is_empty(), "—").clicked() {
+                                        st.variety.clear();
+                                    }
+                                    for v in &rice_varieties {
+                                        if ui.selectable_label(st.variety == *v, v).clicked() {
+                                            st.variety = v.clone();
+                                        }
+                                    }
+                                });
+                            ui.add_space(8.0);
+
+                            // Reason presets + note
+                            txt(ui, i18n::field_note_optional(lang), 12.0, true, p.text_secondary);
+                            ui.add_space(3.0);
+                            ui.horizontal_wrapped(|ui| {
+                                for preset in i18n::rn_presets(lang) {
+                                    if auto_colored_btn(
+                                        ui,
+                                        preset,
+                                        p.pill_bg,
+                                        p.card_alt_bg,
+                                        Stroke::new(1.0_f32, p.card_stroke),
+                                        11.0,
+                                        true,
+                                        p.text_primary,
+                                    )
+                                    .clicked()
+                                    {
+                                        st.note = preset.to_string();
+                                    }
+                                }
+                            });
+                            ui.add_space(4.0);
+                            ui.add(
+                                egui::TextEdit::singleline(&mut st.note)
+                                    .desired_width(f32::INFINITY)
+                                    .hint_text(i18n::aramaya_hint_note(lang)),
+                            );
+
+                            // Editing fulfillment fields when existing request is fulfilled or partially delivered
+                            let show_fulfill_edit = st.existing.as_ref().map_or(false, |e| {
+                                e.status == AramayaNeedStatus::Fulfilled
+                                    || e.fulfilled_kg.unwrap_or(0.0) > 0.0
+                            });
+                            if show_fulfill_edit {
+                                ui.add_space(10.0);
+                                ui.separator();
+                                ui.add_space(6.0);
+                                ui.columns(2, |cols| {
+                                    txt(&mut cols[0], i18n::rn_label_fulfilled_date(lang), 11.5, true, p.text_secondary);
+                                    cols[0].add(
+                                        egui::TextEdit::singleline(&mut st.fulfilled_date)
+                                            .desired_width(f32::INFINITY)
+                                            .hint_text("yyyy-MM-dd"),
+                                    );
+                                    txt(&mut cols[1], i18n::rn_label_fulfilled_kg(lang), 11.5, true, p.text_secondary);
+                                    cols[1].add(
+                                        egui::TextEdit::singleline(&mut st.fulfilled_kg)
+                                            .desired_width(f32::INFINITY)
+                                            .hint_text("kg"),
+                                    );
+                                });
+                                ui.add_space(6.0);
+                                txt(ui, i18n::notices_field_fulfill_note(lang), 11.5, true, p.text_secondary);
+                                ui.add(
+                                    egui::TextEdit::multiline(&mut st.fulfilled_note)
+                                        .desired_rows(2)
+                                        .desired_width(f32::INFINITY)
+                                        .hint_text(i18n::notices_hint_fulfill_note(lang)),
+                                );
+                            }
+
+                            if let Some(ref err) = st.error {
+                                ui.add_space(8.0);
+                                txt(ui, err, 12.0, true, p.accent_crimson);
+                            }
+
+                            ui.add_space(14.0);
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                if auto_colored_btn(
+                                    ui,
+                                    i18n::meter_btn_save(lang),
+                                    p.accent_gold,
+                                    p.accent_gold.gamma_multiply(0.85),
+                                    Stroke::NONE,
+                                    13.0,
+                                    true,
+                                    Color32::WHITE,
+                                )
+                                .clicked()
+                                {
+                                    let kg_val = st.kg.trim().parse::<f64>().ok();
+                                    let r_raw = st.date.trim().to_string();
+                                    let d_raw = st.due_date.trim().to_string();
+                                    let f_date_raw = st.fulfilled_date.trim().to_string();
+                                    let f_kg_raw = st.fulfilled_kg.trim().to_string();
+                                    let mut ok = true;
+                                    let k = match kg_val {
+                                        Some(v) if v.is_finite() && v > 0.0 && v <= validation::MAX_KG => v,
+                                        _ => {
+                                            st.error = Some(i18n::aramaya_err_qty(lang).to_string());
+                                            ok = false;
+                                            0.0
+                                        }
+                                    };
+                                    if ok && !r_raw.is_empty() && !validation::is_valid_iso_date(&r_raw) {
+                                        st.error = Some(i18n::meter_err_date(lang).to_string());
+                                        ok = false;
+                                    }
+                                    if ok && !d_raw.is_empty() && !validation::is_valid_iso_date(&d_raw) {
+                                        st.error = Some(i18n::meter_err_date(lang).to_string());
+                                        ok = false;
+                                    }
+                                    if ok && show_fulfill_edit && !f_date_raw.is_empty() && !validation::is_valid_iso_date(&f_date_raw) {
+                                        st.error = Some(i18n::meter_err_date(lang).to_string());
+                                        ok = false;
+                                    }
+                                    let f_kg_val = if ok && show_fulfill_edit && !f_kg_raw.is_empty() {
+                                        match f_kg_raw.parse::<f64>().ok() {
+                                            Some(v) if v.is_finite() && v >= 0.0 && v <= validation::MAX_KG => Some(validation::round_kg(v)),
+                                            _ => {
+                                                st.error = Some(i18n::aramaya_err_qty(lang).to_string());
+                                                ok = false;
+                                                None
+                                            }
+                                        }
+                                    } else if show_fulfill_edit {
+                                        None
+                                    } else {
+                                        st.existing.as_ref().and_then(|e| e.fulfilled_kg)
+                                    };
+                                    if ok {
+                                        let ex = st.existing.as_ref();
+                                        let id = ex.map(|e| e.id.clone()).unwrap_or_else(|| {
+                                            format!("ar_{}", Local::now().timestamp_millis())
+                                        });
+                                        let nt = st.note.trim();
+                                        let var = st.variety.trim();
+                                        let fn_t = st.fulfilled_note.trim();
+                                        save_item = Some(AramayaRiceNeed {
+                                            id,
+                                            kg: validation::round_kg(k),
+                                            date: if r_raw.is_empty() { None } else { Some(r_raw) },
+                                            note: if nt.is_empty() { None } else { Some(nt.chars().take(300).collect()) },
+                                            updated_at: Local::now().timestamp_millis(),
+                                            status: ex.map(|e| e.status).unwrap_or(AramayaNeedStatus::Open),
+                                            priority: st.priority,
+                                            due_date: if d_raw.is_empty() { None } else { Some(d_raw) },
+                                            variety: if var.is_empty() { None } else { Some(var.to_string()) },
+                                            requested_by: ex.and_then(|e| e.requested_by.clone()).or(editor_email.clone()),
+                                            fulfilled_kg: f_kg_val,
+                                            fulfilled_date: if show_fulfill_edit {
+                                                if f_date_raw.is_empty() { None } else { Some(f_date_raw) }
+                                            } else {
+                                                ex.and_then(|e| e.fulfilled_date.clone())
+                                            },
+                                            fulfilled_by: ex.and_then(|e| e.fulfilled_by.clone()),
+                                            fulfilled_at: ex.and_then(|e| e.fulfilled_at),
+                                            fulfilled_note: if show_fulfill_edit {
+                                                if fn_t.is_empty() { None } else { Some(fn_t.chars().take(500).collect()) }
+                                            } else {
+                                                ex.and_then(|e| e.fulfilled_note.clone())
+                                            },
+                                        });
+                                        close_modal = true;
+                                    }
+                                }
+                                ui.add_space(8.0);
+                                if auto_colored_btn(
+                                    ui,
+                                    i18n::cancel_btn(lang),
+                                    p.pill_bg,
+                                    p.card_alt_bg,
+                                    Stroke::new(1.0_f32, p.card_stroke),
+                                    13.0,
+                                    true,
+                                    p.text_primary,
+                                )
+                                .clicked()
+                                {
+                                    close_modal = true;
+                                }
+                            });
+                        }
+                    });
+            });
+
+        if let Some(rec) = save_item {
+            if self.db.upsert_aramaya_need(&rec).is_ok() {
+                if let Ok(ar) = self.db.get_aramaya_rice_meter_state() {
+                    self.aramaya_state = ar;
+                }
+                let cnt = self.aramaya_state.needs.len();
+                self.firebase.upsert_aramaya_need_async(rec, cnt);
+                self.write_auto_backup();
+                self.set_toast(i18n::aramaya_toast_saved(lang), false);
+            }
+        }
+        if close_modal {
+            self.edit_aramaya_need = None;
+        }
+    }
+
+    fn draw_fulfill_rice_need_modal(&mut self, ctx: &egui::Context, p: &Palette) {
+        if self.fulfill_rice_need.is_none() {
+            return;
+        }
+        let lang = self.lang();
+        let screen = ctx.screen_rect();
+        egui::Area::new(egui::Id::new("aramaya_fulfill_scrim"))
+            .order(egui::Order::Middle)
+            .fixed_pos(screen.min)
+            .show(ctx, |ui| {
+                ui.allocate_response(screen.size(), Sense::click());
+                ui.painter()
+                    .rect_filled(screen, Rounding::ZERO, Color32::from_black_alpha(130));
+            });
+
+        let mut close_modal = false;
+        let mut commit: Option<(AramayaRiceNeed, f64, String, bool, bool)> = None;
+        let editor_email = self.editor_email.clone();
+
+        egui::Window::new(egui::RichText::new("aramaya_fulfill_win").size(1.0))
+            .title_bar(false)
+            .order(egui::Order::Foreground)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+            .default_width(430.0)
+            .frame(
+                Frame::none()
+                    .fill(p.card_bg)
+                    .stroke(Stroke::new(1.4_f32, p.accent_gold))
+                    .rounding(Rounding::same(14.0))
+                    .inner_margin(Margin::same(18.0)),
+            )
+            .show(ctx, |ui| {
+                if let Some(st) = self.fulfill_rice_need.as_mut() {
+                    txt(ui, i18n::notices_dialog_fulfill_title(lang), 16.5, true, p.text_primary);
+                    ui.add_space(4.0);
+                    let note_disp = st
+                        .need
+                        .note
+                        .as_deref()
+                        .filter(|s| !s.trim().is_empty())
+                        .map(|s| self.translator.display(lang, s))
+                        .unwrap_or_else(|| i18n::aramaya_default_entry(lang).to_string());
+                    txt(
+                        ui,
+                        &format!("{} · {}", formatters::format_kg_unit(st.need.kg), note_disp),
+                        13.5,
+                        true,
+                        p.accent_gold,
+                    );
                     ui.add_space(10.0);
 
-                    txt(ui, i18n::aramaya_label_qty(lang), 12.0, true, p.text_secondary);
+                    txt(ui, i18n::rn_label_delivered_now(lang), 12.0, true, p.text_secondary);
                     ui.add_space(3.0);
-                    ui.add(egui::TextEdit::singleline(&mut st.kg).desired_width(f32::INFINITY).hint_text("e.g. 500"));
+                    ui.add(egui::TextEdit::singleline(&mut st.delivered_now).desired_width(f32::INFINITY));
                     ui.add_space(8.0);
 
-                    txt(ui, i18n::aramaya_label_date_optional(lang), 12.0, true, p.text_secondary);
-                    ui.add_space(3.0);
-                    ui.add(egui::TextEdit::singleline(&mut st.date).desired_width(f32::INFINITY).hint_text("yyyy-MM-dd"));
-                    ui.add_space(8.0);
-
-                    txt(ui, i18n::field_note_optional(lang), 12.0, true, p.text_secondary);
+                    txt(ui, i18n::rn_label_fulfilled_date(lang), 12.0, true, p.text_secondary);
                     ui.add_space(3.0);
                     ui.add(
-                        egui::TextEdit::singleline(&mut st.note)
+                        egui::TextEdit::singleline(&mut st.fulfilled_date)
                             .desired_width(f32::INFINITY)
-                            .hint_text(i18n::aramaya_hint_note(lang)),
+                            .hint_text("yyyy-MM-dd"),
                     );
+                    ui.add_space(8.0);
+
+                    txt(ui, i18n::notices_field_fulfill_note(lang), 12.0, true, p.text_secondary);
+                    ui.add_space(3.0);
+                    ui.add(
+                        egui::TextEdit::multiline(&mut st.fulfilled_note)
+                            .desired_rows(2)
+                            .desired_width(f32::INFINITY)
+                            .hint_text(i18n::notices_hint_fulfill_note(lang)),
+                    );
+                    ui.add_space(8.0);
+                    ui.checkbox(&mut st.auto_deduct, i18n::rn_chk_auto_deduct(lang));
 
                     if let Some(ref err) = st.error {
-                        ui.add_space(8.0);
+                        ui.add_space(6.0);
                         txt(ui, err, 12.0, true, p.accent_crimson);
                     }
 
@@ -2233,7 +2960,7 @@ impl PaddyStoreApp {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if auto_colored_btn(
                             ui,
-                            i18n::meter_btn_save(lang),
+                            i18n::notices_btn_mark_fulfilled(lang),
                             p.accent_gold,
                             p.accent_gold.gamma_multiply(0.85),
                             Stroke::NONE,
@@ -2243,33 +2970,41 @@ impl PaddyStoreApp {
                         )
                         .clicked()
                         {
-                            let kg_val = st.kg.trim().parse::<f64>().ok();
-                            let d_raw = st.date.trim().to_string();
-                            match kg_val {
-                                Some(k) if k.is_finite() && k > 0.0 && k <= validation::MAX_KG => {
-                                    if !d_raw.is_empty() && !validation::is_valid_iso_date(&d_raw) {
+                            let d_now = st.delivered_now.trim().parse::<f64>().ok();
+                            let f_date = st.fulfilled_date.trim().to_string();
+                            match d_now {
+                                Some(dn) if dn.is_finite() && dn > 0.0 && dn <= validation::MAX_KG => {
+                                    if !validation::is_valid_iso_date(&f_date) {
                                         st.error = Some(i18n::meter_err_date(lang).to_string());
                                     } else {
-                                        let id = st
-                                            .existing
-                                            .as_ref()
-                                            .map(|e| e.id.clone())
-                                            .unwrap_or_else(|| {
-                                                format!("ar_{}", Local::now().timestamp_millis())
-                                            });
-                                        let nt = st.note.trim();
-                                        let note = if nt.is_empty() {
+                                        let new_total = validation::round_kg(
+                                            st.need.fulfilled_kg.unwrap_or(0.0) + dn,
+                                        );
+                                        let now_ful = new_total + validation::EPSILON >= st.need.kg;
+                                        let fn_t = st.fulfilled_note.trim();
+                                        let mut updated = st.need.clone();
+                                        updated.status = if now_ful {
+                                            AramayaNeedStatus::Fulfilled
+                                        } else {
+                                            AramayaNeedStatus::Open
+                                        };
+                                        updated.fulfilled_kg = Some(new_total);
+                                        updated.fulfilled_date = Some(f_date.clone());
+                                        updated.fulfilled_by = editor_email.clone();
+                                        updated.fulfilled_at = Some(Local::now().timestamp_millis());
+                                        updated.fulfilled_note = if fn_t.is_empty() {
                                             None
                                         } else {
-                                            Some(nt.chars().take(200).collect())
+                                            Some(fn_t.chars().take(500).collect())
                                         };
-                                        save_item = Some(AramayaRiceNeed {
-                                            id,
-                                            kg: validation::round_kg(k),
-                                            date: if d_raw.is_empty() { None } else { Some(d_raw) },
-                                            note,
-                                            updated_at: Local::now().timestamp_millis(),
-                                        });
+                                        updated.updated_at = Local::now().timestamp_millis();
+                                        commit = Some((
+                                            updated,
+                                            validation::round_kg(dn),
+                                            f_date,
+                                            now_ful,
+                                            st.auto_deduct,
+                                        ));
                                         close_modal = true;
                                     }
                                 }
@@ -2295,19 +3030,57 @@ impl PaddyStoreApp {
                 }
             });
 
-        if let Some(rec) = save_item {
-            if self.db.upsert_aramaya_need(&rec).is_ok() {
+        if let Some((updated, deliv_now, f_date, now_ful, auto_deduct)) = commit {
+            if self.db.upsert_aramaya_need(&updated).is_ok() {
+                if auto_deduct {
+                    let mut parts = Vec::new();
+                    if let Some(ref nt) = updated.note {
+                        if !nt.trim().is_empty() {
+                            parts.push(format!("Aramaya: {}", nt.trim()));
+                        }
+                    }
+                    if parts.is_empty() {
+                        parts.push("Aramaya rice request".to_string());
+                    }
+                    if let Some(ref fn_s) = updated.fulfilled_note {
+                        if !fn_s.trim().is_empty() {
+                            parts.push(fn_s.trim().to_string());
+                        }
+                    }
+                    let ledger_note: String = parts.join(" · ").chars().take(300).collect();
+                    let _ = self.db.add_daily_updates(
+                        Some(&f_date),
+                        &[DailyUpdateItem {
+                            commodity: Commodity::Rice,
+                            is_add: false,
+                            weight_kg: Some(deliv_now),
+                            bags: None,
+                            variety: updated.variety.clone(),
+                            destination: Some("Aramaya".to_string()),
+                            note: Some(ledger_note),
+                        }],
+                    );
+                }
+                let toast = if now_ful {
+                    i18n::notices_toast_fulfilled(lang)
+                } else {
+                    i18n::rn_toast_partial_saved(lang)
+                };
                 if let Ok(ar) = self.db.get_aramaya_rice_meter_state() {
                     self.aramaya_state = ar;
                 }
                 let cnt = self.aramaya_state.needs.len();
-                self.firebase.upsert_aramaya_need_async(rec, cnt);
-                self.write_auto_backup();
-                self.set_toast(i18n::aramaya_toast_saved(lang), false);
+                self.firebase.upsert_aramaya_need_async(updated, cnt);
+                if auto_deduct {
+                    self.after_mutation(toast);
+                } else {
+                    self.write_auto_backup();
+                    self.set_toast(toast, false);
+                }
             }
         }
         if close_modal {
-            self.edit_aramaya_need = None;
+            self.fulfill_rice_need = None;
         }
     }
 
@@ -7914,40 +8687,41 @@ fn styled_btn(
 fn draw_lotus_emblem(painter: &egui::Painter, rect: Rect, p: &Palette) {
     let center = rect.center();
     let r = rect.width().min(rect.height()) * 0.48;
-    painter.circle_filled(center, r, p.accent_gold.gamma_multiply(0.18));
+    painter.circle_filled(center, r, p.accent_gold.gamma_multiply(0.16));
     painter.circle_stroke(center, r, Stroke::new(1.2_f32, p.accent_gold));
 
-    let petal = p.accent_gold;
-    painter.add(PathShape::convex_polygon(
-        vec![
-            Pos2::new(center.x, center.y + r * 0.36),
-            Pos2::new(center.x - r * 0.56, center.y + r * 0.04),
-            Pos2::new(center.x - r * 0.32, center.y - r * 0.36),
-            Pos2::new(center.x, center.y - r * 0.04),
-        ],
-        petal.gamma_multiply(0.85),
-        Stroke::NONE,
-    ));
-    painter.add(PathShape::convex_polygon(
-        vec![
-            Pos2::new(center.x, center.y + r * 0.36),
-            Pos2::new(center.x + r * 0.56, center.y + r * 0.04),
-            Pos2::new(center.x + r * 0.32, center.y - r * 0.36),
-            Pos2::new(center.x, center.y - r * 0.04),
-        ],
-        petal.gamma_multiply(0.85),
-        Stroke::NONE,
-    ));
-    painter.add(PathShape::convex_polygon(
-        vec![
-            Pos2::new(center.x, center.y + r * 0.38),
-            Pos2::new(center.x - r * 0.24, center.y - r * 0.04),
-            Pos2::new(center.x, center.y - r * 0.56),
-            Pos2::new(center.x + r * 0.24, center.y - r * 0.04),
-        ],
-        petal,
-        Stroke::NONE,
-    ));
+    let s = r / 10.5_f32;
+    let pt = |dx: f32, dy: f32| Pos2::new(center.x + dx * s, center.y + dy * s);
+
+    // Helper for a rotated grain diamond/ellipse polygon
+    let draw_grain = |cx: f32, cy: f32, rx: f32, ry: f32, deg: f32, color: Color32| {
+        let rad = deg.to_radians();
+        let (sin_a, cos_a) = rad.sin_cos();
+        let mut pts = Vec::with_capacity(12);
+        for i in 0..12 {
+            let t = (i as f32) * std::f32::consts::TAU / 12.0;
+            let lx = rx * t.cos();
+            let ly = ry * t.sin();
+            pts.push(pt(cx + lx * cos_a - ly * sin_a, cy + lx * sin_a + ly * cos_a));
+        }
+        painter.add(PathShape::convex_polygon(pts, color, Stroke::NONE));
+    };
+
+    // Upright golden stem
+    painter.line_segment([pt(0.0, 7.6), pt(0.0, -6.2)], Stroke::new(1.6_f32 * s.max(0.8), p.accent_gold));
+
+    let blue = Color32::from_rgb(0x2C, 0x4C, 0x9B).gamma_multiply(0.88);
+    let crimson = Color32::from_rgb(0xB8, 0x3B, 0x2B).gamma_multiply(0.88);
+    let gold = p.accent_gold;
+
+    // Lower pair (Shadvarna blue & crimson)
+    draw_grain(-3.2, 3.0, 1.9, 3.2, -38.0, blue);
+    draw_grain(3.2, 3.0, 1.9, 3.2, 38.0, crimson);
+    // Upper pair (Gold)
+    draw_grain(-2.9, -1.6, 1.8, 3.0, -35.0, gold);
+    draw_grain(2.9, -1.6, 1.8, 3.0, 35.0, gold);
+    // Top tip grain (Gold)
+    draw_grain(0.0, -6.2, 1.7, 2.7, 0.0, gold);
 }
 
 fn parse_cli_arg(flag: &str) -> Option<String> {

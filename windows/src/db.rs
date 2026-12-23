@@ -5,14 +5,14 @@ use rusqlite::{params, Connection, OptionalExtension};
 use crate::formatters;
 use crate::i18n;
 use crate::models::{
-    AramayaRiceMeterState, AramayaRiceNeed, BackupSnapshot, Commodity, HistoryItem,
-    KwhDisplayReading, Lang, LedgerEntry, LedgerKind, MeterReading, MillingDetail, MillingRecord,
-    NoticePriority, NoticeStatus, PeriodSummary, StockBalances, StoreNotice,
+    AramayaNeedStatus, AramayaRiceMeterState, AramayaRiceNeed, BackupSnapshot, Commodity,
+    HistoryItem, KwhDisplayReading, Lang, LedgerEntry, LedgerKind, MeterReading, MillingDetail,
+    MillingRecord, NoticePriority, NoticeStatus, PeriodSummary, StockBalances, StoreNotice,
 };
 use crate::validation;
 
 #[allow(dead_code)]
-pub const DB_VERSION: i32 = 8;
+pub const DB_VERSION: i32 = 9;
 pub const MACHINE_SERVICE_INTERVAL_KG: f64 = 15_000.0;
 
 pub struct StoreDb {
@@ -132,10 +132,20 @@ impl StoreDb {
                         kg REAL NOT NULL,
                         date TEXT,
                         note TEXT,
-                        updated_at INTEGER NOT NULL DEFAULT 0
+                        updated_at INTEGER NOT NULL DEFAULT 0,
+                        status TEXT NOT NULL DEFAULT 'OPEN',
+                        priority TEXT NOT NULL DEFAULT 'NORMAL',
+                        due_date TEXT,
+                        variety TEXT,
+                        requested_by TEXT,
+                        fulfilled_kg REAL,
+                        fulfilled_date TEXT,
+                        fulfilled_by TEXT,
+                        fulfilled_at INTEGER,
+                        fulfilled_note TEXT
                     );
                     CREATE INDEX IF NOT EXISTS idx_aramaya_needs_time ON aramaya_rice_needs(updated_at DESC);
-                    PRAGMA user_version = 8;
+                    PRAGMA user_version = 9;
                     ",
                 )
                 .map_err(|e| format!("Init v3 schema failed: {}", e))?;
@@ -287,6 +297,33 @@ impl StoreDb {
             self.conn
                 .execute_batch("PRAGMA user_version = 8;")
                 .map_err(|e| format!("Migrate v8 schema version failed: {}", e))?;
+        }
+        if user_version < 9 {
+            let cols = [
+                ("status", "TEXT NOT NULL DEFAULT 'OPEN'"),
+                ("priority", "TEXT NOT NULL DEFAULT 'NORMAL'"),
+                ("due_date", "TEXT"),
+                ("variety", "TEXT"),
+                ("requested_by", "TEXT"),
+                ("fulfilled_kg", "REAL"),
+                ("fulfilled_date", "TEXT"),
+                ("fulfilled_by", "TEXT"),
+                ("fulfilled_at", "INTEGER"),
+                ("fulfilled_note", "TEXT"),
+            ];
+            for (col, decl) in cols {
+                if !self.has_column("aramaya_rice_needs", col)? {
+                    self.conn
+                        .execute(
+                            &format!("ALTER TABLE aramaya_rice_needs ADD COLUMN {} {}", col, decl),
+                            [],
+                        )
+                        .map_err(|e| format!("Migrate v9 add aramaya_rice_needs.{} failed: {}", col, e))?;
+                }
+            }
+            self.conn
+                .execute_batch("PRAGMA user_version = 9;")
+                .map_err(|e| format!("Migrate v9 schema version failed: {}", e))?;
         }
         Ok(())
     }
@@ -1745,7 +1782,7 @@ impl StoreDb {
         let mut an_stmt = self
             .conn
             .prepare(
-                "SELECT id, kg, date, note, updated_at
+                "SELECT id, kg, date, note, updated_at, status, priority, due_date, variety, requested_by, fulfilled_kg, fulfilled_date, fulfilled_by, fulfilled_at, fulfilled_note
                  FROM aramaya_rice_needs ORDER BY id ASC",
             )
             .map_err(|e| format!("Prepare aramaya_rice_needs export failed: {}", e))?;
@@ -1901,14 +1938,24 @@ impl StoreDb {
         if include_aramaya_needs {
             for an in &snapshot.aramaya_needs {
                 tx.execute(
-                    "INSERT INTO aramaya_rice_needs (id, kg, date, note, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                    "INSERT INTO aramaya_rice_needs (id, kg, date, note, updated_at, status, priority, due_date, variety, requested_by, fulfilled_kg, fulfilled_date, fulfilled_by, fulfilled_at, fulfilled_note)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
                     params![
                         an.id,
                         validation::round_kg(an.kg),
                         an.date,
                         an.note,
-                        an.updated_at
+                        an.updated_at,
+                        an.status.db_value(),
+                        an.priority.db_value(),
+                        an.due_date,
+                        an.variety,
+                        an.requested_by,
+                        an.fulfilled_kg.map(validation::round_kg),
+                        an.fulfilled_date,
+                        an.fulfilled_by,
+                        an.fulfilled_at,
+                        an.fulfilled_note
                     ],
                 )
                 .map_err(|e| format!("Restore aramaya_rice_need row failed: {}", e))?;
@@ -2159,9 +2206,15 @@ impl StoreDb {
         let mut stmt = self
             .conn
             .prepare(
-                "SELECT id, kg, date, note, updated_at
+                "SELECT id, kg, date, note, updated_at, status, priority, due_date, variety, requested_by, fulfilled_kg, fulfilled_date, fulfilled_by, fulfilled_at, fulfilled_note
                  FROM aramaya_rice_needs
-                 ORDER BY COALESCE(date, '') DESC, updated_at DESC, id ASC",
+                 ORDER BY
+                    CASE status WHEN 'OPEN' THEN 0 ELSE 1 END,
+                    CASE priority WHEN 'URGENT' THEN 0 ELSE 1 END,
+                    CASE WHEN status = 'OPEN' THEN COALESCE(due_date, date, '9999-12-31') ELSE '' END ASC,
+                    COALESCE(fulfilled_date, date, '') DESC,
+                    updated_at DESC,
+                    id ASC",
             )
             .map_err(|e| format!("Prepare aramaya_rice_needs failed: {}", e))?;
         let rows = stmt
@@ -2195,24 +2248,98 @@ impl StoreDb {
         let needs = self.get_aramaya_rice_needs()?;
         let total_needed_kg = validation::round_kg(needs.iter().map(|n| n.kg).sum());
         let total_sent_kg = self.get_aramaya_rice_sent_kg()?;
+        let today_iso = formatters::today_iso();
+        let month_prefix = &today_iso[..7];
+
+        let mut pending_count = 0usize;
+        let mut pending_remaining_kg = 0.0_f64;
+        let mut fulfilled_count = 0usize;
+        let mut fulfilled_this_month_kg = 0.0_f64;
+        let mut has_urgent_open = false;
+        let mut overdue_count = 0usize;
+
+        for n in &needs {
+            if n.status == AramayaNeedStatus::Fulfilled {
+                fulfilled_count += 1;
+                if let Some(pd) = n.fulfilled_date.as_deref().or(n.date.as_deref()) {
+                    if pd.starts_with(month_prefix) {
+                        fulfilled_this_month_kg += n.fulfilled_kg.unwrap_or(n.kg);
+                    }
+                }
+            } else {
+                pending_count += 1;
+                pending_remaining_kg += n.remaining_kg();
+                if n.priority == NoticePriority::Urgent {
+                    has_urgent_open = true;
+                }
+                if let Some(ref dd) = n.due_date {
+                    if !dd.is_empty() && dd.as_str() < today_iso.as_str() {
+                        overdue_count += 1;
+                    }
+                }
+                if let Some(partial) = n.fulfilled_kg {
+                    if partial > 0.0 {
+                        if let Some(pd) = n.fulfilled_date.as_deref().or(n.date.as_deref()) {
+                            if pd.starts_with(month_prefix) {
+                                fulfilled_this_month_kg += partial;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let store_rice_kg = validation::round_kg(self.get_balances()?.rice_kg);
         Ok(AramayaRiceMeterState {
             needs,
             total_needed_kg,
             total_sent_kg,
+            pending_count,
+            pending_remaining_kg: validation::round_kg(pending_remaining_kg),
+            fulfilled_count,
+            fulfilled_this_month_kg: validation::round_kg(fulfilled_this_month_kg),
+            store_rice_kg,
+            has_urgent_open,
+            overdue_count,
         })
     }
 
     pub fn upsert_aramaya_need(&mut self, an: &AramayaRiceNeed) -> Result<(), String> {
         self.conn
             .execute(
-                "INSERT INTO aramaya_rice_needs (id, kg, date, note, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5)
+                "INSERT INTO aramaya_rice_needs (id, kg, date, note, updated_at, status, priority, due_date, variety, requested_by, fulfilled_kg, fulfilled_date, fulfilled_by, fulfilled_at, fulfilled_note)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
                  ON CONFLICT(id) DO UPDATE SET
                     kg = excluded.kg,
                     date = excluded.date,
                     note = excluded.note,
-                    updated_at = excluded.updated_at",
-                params![an.id, validation::round_kg(an.kg), an.date, an.note, an.updated_at],
+                    updated_at = excluded.updated_at,
+                    status = excluded.status,
+                    priority = excluded.priority,
+                    due_date = excluded.due_date,
+                    variety = excluded.variety,
+                    requested_by = excluded.requested_by,
+                    fulfilled_kg = excluded.fulfilled_kg,
+                    fulfilled_date = excluded.fulfilled_date,
+                    fulfilled_by = excluded.fulfilled_by,
+                    fulfilled_at = excluded.fulfilled_at,
+                    fulfilled_note = excluded.fulfilled_note",
+                params![
+                    an.id,
+                    validation::round_kg(an.kg),
+                    an.date,
+                    an.note,
+                    an.updated_at,
+                    an.status.db_value(),
+                    an.priority.db_value(),
+                    an.due_date,
+                    an.variety,
+                    an.requested_by,
+                    an.fulfilled_kg.map(validation::round_kg),
+                    an.fulfilled_date,
+                    an.fulfilled_by,
+                    an.fulfilled_at,
+                    an.fulfilled_note
+                ],
             )
             .map_err(|e| format!("Upsert aramaya_rice_need failed: {}", e))?;
         Ok(())
@@ -2234,7 +2361,7 @@ impl StoreDb {
         let mut stmt = self
             .conn
             .prepare(
-                "SELECT id, kg, date, note, updated_at
+                "SELECT id, kg, date, note, updated_at, status, priority, due_date, variety, requested_by, fulfilled_kg, fulfilled_date, fulfilled_by, fulfilled_at, fulfilled_note
                  FROM aramaya_rice_needs ORDER BY id ASC",
             )
             .map_err(|e| format!("Prepare aramaya compare failed: {}", e))?;
@@ -2257,9 +2384,25 @@ impl StoreDb {
             .map_err(|e| format!("Clear aramaya_rice_needs failed: {}", e))?;
         for an in &sorted_new {
             tx.execute(
-                "INSERT INTO aramaya_rice_needs (id, kg, date, note, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
-                params![an.id, validation::round_kg(an.kg), an.date, an.note, an.updated_at],
+                "INSERT INTO aramaya_rice_needs (id, kg, date, note, updated_at, status, priority, due_date, variety, requested_by, fulfilled_kg, fulfilled_date, fulfilled_by, fulfilled_at, fulfilled_note)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+                params![
+                    an.id,
+                    validation::round_kg(an.kg),
+                    an.date,
+                    an.note,
+                    an.updated_at,
+                    an.status.db_value(),
+                    an.priority.db_value(),
+                    an.due_date,
+                    an.variety,
+                    an.requested_by,
+                    an.fulfilled_kg.map(validation::round_kg),
+                    an.fulfilled_date,
+                    an.fulfilled_by,
+                    an.fulfilled_at,
+                    an.fulfilled_note
+                ],
             )
             .map_err(|e| format!("Insert synced aramaya_rice_need failed: {}", e))?;
         }
@@ -2269,12 +2412,24 @@ impl StoreDb {
     }
 
     fn map_aramaya_need_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<AramayaRiceNeed> {
+        let status_s: Option<String> = row.get(5)?;
+        let prio_s: Option<String> = row.get(6)?;
         Ok(AramayaRiceNeed {
             id: row.get(0)?,
             kg: row.get(1)?,
             date: row.get(2)?,
             note: row.get(3)?,
             updated_at: row.get(4)?,
+            status: AramayaNeedStatus::from_db(status_s.as_deref().unwrap_or("OPEN")),
+            priority: NoticePriority::from_db(prio_s.as_deref().unwrap_or("NORMAL")),
+            due_date: row.get(7)?,
+            variety: row.get(8)?,
+            requested_by: row.get(9)?,
+            fulfilled_kg: row.get(10)?,
+            fulfilled_date: row.get(11)?,
+            fulfilled_by: row.get(12)?,
+            fulfilled_at: row.get(13)?,
+            fulfilled_note: row.get(14)?,
         })
     }
 
@@ -2905,6 +3060,16 @@ mod tests {
             date: Some("2026-12-02".to_string()),
             note: Some("Monthly alms".to_string()),
             updated_at: 100,
+            status: AramayaNeedStatus::Open,
+            priority: NoticePriority::Urgent,
+            due_date: Some("2026-12-20".to_string()),
+            variety: Some("Samba".to_string()),
+            requested_by: Some("editor@example.com".to_string()),
+            fulfilled_kg: None,
+            fulfilled_date: None,
+            fulfilled_by: None,
+            fulfilled_at: None,
+            fulfilled_note: None,
         };
         let a2 = AramayaRiceNeed {
             id: "ar_2".to_string(),
@@ -2912,6 +3077,16 @@ mod tests {
             date: Some("2026-12-03".to_string()),
             note: Some("Katina".to_string()),
             updated_at: 200,
+            status: AramayaNeedStatus::Open,
+            priority: NoticePriority::Normal,
+            due_date: None,
+            variety: None,
+            requested_by: None,
+            fulfilled_kg: None,
+            fulfilled_date: None,
+            fulfilled_by: None,
+            fulfilled_at: None,
+            fulfilled_note: None,
         };
         db.upsert_aramaya_need(&a1).unwrap();
         db.upsert_aramaya_need(&a2).unwrap();
@@ -2926,25 +3101,55 @@ mod tests {
         assert!((st1.total_needed_kg - 400.0).abs() < 1e-6);
         assert!((st1.total_sent_kg - 250.0).abs() < 1e-6);
         assert!((st1.balance_kg() - (-150.0)).abs() < 1e-6);
+        assert_eq!(st1.pending_count, 2);
+        assert!(st1.has_urgent_open);
+        assert!((st1.store_rice_kg - 550.0).abs() < 1e-6);
 
-        // Ship another 200 kg to Aramaya -> +50 kg surplus!
-        db.add_rice_out(Some("2026-12-08"), Some("Aramaya"), Some(200.0), "", Lang::En).unwrap();
-        let st2 = db.get_aramaya_rice_meter_state().unwrap();
-        assert!((st2.total_sent_kg - 450.0).abs() < 1e-6);
-        assert!((st2.balance_kg() - 50.0).abs() < 1e-6);
+        // Partial delivery of 100 kg on a1
+        let mut a1_partial = a1.clone();
+        a1_partial.fulfilled_kg = Some(100.0);
+        a1_partial.fulfilled_date = Some(formatters::today_iso());
+        a1_partial.fulfilled_note = Some("First batch".to_string());
+        db.upsert_aramaya_need(&a1_partial).unwrap();
+        let st_p = db.get_aramaya_rice_meter_state().unwrap();
+        assert_eq!(st_p.pending_count, 2);
+        assert!((st_p.pending_remaining_kg - 300.0).abs() < 1e-6);
+        assert!((st_p.fulfilled_this_month_kg - 100.0).abs() < 1e-6);
 
-        // Backup v6 roundtrip
+        // Complete a1 -> now fulfilled
+        a1_partial.fulfilled_kg = Some(250.0);
+        a1_partial.status = AramayaNeedStatus::Fulfilled;
+        a1_partial.fulfilled_by = Some("editor@example.com".to_string());
+        a1_partial.fulfilled_at = Some(1700000000000);
+        db.upsert_aramaya_need(&a1_partial).unwrap();
+        let st_f = db.get_aramaya_rice_meter_state().unwrap();
+        assert_eq!(st_f.pending_count, 1);
+        assert_eq!(st_f.fulfilled_count, 1);
+        assert!((st_f.pending_remaining_kg - 150.0).abs() < 1e-6);
+        assert!(!st_f.has_urgent_open);
+
+        // Backup v9 roundtrip & tamper rejection
         let snap = db.export_snapshot().unwrap();
         let encoded = backup::encode_snapshot(&snap);
         let decoded = backup::decode_and_validate(&encoded).unwrap();
         assert!(decoded.includes_aramaya_needs);
         assert_eq!(decoded.aramaya_needs.len(), 2);
+        let dec_a1 = decoded.aramaya_needs.iter().find(|n| n.id == "ar_1").unwrap();
+        assert_eq!(dec_a1.status, AramayaNeedStatus::Fulfilled);
+        assert_eq!(dec_a1.priority, NoticePriority::Urgent);
+        assert_eq!(dec_a1.fulfilled_note.as_deref(), Some("First batch"));
+        assert_eq!(dec_a1.variety.as_deref(), Some("Samba"));
+        assert!((dec_a1.fulfilled_kg.unwrap() - 250.0).abs() < 1e-6);
 
-        // Idempotent cloud replace + delete
+        let tampered = encoded.replace("First batch", "Tampered note");
+        assert!(backup::decode_and_validate(&tampered).is_err());
+
+        // Restore original a1 and test reopen/idempotent cloud replace + delete
+        db.upsert_aramaya_need(&a1).unwrap();
         assert!(!db.replace_aramaya_needs_from_cloud(&[a1, a2]).unwrap());
         db.delete_aramaya_need("ar_2").unwrap();
         let st3 = db.get_aramaya_rice_meter_state().unwrap();
         assert!((st3.total_needed_kg - 250.0).abs() < 1e-6);
-        assert!((st3.balance_kg() - 200.0).abs() < 1e-6);
+        assert!((st3.balance_kg() - 0.0).abs() < 1e-6);
     }
 }

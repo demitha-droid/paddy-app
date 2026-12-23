@@ -38,6 +38,7 @@ pub enum Section {
     History,
     Report,
     MeterReading,
+    RiceNeeds,
     Backup,
     Settings,
 }
@@ -304,6 +305,35 @@ pub struct KwhDisplayReading {
     pub updated_at: i64,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AramayaNeedStatus {
+    Open,
+    Fulfilled,
+}
+
+impl Default for AramayaNeedStatus {
+    fn default() -> Self {
+        Self::Open
+    }
+}
+
+impl AramayaNeedStatus {
+    pub fn db_value(self) -> &'static str {
+        match self {
+            Self::Open => "OPEN",
+            Self::Fulfilled => "FULFILLED",
+        }
+    }
+
+    pub fn from_db(s: &str) -> Self {
+        if s == "FULFILLED" {
+            Self::Fulfilled
+        } else {
+            Self::Open
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AramayaRiceNeed {
     pub id: String,
@@ -311,6 +341,40 @@ pub struct AramayaRiceNeed {
     pub date: Option<String>,
     pub note: Option<String>,
     pub updated_at: i64,
+    #[serde(default)]
+    pub status: AramayaNeedStatus,
+    #[serde(default = "default_notice_priority")]
+    pub priority: NoticePriority,
+    #[serde(default)]
+    pub due_date: Option<String>,
+    #[serde(default)]
+    pub variety: Option<String>,
+    #[serde(default)]
+    pub requested_by: Option<String>,
+    #[serde(default)]
+    pub fulfilled_kg: Option<f64>,
+    #[serde(default)]
+    pub fulfilled_date: Option<String>,
+    #[serde(default)]
+    pub fulfilled_by: Option<String>,
+    #[serde(default)]
+    pub fulfilled_at: Option<i64>,
+    #[serde(default)]
+    pub fulfilled_note: Option<String>,
+}
+
+fn default_notice_priority() -> NoticePriority {
+    NoticePriority::Normal
+}
+
+impl AramayaRiceNeed {
+    pub fn remaining_kg(&self) -> f64 {
+        if self.status == AramayaNeedStatus::Fulfilled {
+            0.0
+        } else {
+            (self.kg - self.fulfilled_kg.unwrap_or(0.0)).max(0.0)
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -318,10 +382,35 @@ pub struct AramayaRiceMeterState {
     pub needs: Vec<AramayaRiceNeed>,
     pub total_needed_kg: f64,
     pub total_sent_kg: f64,
+    pub pending_count: usize,
+    pub pending_remaining_kg: f64,
+    pub fulfilled_count: usize,
+    pub fulfilled_this_month_kg: f64,
+    pub store_rice_kg: f64,
+    pub has_urgent_open: bool,
+    pub overdue_count: usize,
+}
+
+impl Default for AramayaRiceMeterState {
+    fn default() -> Self {
+        Self {
+            needs: Vec::new(),
+            total_needed_kg: 0.0,
+            total_sent_kg: 0.0,
+            pending_count: 0,
+            pending_remaining_kg: 0.0,
+            fulfilled_count: 0,
+            fulfilled_this_month_kg: 0.0,
+            store_rice_kg: 0.0,
+            has_urgent_open: false,
+            overdue_count: 0,
+        }
+    }
 }
 
 impl AramayaRiceMeterState {
     /// Positive = surplus shipped beyond target; negative = still needed.
+    #[allow(dead_code)]
     pub fn balance_kg(&self) -> f64 {
         self.total_sent_kg - self.total_needed_kg
     }

@@ -113,6 +113,18 @@ class StoreDatabaseHelper(context: Context) : SQLiteOpenHelper(
         if (oldVersion < 8) {
             db.execSQL("ALTER TABLE notices ADD COLUMN resolved_note TEXT")
         }
+        if (oldVersion < 9) {
+            db.execSQL("ALTER TABLE aramaya_rice_needs ADD COLUMN status TEXT NOT NULL DEFAULT 'OPEN'")
+            db.execSQL("ALTER TABLE aramaya_rice_needs ADD COLUMN priority TEXT NOT NULL DEFAULT 'NORMAL'")
+            db.execSQL("ALTER TABLE aramaya_rice_needs ADD COLUMN due_date TEXT")
+            db.execSQL("ALTER TABLE aramaya_rice_needs ADD COLUMN variety TEXT")
+            db.execSQL("ALTER TABLE aramaya_rice_needs ADD COLUMN requested_by TEXT")
+            db.execSQL("ALTER TABLE aramaya_rice_needs ADD COLUMN fulfilled_kg REAL")
+            db.execSQL("ALTER TABLE aramaya_rice_needs ADD COLUMN fulfilled_date TEXT")
+            db.execSQL("ALTER TABLE aramaya_rice_needs ADD COLUMN fulfilled_by TEXT")
+            db.execSQL("ALTER TABLE aramaya_rice_needs ADD COLUMN fulfilled_at INTEGER")
+            db.execSQL("ALTER TABLE aramaya_rice_needs ADD COLUMN fulfilled_note TEXT")
+        }
     }
 
     private fun createAramayaNeedsTable(db: SQLiteDatabase) {
@@ -123,7 +135,17 @@ class StoreDatabaseHelper(context: Context) : SQLiteOpenHelper(
                 kg REAL NOT NULL,
                 date TEXT,
                 note TEXT,
-                updated_at INTEGER NOT NULL DEFAULT 0
+                updated_at INTEGER NOT NULL DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'OPEN',
+                priority TEXT NOT NULL DEFAULT 'NORMAL',
+                due_date TEXT,
+                variety TEXT,
+                requested_by TEXT,
+                fulfilled_kg REAL,
+                fulfilled_date TEXT,
+                fulfilled_by TEXT,
+                fulfilled_at INTEGER,
+                fulfilled_note TEXT
             )
             """.trimIndent()
         )
@@ -220,6 +242,6 @@ class StoreDatabaseHelper(context: Context) : SQLiteOpenHelper(
 
     companion object {
         const val DB_NAME = "paddy_store.db"
-        const val DB_VERSION = 8
+        const val DB_VERSION = 9
     }
 }

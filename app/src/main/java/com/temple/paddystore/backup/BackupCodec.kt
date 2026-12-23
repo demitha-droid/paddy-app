@@ -29,7 +29,7 @@ import kotlin.math.abs
  */
 object BackupCodec {
     private const val APP_ID = "PaddyStore"
-    private const val FORMAT_VERSION = 8
+    private const val FORMAT_VERSION = 9
     const val MAX_BACKUP_BYTES = 16 * 1024 * 1024
 
     fun encode(snapshot: BackupSnapshot): String {
@@ -145,6 +145,16 @@ object BackupCodec {
                     put("date", an.date ?: JSONObject.NULL)
                     put("note", an.note ?: JSONObject.NULL)
                     put("updated_at", an.updatedAt)
+                    put("status", an.status.dbValue)
+                    put("priority", an.priority.dbValue)
+                    put("due_date", an.dueDate ?: JSONObject.NULL)
+                    put("variety", an.variety ?: JSONObject.NULL)
+                    put("requested_by", an.requestedBy ?: JSONObject.NULL)
+                    put("fulfilled_kg", an.fulfilledKg?.let { Validation.roundKg(it) } ?: JSONObject.NULL)
+                    put("fulfilled_date", an.fulfilledDate ?: JSONObject.NULL)
+                    put("fulfilled_by", an.fulfilledBy ?: JSONObject.NULL)
+                    put("fulfilled_at", an.fulfilledAt ?: JSONObject.NULL)
+                    put("fulfilled_note", an.fulfilledNote ?: JSONObject.NULL)
                 }
             )
         }
@@ -171,7 +181,7 @@ object BackupCodec {
             return OpResult.Error("Invalid backup file: not a Paddy Store backup.")
         }
         val version = root.optInt("version", -1)
-        if (version != 1 && version != 2 && version != 3 && version != 4 && version != 5 && version != 6 && version != 7 && version != FORMAT_VERSION) {
+        if (version != 1 && version != 2 && version != 3 && version != 4 && version != 5 && version != 6 && version != 7 && version != 8 && version != FORMAT_VERSION) {
             return OpResult.Error("Unsupported backup version ($version).")
         }
 
@@ -367,13 +377,44 @@ object BackupCodec {
                     return OpResult.Error("Aramaya rice need note too long at row $i.")
                 }
                 val updatedAt = optStrictLong(obj, "updated_at") ?: 0L
+                val status = if (version >= 9) com.temple.paddystore.model.AramayaNeedStatus.fromDb(optNullableString(obj, "status")) else com.temple.paddystore.model.AramayaNeedStatus.OPEN
+                val priority = if (version >= 9) NoticePriority.fromDb(optNullableString(obj, "priority")) else NoticePriority.NORMAL
+                val dueDate = if (version >= 9) optNullableString(obj, "due_date")?.also {
+                    if (!Validation.isValidIsoDate(it)) return OpResult.Error("Invalid Aramaya rice need due_date at row $i.")
+                } else null
+                val variety = if (version >= 9) optNullableString(obj, "variety") else null
+                val requestedBy = if (version >= 9) optNullableString(obj, "requested_by") else null
+                val fulfilledKg = if (version >= 9) optFiniteDouble(obj, "fulfilled_kg")?.let {
+                    if (it < 0.0 || it > Validation.MAX_KG) return OpResult.Error("Invalid Aramaya fulfilled_kg at row $i.")
+                    Validation.roundKg(it)
+                } else null
+                val fulfilledDate = if (version >= 9) optNullableString(obj, "fulfilled_date")?.also {
+                    if (!Validation.isValidIsoDate(it)) return OpResult.Error("Invalid Aramaya fulfilled_date at row $i.")
+                } else null
+                val fulfilledBy = if (version >= 9) optNullableString(obj, "fulfilled_by") else null
+                val fulfilledAt = if (version >= 9 && obj.has("fulfilled_at") && !obj.isNull("fulfilled_at")) {
+                    optStrictLong(obj, "fulfilled_at")
+                } else null
+                val fulfilledNote = if (version >= 9) optNullableString(obj, "fulfilled_note")?.also {
+                    if (it.length > 500) return OpResult.Error("Aramaya fulfilled_note too long at row $i.")
+                } else null
                 aramayaList.add(
                     AramayaRiceNeed(
                         id = id,
                         kg = Validation.roundKg(kg),
                         date = date,
                         note = note,
-                        updatedAt = updatedAt
+                        updatedAt = updatedAt,
+                        status = status,
+                        priority = priority,
+                        dueDate = dueDate,
+                        variety = variety,
+                        requestedBy = requestedBy,
+                        fulfilledKg = fulfilledKg,
+                        fulfilledDate = fulfilledDate,
+                        fulfilledBy = fulfilledBy,
+                        fulfilledAt = fulfilledAt,
+                        fulfilledNote = fulfilledNote
                     )
                 )
             }
@@ -803,7 +844,19 @@ object BackupCodec {
                     .append(escapeField(an.date)).append('|')
                     .append(escapeField(an.note)).append('|')
                     .append(an.updatedAt)
-                    .append('\n')
+                if (version >= 9) {
+                    sb.append('|').append(an.status.dbValue)
+                        .append('|').append(an.priority.dbValue)
+                        .append('|').append(escapeField(an.dueDate))
+                        .append('|').append(escapeField(an.variety))
+                        .append('|').append(escapeField(an.requestedBy))
+                        .append('|').append(an.fulfilledKg?.let { Validation.roundKg(it).toString() } ?: "~")
+                        .append('|').append(escapeField(an.fulfilledDate))
+                        .append('|').append(escapeField(an.fulfilledBy))
+                        .append('|').append(an.fulfilledAt?.toString() ?: "~")
+                        .append('|').append(escapeField(an.fulfilledNote))
+                }
+                sb.append('\n')
             }
         }
 

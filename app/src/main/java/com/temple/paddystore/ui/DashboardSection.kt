@@ -278,11 +278,10 @@ class DashboardSection(
         val badgePadH = (8f * d).toInt()
         val badgePadV = (2f * d).toInt()
 
-        val needed = state.totalNeededKg
-        val sent = state.totalSentKg
-        val bal = state.balanceKg
-        val sentFmt = Formatters.formatWeightWithUnit(sent, unit, context)
-        val neededFmt = Formatters.formatWeightWithUnit(needed, unit, context)
+        val green = ThemeHelper.resolveColor(context, R.attr.psDeltaPositive)
+        val crimson = ThemeHelper.resolveColor(context, R.attr.psAccentCrimson)
+        val orange = ThemeHelper.resolveColor(context, R.attr.psAccentOrange)
+        val blue = ThemeHelper.resolveColor(context, R.attr.psAccentBlue)
 
         fun setCardBg(bgRes: Int) {
             aramayaCard.setBackgroundResource(bgRes)
@@ -300,9 +299,20 @@ class DashboardSection(
             aramayaBadge.setPadding(badgePadH, badgePadV, badgePadH, badgePadV)
         }
 
-        when {
-            needed <= 0.0 && sent <= 0.0 -> {
-                setCardBg(R.drawable.bg_card)
+        if (state.pendingCount == 0) {
+            setCardBg(R.drawable.bg_card)
+            if (state.fulfilledCount > 0) {
+                aramayaTitle.setTextColor(green)
+                aramayaProgress.progress = 1000
+                tintSpecificProgressBar(aramayaProgress, green)
+                setBadge(
+                    context.getString(R.string.aramaya_goal_met_short),
+                    (green and 0x00FFFFFF) or 0x26000000,
+                    green
+                )
+                aramayaStatus.text = context.getString(R.string.rn_home_all_fulfilled)
+                aramayaStatus.setTextColor(green)
+            } else {
                 aramayaTitle.setTextColor(ThemeHelper.resolveColor(context, R.attr.psTextPrimary))
                 aramayaProgress.progress = 0
                 tintSpecificProgressBar(aramayaProgress, ThemeHelper.resolveColor(context, R.attr.psAccentGold))
@@ -310,68 +320,54 @@ class DashboardSection(
                 aramayaStatus.text = context.getString(R.string.aramaya_no_target)
                 aramayaStatus.setTextColor(ThemeHelper.resolveColor(context, R.attr.psTextSecondary))
             }
-            needed <= 0.0 && sent > 0.0 -> {
-                setCardBg(R.drawable.bg_card)
-                aramayaTitle.setTextColor(AramayaMeterUi.COLOR_GREEN)
-                aramayaProgress.progress = 1000
-                tintSpecificProgressBar(aramayaProgress, AramayaMeterUi.COLOR_GREEN)
-                setBadge(
-                    context.getString(R.string.aramaya_badge_surplus_fmt, sentFmt),
-                    (AramayaMeterUi.COLOR_GREEN and 0x00FFFFFF) or 0x26000000,
-                    AramayaMeterUi.COLOR_GREEN
-                )
-                aramayaStatus.text = context.getString(R.string.aramaya_surplus_notarget_fmt, sentFmt)
-                aramayaStatus.setTextColor(AramayaMeterUi.COLOR_GREEN)
-            }
-            bal > Validation.EPSILON -> {
-                val surplusFmt = Formatters.formatWeightWithUnit(bal, unit, context)
-                setCardBg(R.drawable.bg_card)
-                aramayaTitle.setTextColor(AramayaMeterUi.COLOR_GREEN)
-                aramayaProgress.progress = 1000
-                tintSpecificProgressBar(aramayaProgress, AramayaMeterUi.COLOR_GREEN)
-                setBadge(
-                    context.getString(R.string.aramaya_badge_surplus_fmt, surplusFmt),
-                    (AramayaMeterUi.COLOR_GREEN and 0x00FFFFFF) or 0x26000000,
-                    AramayaMeterUi.COLOR_GREEN
-                )
-                aramayaStatus.text = context.getString(R.string.aramaya_status_surplus_fmt, surplusFmt, sentFmt, neededFmt)
-                aramayaStatus.setTextColor(AramayaMeterUi.COLOR_GREEN)
-            }
-            bal < -Validation.EPSILON -> {
-                val remFmt = Formatters.formatWeightWithUnit(-bal, unit, context)
-                val pct = ((sent / needed) * 100.0).roundToInt().coerceIn(0, 100)
-                val ratio = ((sent / needed) * 1000.0).roundToInt().coerceIn(0, 1000)
-                val barColor = if (pct < 25) {
-                    ThemeHelper.resolveColor(context, R.attr.psAccentOrange)
-                } else {
-                    ThemeHelper.resolveColor(context, R.attr.psAccentBlue)
-                }
-                setCardBg(if (pct < 25) R.drawable.bg_card_broken else R.drawable.bg_card_rice)
-                aramayaTitle.setTextColor(barColor)
-                aramayaProgress.progress = ratio
-                tintSpecificProgressBar(aramayaProgress, barColor)
-                setBadge(
-                    context.getString(R.string.aramaya_badge_left_fmt, remFmt),
-                    (barColor and 0x00FFFFFF) or 0x24000000,
-                    barColor
-                )
-                aramayaStatus.text = context.getString(R.string.aramaya_status_needed_fmt, remFmt, sentFmt, neededFmt, pct.toString())
-                aramayaStatus.setTextColor(ThemeHelper.resolveColor(context, R.attr.psTextSecondary))
-            }
-            else -> {
-                setCardBg(R.drawable.bg_card)
-                aramayaTitle.setTextColor(AramayaMeterUi.COLOR_GREEN)
-                aramayaProgress.progress = 1000
-                tintSpecificProgressBar(aramayaProgress, AramayaMeterUi.COLOR_GREEN)
-                setBadge(
-                    context.getString(R.string.aramaya_goal_met_short),
-                    (AramayaMeterUi.COLOR_GREEN and 0x00FFFFFF) or 0x26000000,
-                    AramayaMeterUi.COLOR_GREEN
-                )
-                aramayaStatus.text = context.getString(R.string.aramaya_status_met_fmt, sentFmt, neededFmt)
-                aramayaStatus.setTextColor(AramayaMeterUi.COLOR_GREEN)
-            }
+            return
         }
+
+        val remFmt = Formatters.formatWeightWithUnit(state.pendingRemainingKg, unit, context)
+        val totalOpenKg = state.needs.filter { it.status == com.temple.paddystore.model.AramayaNeedStatus.OPEN }.sumOf { it.kg }
+        val ratio = if (totalOpenKg > 0.0) {
+            (((totalOpenKg - state.pendingRemainingKg) / totalOpenKg) * 1000.0).roundToInt().coerceIn(0, 1000)
+        } else 0
+        val shortStore = state.storeRiceKg + Validation.EPSILON < state.pendingRemainingKg
+
+        val accent = when {
+            state.hasUrgentOpen || state.overdueCount > 0 -> crimson
+            shortStore -> orange
+            else -> blue
+        }
+        setCardBg(
+            when {
+                state.hasUrgentOpen || state.overdueCount > 0 -> R.drawable.bg_card_milling
+                shortStore -> R.drawable.bg_card_broken
+                else -> R.drawable.bg_card_rice
+            }
+        )
+        aramayaTitle.setTextColor(accent)
+        aramayaProgress.progress = ratio
+        tintSpecificProgressBar(aramayaProgress, accent)
+        val badgeLabel = if (state.hasUrgentOpen) {
+            context.getString(R.string.notices_priority_urgent)
+        } else {
+            context.getString(R.string.rn_home_pending_short_fmt, state.pendingCount, remFmt)
+        }
+        setBadge(
+            badgeLabel,
+            if (state.hasUrgentOpen) crimson else (accent and 0x00FFFFFF) or 0x24000000,
+            if (state.hasUrgentOpen) 0xFFFFFFFF.toInt() else accent
+        )
+        val baseStatus = context.getString(R.string.rn_home_pending_fmt, state.pendingCount, remFmt)
+        val statusText = if (state.overdueCount > 0) {
+            baseStatus + context.getString(R.string.rn_home_overdue_suffix, state.overdueCount)
+        } else if (shortStore) {
+            baseStatus + " · " + context.getString(
+                R.string.rn_short_by_fmt,
+                Formatters.formatWeightWithUnit(Validation.roundKg(state.pendingRemainingKg - state.storeRiceKg), unit, context)
+            )
+        } else {
+            baseStatus
+        }
+        aramayaStatus.text = statusText
+        aramayaStatus.setTextColor(if (state.hasUrgentOpen || state.overdueCount > 0) crimson else ThemeHelper.resolveColor(context, R.attr.psTextSecondary))
     }
 
     @Suppress("DEPRECATION")

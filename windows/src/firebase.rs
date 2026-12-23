@@ -11,8 +11,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 use crate::models::{
-    AramayaRiceNeed, BackupSnapshot, Commodity, LedgerEntry, LedgerKind, MeterReading,
-    MillingRecord, NoticePriority, NoticeStatus, StockBalances, StoreNotice,
+    AramayaNeedStatus, AramayaRiceNeed, BackupSnapshot, Commodity, LedgerEntry, LedgerKind,
+    MeterReading, MillingRecord, NoticePriority, NoticeStatus, StockBalances, StoreNotice,
 };
 use crate::validation;
 use crate::winhttp;
@@ -895,6 +895,23 @@ fn parse_fs_aramaya_need(doc: &Value) -> Option<AramayaRiceNeed> {
         date: read_fs_str(fields, "date").filter(|d| crate::validation::is_valid_iso_date(d)),
         note: read_fs_str(fields, "note"),
         updated_at: read_fs_int(fields, "updatedAt").unwrap_or(0),
+        status: AramayaNeedStatus::from_db(
+            read_fs_str(fields, "status").as_deref().unwrap_or("OPEN"),
+        ),
+        priority: NoticePriority::from_db(
+            read_fs_str(fields, "priority").as_deref().unwrap_or("NORMAL"),
+        ),
+        due_date: read_fs_str(fields, "dueDate").filter(|d| crate::validation::is_valid_iso_date(d)),
+        variety: read_fs_str(fields, "variety"),
+        requested_by: read_fs_str(fields, "requestedBy"),
+        fulfilled_kg: read_fs_opt_double(fields, "fulfilledKg")
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .map(crate::validation::round_kg),
+        fulfilled_date: read_fs_str(fields, "fulfilledDate")
+            .filter(|d| crate::validation::is_valid_iso_date(d)),
+        fulfilled_by: read_fs_str(fields, "fulfilledBy"),
+        fulfilled_at: read_fs_int(fields, "fulfilledAt"),
+        fulfilled_note: read_fs_str(fields, "fulfilledNote"),
     })
 }
 
@@ -921,6 +938,19 @@ fn push_aramaya_need_commit(
         f.insert("date".into(), fs_opt_str(an.date.as_deref()));
         f.insert("note".into(), fs_opt_str(an.note.as_deref()));
         f.insert("updatedAt".into(), fs_int(an.updated_at));
+        f.insert("status".into(), fs_str(an.status.db_value()));
+        f.insert("priority".into(), fs_str(an.priority.db_value()));
+        f.insert("dueDate".into(), fs_opt_str(an.due_date.as_deref()));
+        f.insert("variety".into(), fs_opt_str(an.variety.as_deref()));
+        f.insert("requestedBy".into(), fs_opt_str(an.requested_by.as_deref()));
+        f.insert(
+            "fulfilledKg".into(),
+            fs_opt_double(an.fulfilled_kg.map(crate::validation::round_kg)),
+        );
+        f.insert("fulfilledDate".into(), fs_opt_str(an.fulfilled_date.as_deref()));
+        f.insert("fulfilledBy".into(), fs_opt_str(an.fulfilled_by.as_deref()));
+        f.insert("fulfilledAt".into(), fs_opt_int(an.fulfilled_at));
+        f.insert("fulfilledNote".into(), fs_opt_str(an.fulfilled_note.as_deref()));
         writes.push(json!({
             "update": {
                 "name": format!("{}/aramaya_needs/{}", db_prefix, an.id),

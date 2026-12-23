@@ -260,22 +260,52 @@ data class KwhDisplayReading(
     val updatedAt: Long = 0L
 )
 
+enum class AramayaNeedStatus(val dbValue: String) {
+    OPEN("OPEN"),
+    FULFILLED("FULFILLED");
+
+    companion object {
+        fun fromDb(value: String?): AramayaNeedStatus =
+            if (value == FULFILLED.dbValue) FULFILLED else OPEN
+    }
+}
+
 /**
- * One rice-needed target entry for the Aramaya Rice Meter.
- * Total needed = SUM(kg); total sent is computed directly from `RICE_OUT` ledger rows tagged Aramaya.
+ * One rice-needed request entry for the Aramaya Rice Needs Dashboard.
  */
 data class AramayaRiceNeed(
     val id: String,
     val kg: Double,
     val date: String? = null,
     val note: String? = null,
-    val updatedAt: Long = 0L
-)
+    val updatedAt: Long = 0L,
+    val status: AramayaNeedStatus = AramayaNeedStatus.OPEN,
+    val priority: NoticePriority = NoticePriority.NORMAL,
+    val dueDate: String? = null,
+    val variety: String? = null,
+    val requestedBy: String? = null,
+    val fulfilledKg: Double? = null,
+    val fulfilledDate: String? = null,
+    val fulfilledBy: String? = null,
+    val fulfilledAt: Long? = null,
+    val fulfilledNote: String? = null
+) {
+    val remainingKg: Double
+        get() = if (status == AramayaNeedStatus.FULFILLED) 0.0
+        else (kg - (fulfilledKg ?: 0.0)).coerceAtLeast(0.0)
+}
 
 data class AramayaRiceMeterState(
     val needs: List<AramayaRiceNeed>,
     val totalNeededKg: Double,
-    val totalSentKg: Double
+    val totalSentKg: Double,
+    val pendingCount: Int = 0,
+    val pendingRemainingKg: Double = 0.0,
+    val fulfilledCount: Int = 0,
+    val fulfilledThisMonthKg: Double = 0.0,
+    val storeRiceKg: Double = 0.0,
+    val hasUrgentOpen: Boolean = false,
+    val overdueCount: Int = 0
 ) {
     /** Positive = surplus shipped beyond target; negative = still needed. */
     val balanceKg: Double get() = totalSentKg - totalNeededKg

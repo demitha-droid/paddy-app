@@ -402,7 +402,17 @@ class FirebaseSyncManager(
             "kg" to Validation.roundKg(need.kg),
             "date" to need.date,
             "note" to need.note,
-            "updatedAt" to need.updatedAt
+            "updatedAt" to need.updatedAt,
+            "status" to need.status.dbValue,
+            "priority" to need.priority.dbValue,
+            "dueDate" to need.dueDate,
+            "variety" to need.variety,
+            "requestedBy" to need.requestedBy,
+            "fulfilledKg" to need.fulfilledKg?.let { Validation.roundKg(it) },
+            "fulfilledDate" to need.fulfilledDate,
+            "fulfilledBy" to need.fulfilledBy,
+            "fulfilledAt" to need.fulfilledAt,
+            "fulfilledNote" to need.fulfilledNote
         )
         batch.set(mainDoc.collection("aramaya_needs").document(need.id), data)
         batch.set(
@@ -892,7 +902,17 @@ class FirebaseSyncManager(
                     kg = kg,
                     date = doc.getString("date")?.takeIf { Validation.isValidIsoDate(it) },
                     note = doc.getString("note")?.takeIf { it.isNotBlank() },
-                    updatedAt = doc.getLong("updatedAt") ?: 0L
+                    updatedAt = doc.getLong("updatedAt") ?: 0L,
+                    status = com.temple.paddystore.model.AramayaNeedStatus.fromDb(doc.getString("status")),
+                    priority = NoticePriority.fromDb(doc.getString("priority")),
+                    dueDate = doc.getString("dueDate")?.takeIf { Validation.isValidIsoDate(it) },
+                    variety = doc.getString("variety")?.takeIf { it.isNotBlank() },
+                    requestedBy = doc.getString("requestedBy")?.takeIf { it.isNotBlank() },
+                    fulfilledKg = doc.getDouble("fulfilledKg")?.takeIf { it.isFinite() && it >= 0.0 }?.let { Validation.roundKg(it) },
+                    fulfilledDate = doc.getString("fulfilledDate")?.takeIf { Validation.isValidIsoDate(it) },
+                    fulfilledBy = doc.getString("fulfilledBy")?.takeIf { it.isNotBlank() },
+                    fulfilledAt = doc.getLong("fulfilledAt"),
+                    fulfilledNote = doc.getString("fulfilledNote")?.takeIf { it.isNotBlank() }
                 )
             )
         }

@@ -1,18 +1,56 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="28dp"
-    android:height="20dp"
+    android:height="24dp"
     android:viewportWidth="28"
-    android:viewportHeight="20">
+    android:viewportHeight="24">
+    <!-- Upright golden stem -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M14,21L14,5"
+        android:strokeColor="#C88A1E"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.9" />
+    <!-- Lower left grain (Shadvarna Blue) -->
+    <group
+        android:pivotX="10.5"
+        android:pivotY="15.5"
+        android:rotation="-38">
+        <path
+            android:fillAlpha="0.88"
+            android:fillColor="#2C4C9B"
+            android:pathData="M10.5,12.1C11.7,12.1 12.6,13.6 12.6,15.5C12.6,17.4 11.7,18.9 10.5,18.9C9.3,18.9 8.4,17.4 8.4,15.5C8.4,13.6 9.3,12.1 10.5,12.1Z" />
+    </group>
+    <!-- Lower right grain (Shadvarna Crimson) -->
+    <group
+        android:pivotX="17.5"
+        android:pivotY="15.5"
+        android:rotation="38">
+        <path
+            android:fillAlpha="0.88"
+            android:fillColor="#B83B2B"
+            android:pathData="M17.5,12.1C18.7,12.1 19.6,13.6 19.6,15.5C19.6,17.4 18.7,18.9 17.5,18.9C16.3,18.9 15.4,17.4 15.4,15.5C15.4,13.6 16.3,12.1 17.5,12.1Z" />
+    </group>
+    <!-- Upper left grain (Gold) -->
+    <group
+        android:pivotX="10.8"
+        android:pivotY="10.5"
+        android:rotation="-35">
+        <path
+            android:fillColor="#C88A1E"
+            android:pathData="M10.8,7.3C11.9,7.3 12.7,8.7 12.7,10.5C12.7,12.3 11.9,13.7 10.8,13.7C9.7,13.7 8.9,12.3 8.9,10.5C8.9,8.7 9.7,7.3 10.8,7.3Z" />
+    </group>
+    <!-- Upper right grain (Gold) -->
+    <group
+        android:pivotX="17.2"
+        android:pivotY="10.5"
+        android:rotation="35">
+        <path
+            android:fillColor="#C88A1E"
+            android:pathData="M17.2,7.3C18.3,7.3 19.1,8.7 19.1,10.5C19.1,12.3 18.3,13.7 17.2,13.7C16.1,13.7 15.3,12.3 15.3,10.5C15.3,8.7 16.1,7.3 17.2,7.3Z" />
+    </group>
+    <!-- Top grain (Gold) -->
     <path
         android:fillColor="#C88A1E"
-        android:pathData="M14,2C18,8 18,14 14,18C10,14 10,8 14,2Z" />
-    <path
-        android:fillAlpha="0.78"
-        android:fillColor="#2C4C9B"
-        android:pathData="M4,10C9,10 12,13 13,18C8,17 5,14 4,10Z" />
-    <path
-        android:fillAlpha="0.78"
-        android:fillColor="#B83B2B"
-        android:pathData="M24,10C19,10 16,13 15,18C20,17 23,14 24,10Z" />
+        android:pathData="M14,2.4C15.1,2.4 15.9,3.7 15.9,5.3C15.9,6.9 15.1,8.2 14,8.2C12.9,8.2 12.1,6.9 12.1,5.3C12.1,3.7 12.9,2.4 14,2.4Z" />
 </vector>

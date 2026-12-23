@@ -31,6 +31,11 @@ const EXACT_PAIRS: &[(&str, &str)] = &[
     ("Sent to Kitchen", "මුළුතැන්ගෙයට යැව්වා"),
     ("Spoiled / damaged", "නරක් වූ / හානි"),
     ("Given away", "ලබා දුන්නා"),
+    ("Monthly alms", "මාසික දානය"),
+    ("Katina", "කඨින පින්කම"),
+    ("Poya day", "පෝය දිනය"),
+    ("Special dana", "විශේෂ දානය"),
+    ("Dakkhineyyo", "දක්ඛිණෙය්‍යෝ"),
 ];
 
 enum FetchJob {

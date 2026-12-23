@@ -12,6 +12,7 @@ import com.temple.paddystore.model.LedgerKind
 import com.temple.paddystore.model.MillingDetail
 import com.temple.paddystore.model.MillingRecord
 import com.temple.paddystore.model.NoticePriority
+import com.temple.paddystore.model.AramayaNeedStatus
 import com.temple.paddystore.model.AramayaRiceMeterState
 import com.temple.paddystore.model.AramayaRiceNeed
 import com.temple.paddystore.model.KwhDisplayReading
@@ -2045,7 +2046,17 @@ class StoreRepository(
         val db = dbHelper.readableDatabase
         val out = ArrayList<AramayaRiceNeed>()
         db.rawQuery(
-            "SELECT $ARAMAYA_NEED_COLUMNS FROM aramaya_rice_needs ORDER BY COALESCE(date, '') DESC, updated_at DESC, id ASC",
+            """
+            SELECT $ARAMAYA_NEED_COLUMNS
+            FROM aramaya_rice_needs
+            ORDER BY
+                CASE status WHEN 'OPEN' THEN 0 ELSE 1 END,
+                CASE priority WHEN 'URGENT' THEN 0 ELSE 1 END,
+                CASE WHEN status = 'OPEN' THEN COALESCE(due_date, date, '9999-12-31') ELSE '' END ASC,
+                COALESCE(fulfilled_date, date, '') DESC,
+                updated_at DESC,
+                id ASC
+            """.trimIndent(),
             null
         ).use { c ->
             while (c.moveToNext()) out.add(readAramayaNeedCursor(c))
@@ -2074,10 +2085,49 @@ class StoreRepository(
         val needs = getAramayaRiceNeeds()
         val totalNeeded = Validation.roundKg(needs.sumOf { it.kg })
         val totalSent = getAramayaRiceSentKg()
+        val todayIso = Formatters.todayIso()
+        val monthPrefix = todayIso.take(7)
+
+        var pendingCount = 0
+        var pendingRemainingKg = 0.0
+        var fulfilledCount = 0
+        var fulfilledThisMonthKg = 0.0
+        var hasUrgentOpen = false
+        var overdueCount = 0
+
+        for (n in needs) {
+            if (n.status == AramayaNeedStatus.FULFILLED) {
+                fulfilledCount++
+                val periodDate = n.fulfilledDate ?: n.date
+                if (periodDate != null && periodDate.startsWith(monthPrefix)) {
+                    fulfilledThisMonthKg += n.fulfilledKg ?: n.kg
+                }
+            } else {
+                pendingCount++
+                pendingRemainingKg += n.remainingKg
+                if (n.priority == NoticePriority.URGENT) hasUrgentOpen = true
+                if (!n.dueDate.isNullOrBlank() && n.dueDate < todayIso) overdueCount++
+                val partial = n.fulfilledKg ?: 0.0
+                if (partial > 0.0) {
+                    val periodDate = n.fulfilledDate ?: n.date
+                    if (periodDate != null && periodDate.startsWith(monthPrefix)) {
+                        fulfilledThisMonthKg += partial
+                    }
+                }
+            }
+        }
+        val storeRiceKg = queryBalances(dbHelper.readableDatabase).riceKg
         return AramayaRiceMeterState(
             needs = needs,
             totalNeededKg = totalNeeded,
-            totalSentKg = totalSent
+            totalSentKg = totalSent,
+            pendingCount = pendingCount,
+            pendingRemainingKg = Validation.roundKg(pendingRemainingKg),
+            fulfilledCount = fulfilledCount,
+            fulfilledThisMonthKg = Validation.roundKg(fulfilledThisMonthKg),
+            storeRiceKg = Validation.roundKg(storeRiceKg),
+            hasUrgentOpen = hasUrgentOpen,
+            overdueCount = overdueCount
         )
     }
 
@@ -2123,6 +2173,16 @@ class StoreRepository(
         putNullableString(this, "date", an.date)
         putNullableString(this, "note", an.note)
         put("updated_at", an.updatedAt)
+        put("status", an.status.dbValue)
+        put("priority", an.priority.dbValue)
+        putNullableString(this, "due_date", an.dueDate)
+        putNullableString(this, "variety", an.variety)
+        putNullableString(this, "requested_by", an.requestedBy)
+        putNullableDouble(this, "fulfilled_kg", an.fulfilledKg?.let { Validation.roundKg(it) })
+        putNullableString(this, "fulfilled_date", an.fulfilledDate)
+        putNullableString(this, "fulfilled_by", an.fulfilledBy)
+        putNullableLong(this, "fulfilled_at", an.fulfilledAt)
+        putNullableString(this, "fulfilled_note", an.fulfilledNote)
     }
 
     private fun readAramayaNeedCursor(c: Cursor): AramayaRiceNeed = AramayaRiceNeed(
@@ -2130,7 +2190,17 @@ class StoreRepository(
         kg = Validation.roundKg(c.getDouble(1)),
         date = if (c.isNull(2)) null else c.getString(2),
         note = if (c.isNull(3)) null else c.getString(3),
-        updatedAt = c.getLong(4)
+        updatedAt = c.getLong(4),
+        status = AramayaNeedStatus.fromDb(if (c.isNull(5)) null else c.getString(5)),
+        priority = NoticePriority.fromDb(if (c.isNull(6)) null else c.getString(6)),
+        dueDate = if (c.isNull(7)) null else c.getString(7),
+        variety = if (c.isNull(8)) null else c.getString(8),
+        requestedBy = if (c.isNull(9)) null else c.getString(9),
+        fulfilledKg = if (c.isNull(10)) null else Validation.roundKg(c.getDouble(10)),
+        fulfilledDate = if (c.isNull(11)) null else c.getString(11),
+        fulfilledBy = if (c.isNull(12)) null else c.getString(12),
+        fulfilledAt = if (c.isNull(13)) null else c.getLong(13),
+        fulfilledNote = if (c.isNull(14)) null else c.getString(14)
     )
 
     fun clearAllData(): OpResult<Unit> {
@@ -2303,6 +2373,6 @@ class StoreRepository(
         private const val METER_READING_COLUMNS =
             "id, start_date, end_date, meter_start, meter_end, kwh, rice_kg, note, updated_at"
         private const val ARAMAYA_NEED_COLUMNS =
-            "id, kg, date, note, updated_at"
+            "id, kg, date, note, updated_at, status, priority, due_date, variety, requested_by, fulfilled_kg, fulfilled_date, fulfilled_by, fulfilled_at, fulfilled_note"
     }
 }

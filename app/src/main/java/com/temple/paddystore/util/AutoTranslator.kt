@@ -49,7 +49,12 @@ object AutoTranslator {
         "Sent to Aramaya" to "ආරාමයට යැව්වා",
         "Sent to Kitchen" to "මුළුතැන්ගෙයට යැව්වා",
         "Spoiled / damaged" to "නරක් වූ / හානි",
-        "Given away" to "ලබා දුන්නා"
+        "Given away" to "ලබා දුන්නා",
+        "Monthly alms" to "මාසික දානය",
+        "Katina" to "කඨින පින්කම",
+        "Poya day" to "පෝය දිනය",
+        "Special dana" to "විශේෂ දානය",
+        "Dakkhineyyo" to "දක්ඛිණෙය්‍යෝ"
     )
 
     private val enByKey: Map<String, String> = buildMap {
