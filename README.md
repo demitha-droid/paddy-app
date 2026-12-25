@@ -1,15 +1,17 @@
 # Paddy Store (`v1.16`)
 
-A bilingual (English / සිංහල) temple paddy and rice store stock-keeping ledger for **Android** (Kotlin + SQLite) and **Windows** (100% native Rust `eframe`/`egui` + bundled SQLite) with instant **View-Only Mode**, **Cloud Firestore** live sync, offline persistence, and **Editor Login** for authorized devices.
+A bilingual (English / සිංහල) temple paddy and rice store stock-keeping ledger for **Android** (Kotlin + SQLite), **Windows (Rust)** (native `eframe`/`egui` + bundled SQLite), and **Windows (C++20)** (native Win32 + Direct2D + DirectWrite + bundled SQLite3) with instant **View-Only Mode**, **Cloud Firestore** live sync, offline persistence, and **Editor Login** for authorized devices.
 
 ## Downloads (`v1.16`)
 
 | Platform | Download | Details |
 | --- | --- | --- |
-| **Android App** | **[Download PaddyStore-signed.apk](https://github.com/demitha-droid/paddy-app/raw/main/release/PaddyStore-signed.apk)** | Android 8.0+ (Min SDK 26 / Target SDK 34) · Signed APK · `2.42 MB` (`2,539,148 bytes`) |
-| **Windows Installer** | **[Download PaddyStore-Setup.exe](https://github.com/demitha-droid/paddy-app/raw/main/release/PaddyStore-Setup.exe)** | Windows 10/11 64-bit · Standalone Rust installer & uninstaller · `6.91 MB` (`7,242,752 bytes`) |
+| **Android App** | **[Download PaddyStore-signed.apk](https://github.com/demitha-droid/paddy-app/raw/main/release/PaddyStore-signed.apk)** | Android 8.0+ (Min SDK 26 / Target SDK 34) · Signed APK · `2.42 MB` (`2,539,070 bytes`) |
+| **Windows Installer (Rust)** | **[Download PaddyStore-Setup.exe](https://github.com/demitha-droid/paddy-app/raw/main/release/PaddyStore-Setup.exe)** | Windows 10/11 64-bit · Standalone Rust installer & uninstaller · `6.91 MB` (`7,243,264 bytes`) |
+| **Windows App (C++20)** | **[Download PaddyStoreCpp.exe](https://github.com/demitha-droid/paddy-app/raw/main/release/PaddyStoreCpp.exe)** | Windows 10/11 64-bit · Standalone C++20 / Direct2D app · `6.77 MB` (`7,103,208 bytes`) |
+| **Windows Setup (C++20)** | **[Download PaddyStoreCppSetup.exe](https://github.com/demitha-droid/paddy-app/raw/main/release/PaddyStoreCppSetup.exe)** | Windows 10/11 64-bit · Installs `PaddyStoreCpp.exe` (keep both in same folder) · `3.57 MB` (`3,748,012 bytes`) |
 
-> **Note:** Both builds open straight into the live dashboard in **View-Only Mode** with no registration or login required. Authorized editors can unlock adding, editing, milling, and deleting via **Editor Login** (verified against `editors/{uid}` in Cloud Firestore).
+> **Note:** Both Windows versions (Rust and C++) run side-by-side with separate local data folders (`%LOCALAPPDATA%\PaddyStore\` vs `%LOCALAPPDATA%\PaddyStoreCpp\`). All builds open straight into the live dashboard in **View-Only Mode** with no registration or login required. Authorized editors can unlock adding, editing, milling, and deleting via **Login** (verified against `editors/{uid}` in Cloud Firestore).
 
 - **Live Sync & Offline Support**: Uses shared config ([`firebase-config.example.json`](firebase-config.example.json) -> local gitignored `firebase-config.json`) and [`firestore.rules`](firestore.rules) with Firestore offline cache + SQLite storage.
 - **Themes**: Switch between **Warm Ceremonial (Default)**, **Light**, and **True AMOLED (`#000000`)**.
@@ -150,5 +152,12 @@ Indexes are created on `ledger(date)`, `ledger(commodity)`, `ledger(milling_id)`
   cargo build --release --offline --target-dir ..\target
   ```
   Pre-built Windows standalone installer: `release/PaddyStore-Setup.exe`.
+- **Windows C++20 App & Setup Utility (`windows-cpp/`):**
+  ```powershell
+  cmake -S windows-cpp -B windows-cpp/build -G Ninja -DCMAKE_BUILD_TYPE=Release
+  cmake --build windows-cpp/build
+  ctest --test-dir windows-cpp/build --output-on-failure
+  ```
+  Pre-built C++20 binaries: `release/PaddyStoreCpp.exe` and `release/PaddyStoreCppSetup.exe` (uses `firebase-config.json` embedded at build time via `build/generated/`, falling back to `firebase-config.example.json` or a side-by-side `firebase-config.json` beside the `.exe`).
 - **Firebase Configuration**:
   Copy `firebase-config.example.json` to `firebase-config.json` (gitignored) and populate your Firebase project credentials before building releases.

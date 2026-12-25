@@ -13,5 +13,16 @@ keystore.properties
 *.keystore
 windows/target/
 windows/**/target/
+windows-cpp/build/
+windows-cpp/**/build/
+embedded_firebase_config.hpp
 *.pdb
 firebase-config.json
+google-services.json
+auth.json
+pending_sync.json
+auto_backup.json
+prefs.json
+*.db
+*.db-wal
+*.db-shm

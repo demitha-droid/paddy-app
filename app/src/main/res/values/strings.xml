@@ -436,7 +436,7 @@
     <string name="note_stock_count_bags">Stock count: %1$s bags</string>
 
     <!-- Firebase Editor Access & Cloud Sync -->
-    <string name="editor_login_btn">Editor Login</string>
+    <string name="editor_login_btn">Login</string>
     <string name="editor_badge_active">Editor</string>
     <string name="editor_sign_out_btn">Sign Out</string>
     <string name="settings_editor_title">Editor Access</string>

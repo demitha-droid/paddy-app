@@ -1157,7 +1157,7 @@ impl eframe::App for PaddyStoreApp {
         // Full-Height Left Navigation Sidebar
         egui::SidePanel::left("desktop_sidebar")
             .resizable(false)
-            .exact_width(236.0)
+            .exact_width(264.0)
             .frame(
                 Frame::none()
                     .fill(p.sidebar_bg)
@@ -1499,10 +1499,12 @@ impl PaddyStoreApp {
             });
 
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let lang_lbl = i18n::switch_lang_button(lang);
+                let lang_w = (sinhala_render::measure_text_width(ui.ctx(), lang_lbl, 13.0, true) + 30.0).max(88.0);
                 if styled_btn(
                     ui,
-                    i18n::switch_lang_button(lang),
-                    88.0,
+                    lang_lbl,
+                    lang_w,
                     34.0,
                     17.0,
                     p.pill_bg,
@@ -1604,10 +1606,11 @@ impl PaddyStoreApp {
                 ui.add_space(6.0);
 
                 if self.is_editor {
-                    let sign_out_w = if lang == Lang::Si { 100.0 } else { 86.0 };
+                    let sign_out_lbl = i18n::editor_sign_out_btn(lang);
+                    let sign_out_w = (sinhala_render::measure_text_width(ui.ctx(), sign_out_lbl, 12.5, true) + 28.0).max(86.0);
                     if styled_btn(
                         ui,
-                        i18n::editor_sign_out_btn(lang),
+                        sign_out_lbl,
                         sign_out_w,
                         34.0,
                         17.0,
@@ -1639,10 +1642,11 @@ impl PaddyStoreApp {
                             );
                         });
                 } else {
-                    let login_w = 112.0;
+                    let login_lbl = i18n::editor_login_btn(lang);
+                    let login_w = (sinhala_render::measure_text_width(ui.ctx(), login_lbl, 12.5, true) + 28.0).max(96.0);
                     if styled_btn(
                         ui,
-                        i18n::editor_login_btn(lang),
+                        login_lbl,
                         login_w,
                         34.0,
                         17.0,
@@ -4211,13 +4215,14 @@ impl PaddyStoreApp {
             .show(ui, |ui| {
                 let row_w = ui.available_width();
                 ui.set_width(row_w);
-                let qty_w = 186.0_f32.min(row_w * 0.40);
-                let date_w = 82.0_f32;
-                let mid_w = (row_w - qty_w - date_w - 16.0).max(80.0);
+                let qty_w = (sinhala_render::measure_text_width(ui.ctx(), &amount_text, 13.0, true) + 12.0)
+                    .clamp(120.0, row_w * 0.44);
+                let date_w = 88.0_f32;
+                let mid_w = (row_w - qty_w - date_w - 18.0).max(100.0);
 
                 ui.horizontal(|ui| {
                     ui.allocate_ui_with_layout(
-                        Vec2::new(date_w, 22.0),
+                        Vec2::new(date_w, 0.0),
                         Layout::left_to_right(Align::Center),
                         |ui| {
                             txt(ui, &date_str, 12.0, false, p.text_muted);
@@ -4227,17 +4232,17 @@ impl PaddyStoreApp {
                         Vec2::new(mid_w, 0.0),
                         Layout::top_down(Align::LEFT),
                         |ui| {
-                            txt_trunc(ui, &title, 13.0, false, p.text_primary);
+                            txt(ui, &title, 13.0, false, p.text_primary);
                             if !sub_note.is_empty() {
-                                txt_trunc(ui, &sub_note, 11.5, false, p.text_muted);
+                                txt(ui, &sub_note, 11.5, false, p.text_muted);
                             }
                         },
                     );
                     ui.allocate_ui_with_layout(
-                        Vec2::new(qty_w, 22.0),
+                        Vec2::new(qty_w, 0.0),
                         Layout::right_to_left(Align::Center),
                         |ui| {
-                            txt_trunc(ui, &amount_text, 13.0, true, amount_color);
+                            txt(ui, &amount_text, 13.0, true, amount_color);
                         },
                     );
                 });
@@ -6874,21 +6879,8 @@ impl PaddyStoreApp {
                                                 true,
                                                 badge_fg,
                                             );
-                                            let remain_w = ui.available_width().max(80.0);
-                                            let (tr, _) = ui.allocate_exact_size(
-                                                Vec2::new(remain_w, 22.0),
-                                                Sense::hover(),
-                                            );
                                             let tr_title = self.translator.display(lang, &n.title);
-                                            sinhala_render::paint_text_left(
-                                                ui,
-                                                Pos2::new(tr.min.x, tr.center().y),
-                                                &tr_title,
-                                                14.0,
-                                                true,
-                                                p.text_primary,
-                                                remain_w,
-                                            );
+                                            txt(ui, &tr_title, 14.0, true, p.text_primary);
                                         });
                                         if let Some(note) = &n.note {
                                             if !note.trim().is_empty() {
@@ -8025,13 +8017,24 @@ fn kpi_card(
         ui.add_space(3.0);
 
         ui.horizontal(|ui| {
-            txt(ui, title, 13.5, true, accent);
+            let total_w = ui.available_width();
             if !correct_label.is_empty() {
+                let btn_w = (sinhala_render::measure_text_width(ui.ctx(), correct_label, 11.5, true) + 22.0).max(32.0);
+                let title_w = (total_w - btn_w - 8.0).max(56.0);
+                ui.allocate_ui_with_layout(
+                    Vec2::new(title_w, 0.0),
+                    Layout::left_to_right(Align::Center),
+                    |ui| {
+                        txt(ui, title, 13.5, true, accent);
+                    },
+                );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if small_pill_btn(ui, correct_label, p).clicked() {
                         correct_clicked = true;
                     }
                 });
+            } else {
+                txt(ui, title, 13.5, true, accent);
             }
         });
         ui.add_space(4.0);
@@ -8054,7 +8057,7 @@ fn mini_stat(ui: &mut egui::Ui, label: &str, val: &str, color: Color32, p: &Pale
         .inner_margin(Margin::symmetric(10.0, 8.0))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            txt_trunc(ui, label, 11.5, false, p.text_muted);
+            txt(ui, label, 11.5, false, p.text_muted);
             txt(ui, val, 15.0, true, color);
         });
 }
@@ -8121,10 +8124,11 @@ fn header_quick_btn(
     } else {
         p.text_primary
     };
+    let w = (sinhala_render::measure_text_width(ui.ctx(), text, 12.5, true) + 30.0).max(112.0);
     styled_btn(
         ui,
         text,
-        122.0,
+        w,
         34.0,
         16.0,
         fill,
@@ -8191,7 +8195,7 @@ fn suggestion_chips(
     ui.horizontal_wrapped(|ui| {
         txt(ui, title, 11.5, false, p.text_muted);
         for item in items.iter().take(6) {
-            let w = (item.chars().count() as f32 * 7.5 + 22.0).clamp(52.0, 160.0);
+            let w = (sinhala_render::measure_text_width(ui.ctx(), item, 11.5, false) + 26.0).max(52.0);
             if styled_btn(
                 ui,
                 item,
@@ -8216,15 +8220,18 @@ fn suggestion_chips(
 fn detail_kv(ui: &mut egui::Ui, key: &str, val: &str, p: &Palette) {
     ui.horizontal(|ui| {
         let w = ui.available_width();
+        let val_w = (sinhala_render::measure_text_width(ui.ctx(), val, 13.5, true) + 12.0)
+            .clamp(72.0, (w * 0.48).max(96.0));
+        let key_w = (w - val_w - 10.0).max(100.0);
         ui.allocate_ui_with_layout(
-            Vec2::new((w * 0.64).max(120.0), 20.0),
+            Vec2::new(key_w, 0.0),
             Layout::left_to_right(Align::Center),
             |ui| {
-                txt_trunc(ui, key, 13.0, false, p.text_muted);
+                txt(ui, key, 13.0, false, p.text_muted);
             },
         );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            txt_trunc(ui, val, 13.5, true, p.text_primary);
+            txt(ui, val, 13.5, true, p.text_primary);
         });
     });
     ui.add_space(4.0);
@@ -8305,7 +8312,8 @@ fn auto_colored_btn(
     fg: Color32,
 ) -> egui::Response {
     let text_w = sinhala_render::measure_text_width(ui.ctx(), text, font_size, bold);
-    let w = (text_w + 28.0).clamp(68.0, 360.0);
+    let max_w = ui.available_width().max(360.0);
+    let w = (text_w + 32.0).clamp(68.0, max_w);
     styled_btn(
         ui,
         text,
@@ -8323,7 +8331,8 @@ fn auto_colored_btn(
 
 fn auto_pill_btn(ui: &mut egui::Ui, text: &str, p: &Palette) -> egui::Response {
     let text_w = sinhala_render::measure_text_width(ui.ctx(), text, 11.5, true);
-    let w = (text_w + 26.0).clamp(64.0, 340.0);
+    let max_w = ui.available_width().max(340.0);
+    let w = (text_w + 28.0).clamp(64.0, max_w);
     styled_btn(
         ui,
         text,
@@ -8340,10 +8349,12 @@ fn auto_pill_btn(ui: &mut egui::Ui, text: &str, p: &Palette) -> egui::Response {
 }
 
 fn small_pill_btn(ui: &mut egui::Ui, text: &str, p: &Palette) -> egui::Response {
+    let text_w = sinhala_render::measure_text_width(ui.ctx(), text, 11.5, true);
+    let w = (text_w + 22.0).max(32.0);
     styled_btn(
         ui,
         text,
-        76.0,
+        w,
         24.0,
         10.0,
         p.pill_bg,
@@ -8642,13 +8653,14 @@ fn dropdown_field(
     action
 }
 
+#[allow(dead_code)]
 fn txt_trunc(ui: &mut egui::Ui, text: &str, size: f32, bold: bool, color: Color32) {
-    sinhala_render::show_label_truncated(ui, text, size, bold, color);
+    sinhala_render::show_label(ui, text, size, bold, color);
 }
 
 fn text_link_btn(ui: &mut egui::Ui, text: &str, color: Color32) -> egui::Response {
-    let approx_w = (text.chars().count() as f32 * 10.0 + 14.0).clamp(56.0, 220.0);
-    let (rect, resp) = ui.allocate_exact_size(Vec2::new(approx_w, 22.0), Sense::click());
+    let w = (sinhala_render::measure_text_width(ui.ctx(), text, 12.5, true) + 16.0).max(56.0);
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, 24.0), Sense::click());
     let draw_c = if resp.hovered() {
         color.gamma_multiply(0.8)
     } else {

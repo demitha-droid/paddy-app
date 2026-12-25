@@ -248,11 +248,11 @@ pub fn rasterize_white_alpha(
         );
     }
 
-    let mut w = (calc_rect.right - calc_rect.left).max(1) + 2;
+    let mut w = (calc_rect.right - calc_rect.left).max(1) + if is_si { 10 } else { 4 };
     if truncate && max_width_px > 0 && w > max_width_px {
         w = max_width_px;
     }
-    let h = (calc_rect.bottom - calc_rect.top).max(1) + 2;
+    let h = (calc_rect.bottom - calc_rect.top).max(1) + if is_si { 6 } else { 4 };
 
     let bmi = BitmapInfo {
         bmi_header: BitmapInfoHeader {
@@ -298,9 +298,11 @@ pub fn rasterize_white_alpha(
         SetTextColor(hdc, 0x00FF_FFFF); // pure white on black mask
     }
 
+    let pad_x = if is_si { 2 } else { 1 };
+    let pad_y = if is_si { 2 } else { 1 };
     let mut draw_rect = WinRect {
-        left: 0,
-        top: 0,
+        left: pad_x,
+        top: pad_y,
         right: w,
         bottom: h,
     };
@@ -480,7 +482,11 @@ pub fn paint_text_left(
     if text.is_empty() {
         return;
     }
-    if let Some(g) = get_or_render(ui.ctx(), text, size, bold, false, max_width.max(40.0), true) {
+    let avail_w = max_width.max(40.0);
+    let natural_w = measure_text_width(ui.ctx(), text, size, bold);
+    let use_trunc = natural_w > avail_w + 1.0;
+    let max_w = if use_trunc { avail_w } else { 0.0 };
+    if let Some(g) = get_or_render(ui.ctx(), text, size, bold, false, max_w, use_trunc) {
         let ppp = ui.ctx().pixels_per_point().max(1.0);
         let raw_min = Pos2::new(
             pos_left_center.x,
@@ -507,8 +513,11 @@ pub fn paint_text_centered(
     if text.is_empty() {
         return;
     }
-    let max_w = (rect.width() - 8.0).max(20.0);
-    if let Some(g) = get_or_render(ui.ctx(), text, size, bold, false, max_w, true) {
+    let avail_w = (rect.width() - 4.0).max(20.0);
+    let natural_w = measure_text_width(ui.ctx(), text, size, bold);
+    let use_trunc = natural_w > avail_w + 1.0;
+    let max_w = if use_trunc { avail_w } else { 0.0 };
+    if let Some(g) = get_or_render(ui.ctx(), text, size, bold, false, max_w, use_trunc) {
         let ppp = ui.ctx().pixels_per_point().max(1.0);
         let raw_min = Pos2::new(
             rect.center().x - g.logical_size.x * 0.5,

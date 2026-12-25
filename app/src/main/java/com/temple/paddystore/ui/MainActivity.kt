@@ -389,22 +389,13 @@ class MainActivity : Activity(), SyncStateListener {
 
     private fun updateHeaderTitleSizing(section: Section) {
         val isSinhala = LocaleHelper.getAppLocale(this).language == "si"
-        if (section == Section.DASHBOARD) {
-            headerSectionTitle.setAutoSizeTextTypeUniformWithConfiguration(
-                11,
-                20,
-                1,
-                android.util.TypedValue.COMPLEX_UNIT_SP,
-            )
-        } else {
-            headerSectionTitle.setAutoSizeTextTypeWithDefaults(
-                TextView.AUTO_SIZE_TEXT_TYPE_NONE,
-            )
-            headerSectionTitle.setTextSize(
-                android.util.TypedValue.COMPLEX_UNIT_SP,
-                if (isSinhala) 14.5f else 17f,
-            )
-        }
+        headerSectionTitle.setAutoSizeTextTypeWithDefaults(
+            TextView.AUTO_SIZE_TEXT_TYPE_NONE,
+        )
+        headerSectionTitle.setTextSize(
+            android.util.TypedValue.COMPLEX_UNIT_SP,
+            if (isSinhala) 14.5f else 17f,
+        )
     }
 
     private fun updateHeaderDate() {
